@@ -319,7 +319,7 @@ def test_save_to_vault_sends_the_file_of_this_read(monkeypatch, tmp_path, note, 
     ses = _session(monkeypatch, _work(tmp_path), note)
     ses.path = str(tmp_path / 'p.srdrawing')
     sent = {}
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: {'path': path})
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, info=None: {'path': path})
     monkeypatch.setattr(flow, 'save_to_vault', lambda *a, **k: sent.update(wanted=a[2], files=a[3], answer=k['shop_files']) or
                         {'folder': 'f', 'message': 'ok', 'upload': None})
     monkeypatch.setattr(type(ses), '_vault', lambda self, a: None)

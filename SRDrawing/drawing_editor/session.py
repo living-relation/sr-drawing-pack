@@ -5,6 +5,7 @@ fails leaves the drawing as it was. The screen comes from the engine (sheet2d.sc
 item list as the PDF) plus the view frames and links this editor adds on top.
 """
 import copy
+import datetime
 import json
 import os
 import shutil
@@ -30,6 +31,11 @@ SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
 MODEL_CHANGED = 'the model changed since this drawing was brought up to date: click Rebuild'
+OUTSIDE = 'this drawing was last saved by an older SR Drawing, or something else changed its file: %s, so that everything from the model is right'
+OTHER_PART = ('%s holds the drawing of %s, but it lies where the drawing of %s belongs. Nothing was opened. Move that file away, '
+              'then try again.')
+MISPLACED = ('this is the drawing of %s, but its file lies where the drawing of %s belongs, so it has no model here. Move the file away, '
+             'then click SR Drawing on %s in Fusion')
 OLD_VIEWS = 'an older version of SR Drawing drew these views, so an overall size or a hole callout can be wrong: %s'
 UPDATE_THEM = 'click Rebuild'
 FROM_FUSION = 'open the design in Fusion, then click Rebuild'
@@ -53,12 +59,19 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'place_text_note', 'move_text_note', 'delete_text_note',   # rich-text notes, ADR-141
                 'add_note', 'edit_note', 'delete_note', 'place_note_flag', 'move_note_flag', 'delete_note_flag',   # ADR-180
                 'new_rev', 'remove_rev', 'edit_rev_desc', 'place_rev_mark', 'move_rev_mark', 'delete_rev_mark')   # ADR-148
+# What the page and the chat may say in the commands that also take facts about the model. The editor gives those facts
+# itself, from the model it has (ADR-319).
+SAID = {'sheet_metal': ('key', 'value', 'notes', 'note', 'text'),
+        'weldment': ('on', 'weld_table', 'notes', 'note', 'text', 'process', 'quality'),
+        'part_dimensions': ('id', 'axis', 'at', 'name', 'hidden', 'added')}
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while a Rebuild draws every view again (ADR-176): looking, not changing.
 LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
                      'open_vault_window', 'vault_items', 'model_opening')
 NOTHING_NEW = 'Nothing changed in the model.'
+TITLE_WORDS = {'pn': 'part number', 'title': 'description', 'material': 'material'}      # the title block's, from the model
+SKETCH_NEW = 'The "Cut file" sketch changed.'       # the shape did not (ADR-319)
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
@@ -110,6 +123,9 @@ class Session(object):
         self.read_work = work if self.model_read else None
         self.bom_note = None
         self.new_list = None     # the model's rows, when they hold a sub-assembly, for a drawing that still lists every part (ADR-317)
+        self.misplaced = self._in_place_of(path, doc) if path else ''
+        if self.misplaced:              # never this design's model with another part's drawing (ADR-319)
+            self.work = self.step = None
         self.metal_unread = None        # why the sheet metal facts of this drawing are not the model's now (ADR-270)
         self.looks = []             # the folders of what was opened view only (drop_looks)
         self._open_doc(doc)
@@ -133,6 +149,8 @@ class Session(object):
         self.in_batch = False
         self.geom_undo = []
         self.from_undo = []        # what each kept drawing was made from (`_made_from`): undo goes back to that too
+        self.rev_said = None       # what sparkCAD answered last about this change's rev (ADR-318)
+        self.released = None       # the drawing sparkCAD released last (ADR-319)
         self.follows = None        # the Fusion read whose properties and BOM the drawing has
         self.redo_stack = []       # [(drawing, lines, made from)]: what undo took back (ADR-177)
         self.dirty = False
@@ -180,6 +198,33 @@ class Session(object):
         from srdp_lifecycle.flow import VIEW_ONLY
         return (self.doc.get('properties') or {}).get(VIEW_ONLY) or {}
 
+    @staticmethod
+    def _as_released(doc, client):
+        """A released rev opened to look at says what sparkCAD says: its rev and its approval date in the rev table, and not
+        DRAFT, NOT RELEASED. Saved work that is not released stays as it is."""
+        from srdp_lifecycle import flow, vault_client
+        seen = doc['properties'][flow.VIEW_ONLY]
+        if not flow.is_released(seen):
+            return doc
+        doc = dict(doc, draft=None, properties=dict(doc['properties'], rev=seen['rev']))
+        try:
+            dates = client.release_dates(seen['number'])
+        except vault_client.VaultError:
+            return doc              # the date in the table stays New rev's
+        for row in doc.get('revlog') or []:
+            if row.get('draft') and row.get('rev') in dates:
+                doc = execute(doc, 'approve_rev', {'rev': row['rev'], 'date': dates[row['rev']]})['document']
+        return doc
+
+    def _shows_released(self):
+        """True while the drawing on screen is a released rev just as sparkCAD has it. A change or a copy is a draft."""
+        from srdp_lifecycle.flow import is_released
+        return is_released(self.view_only()) and self.doc.get('draft') is None
+
+    def _draft_again(self):
+        if self._shows_released():
+            self.doc = dict(self.doc, draft=1)
+
     def _look_only(self):
         from srdp_lifecycle.checkout import look_only
         return look_only(self.view_only()) if self.view_only() else ''
@@ -191,13 +236,32 @@ class Session(object):
         self._refresh_tapped()
         self._same_model()
         self.follows = self.model_read
-        if self.model_read and self._own_read():
-            from generate_sheet import follow_titles, model_titles
-            doc = follow_titles(self.doc, model_titles(self.model_read))
-            shown = [{k: v for k, v in d['properties'].items() if k != 'from_model'} for d in (self.doc, doc)]
-            self.doc, self.dirty = doc, self.dirty or shown[0] != shown[1]
+        titles = self._model_says()
+        if titles:
+            from generate_sheet import design_id, follow_titles
+            design, units = '', None
+            if self.model_read and self._own_read():
+                with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
+                    units = json.load(handle).get('length_units')
+                design = design_id(self.model_read)
+            doc = follow_titles(self.doc, titles, design, units)
+            self.doc, self.dirty = doc, self.dirty or doc['properties'] != self.doc['properties']
         self._refresh_bom()
         self._refresh_sheet_metal()
+
+    def _model_says(self):
+        """The title fields the model gives: the Fusion read beside this drawing, or what the last save of one opened from the
+        vault read. {} when neither is there."""
+        if self.model_read and self._own_read():
+            from generate_sheet import model_titles
+            return model_titles(self.model_read)
+        said = (self.work or {}).get('handover')
+        if not said:
+            return {}
+        titles = {'pn': said.get('part_number') or '', 'title': (said.get('description') or '').upper()}
+        if 'material' in said:
+            titles['material'] = said['material'] or ''
+        return titles
 
     def _same_model(self):
         """The same model exported again: the views are right as they are, and they now belong to this STEP."""
@@ -208,8 +272,8 @@ class Session(object):
             doc = DrawingDocument.from_dict(copy.deepcopy(self.doc))
             if same_model_again(doc, doc.properties.get(explode_panel.STATES) or [], self.source['step_sha256'], self._fingerprint['sha']):
                 self.doc = doc.to_dict()
-            self.source = {'step_name': os.path.basename(self.step), 'step_sha256': self._fingerprint['sha'],
-                           'model_sha256': model_fingerprint(self.step)}
+            self.source = dict(self.source, step_name=os.path.basename(self.step), step_sha256=self._fingerprint['sha'],
+                               model_sha256=model_fingerprint(self.step))
 
     # ---- Rebuild (ADR-298, fusion_link.py) ----
     def fusion_design(self):
@@ -244,7 +308,8 @@ class Session(object):
             return {'problem': 'The model from Fusion could not be read. Click Rebuild again.'}
         start_step_copy(folder)
         said = [self._rebuild_step(before, made_from), self._shop_news(shop)]
-        return {'said': ' '.join(t for t in said if t and not (t == NOTHING_NEW and said[1]))}
+        self._look_at_rev()
+        return {'said': ' '.join(t for t in said if t and not (t in (NOTHING_NEW, SKETCH_NEW) and said[1]))}
 
     def _shop_news(self, was):
         """What this read did for the part's shop file, when that is news (ADR-311): a sketch named "Cut file" changes nothing
@@ -259,7 +324,8 @@ class Session(object):
 
     def catch_up(self):
         """Rebuild without a new read from Fusion: what the last read still has to bring in. Returns what was done, or ''."""
-        if self.step is None or not (self.model_changed() or self.model_unknown() or self.left_behind() or self.views_old()):
+        if self.step is None or not (self.model_changed() or self.model_unknown() or self.left_behind() or self.views_old()
+                                     or self.outside() and self._heals()):
             return ''
         before, made_from = copy.deepcopy(self.doc), copy.deepcopy(self._made_from())
         self._follow_model()
@@ -272,9 +338,12 @@ class Session(object):
         if not self._same_drawing(before, self.doc):
             self._keep(before, None, made_from)
             self.join, self.rebuild_from = True, before
+            was, now = before['properties'], self.doc['properties']
+            said += ['The %s is %s now.' % (word, now.get(field) or 'blank') for field, word in TITLE_WORDS.items()
+                     if (was.get(field) or '') != (now.get(field) or '')]
             if not said:
-                said = ['The properties follow the model.']
-        if self.model_changed() or self.model_unknown() or self.views_old():
+                said = ['The properties follow the model.' if not self._same_drawing(before, self.doc, 'cut_sketch') else SKETCH_NEW]
+        if self.model_changed() or self.model_unknown() or self.views_old() or self.outside():
             try:
                 self._update_views()
             except Exception:
@@ -286,8 +355,8 @@ class Session(object):
         return ' '.join(said)
 
     @staticmethod
-    def _same_drawing(one, other):
-        a, b = [dict(d, properties={k: v for k, v in d['properties'].items() if k != 'from_model'}) for d in (one, other)]
+    def _same_drawing(one, other, *but):
+        a, b = [dict(d, properties={k: v for k, v in d['properties'].items() if k not in ('design',) + but}) for d in (one, other)]
         return a == b
 
     def _keep(self, doc, lines, made_from):
@@ -405,6 +474,15 @@ class Session(object):
                 if len({size for size, _unit, _n in ways}) < len(ways):     # holes of one size typed two ways: their own callouts
                     self.source.pop('model_sha256', None)
                 self.dirty = True
+        studs = (found or {}).get('studs')
+        if studs is not None and as_saved(props.get('studs')) != as_saved(studs):      # no view shows them (ADR-319)
+            props['studs'] = studs
+            self.dirty = True
+        from srdp_lifecycle.shopfiles import own_sketch
+        cut = own_sketch((self.read_work or {}).get('shop'))
+        if cut is not None and cut != (props.get('cut_sketch') or ''):     # not in the STEP either (ADR-319)
+            props['cut_sketch'] = cut
+            self.dirty = True
         if found is None or as_saved(props.get('tapped') or []) == as_saved(found['holes']):
             return
         props['tapped'] = found['holes']
@@ -414,15 +492,42 @@ class Session(object):
     def _own_read(self):
         """True when the Fusion read beside the editor is this drawing's: made in it, or the same part number. Never for one
         opened view only: it shows what the vault holds, not the model as it is now (ADR-303)."""
-        from generate_sheet import drawing_number
+        from generate_sheet import design_id, drawing_number
+        from srdp_lifecycle.existing import other_part
         if self.view_only():
             return False
         read = self.model_read
+        if other_part(self.doc.get('properties'), drawing_number(read), design_id(read)):
+            return False            # in this design's folder, but another part's drawing (ADR-319)
         pn = ((self.doc.get('properties') or {}).get('pn') or '').strip()
         here = os.path.normcase(os.path.abspath(self.path)) if self.path else ''
         made_here = bool(here) and (os.path.dirname(here) == os.path.normcase(os.path.abspath(read)) or here ==
                                     os.path.normcase(os.path.abspath((self.read_work or {}).get('drawing') or read)))
         return made_here or bool(pn and pn == drawing_number(read))
+
+    def _in_place_of(self, path, doc):
+        """The part whose place the drawing file at `path` lies in, when it is another part's than the drawing's; else ''."""
+        from generate_sheet import design_id, drawing_number
+        from srdp_lifecycle import flow
+        from srdp_lifecycle.existing import other_part
+        props, here = doc.get('properties') or {}, os.path.dirname(os.path.abspath(path))
+        beside = flow.load_work(here)
+        if beside and other_part(props, flow.item_number(beside), design_id(here)):
+            return flow.item_number(beside) or 'another design'
+        read = self.model_read
+        kept = os.path.abspath((self.read_work or {}).get('drawing') or read or '')
+        if read and os.path.normcase(os.path.abspath(path)) == os.path.normcase(kept) and \
+                other_part(props, drawing_number(read), design_id(read)):
+            return drawing_number(read) or 'another design'
+        return ''
+
+    def outside(self):
+        """True when something other than this SR Drawing wrote the file, so a number in it may not be the model's (ADR-319)."""
+        return bool((self.source or {}).get('outside'))
+
+    def _heals(self):
+        """True when a Rebuild can write everything from the model again: Fusion's read of this design is here."""
+        return bool(self.model_read and self._own_read())
 
     def _list_waits(self):
         """True while the drawing lists every part and the model has sub-assemblies that are files of their own."""
@@ -892,23 +997,136 @@ class Session(object):
                 self._engine('approve_rev', {'rev': rev, 'date': dates[rev]}, drawn=False)
         return ''
 
-    def _keeps_letter(self, letter=None):
-        """Why New rev is not for this change, or '': a letter rev needs a changed model (ADR-011), and sparkCAD refuses
-        the Submit otherwise. Said here, before the engineer draws the rev (ADR-191)."""
+    def _next_letter(self):
+        """(the letter New rev gives, '' for the next one in the table; why New rev is not for this change, or ''; the changed
+        words the engineer must explain first). A letter needs a changed model, material, BOM part number or quantity
+        (ADR-153, ADR-318), or something the shop must follow that changed on the drawing (ADR-319). Said here, before the
+        engineer draws the rev (ADR-191)."""
         from srdp_lifecycle import flow, vault_client
-        if not self.work or not self.doc.get('revlog'):
-            return ''
+        client = self._client_now()
+        if not self.work or client is None:
+            return '', '', []
         try:
-            client = self.access.vault_client() if self.access is not None else self.vault_client
-        except vault_client.VaultError:
-            return ''
-        was = flow.released_model(self.work, client) if client is not None else None
-        if not was or not was['same']:
-            return ''
-        letter, _dot, tens = was['rev'].partition('.')
+            self._ask_rev(client, flow.released_model(self.work, client))
+        except vault_client.VaultError as e:
+            return '', 'No new rev: %s. Click New rev again.' % e, []
+        need = self._rev_need()
+        if need is None:
+            return '', '', []
+        if need['ask']:
+            return '', 'Say what the changed words mean, then click New rev.', need['ask']
+        if need['letter'] != self._newest_letter():
+            return need['letter'], '', []
+        if need['needed']:
+            return '', '', []
         # One line of the status bar: a longer one is cut off there.
-        return 'No new rev: the model is the same as Rev %s. Click Save to vault; a drawing change releases as %s.%02d.' % (
-            was['rev'], letter, int(tens or 0) + 1)
+        return '', 'No new rev: the model is the same as Rev %s. Click Save to vault; layout and spelling release as %s.' % (
+            need['last'], need['decimal']), []
+
+    def _client_now(self):
+        """The vault to ask, or None: nothing waits for a sign-in."""
+        from srdp_lifecycle import vault_client
+        try:
+            return self.access.vault_client() if self.access is not None else self.vault_client
+        except vault_client.VaultError:
+            return None
+
+    def _ask_rev(self, client, was):
+        """Compare with the drawing sparkCAD released last (ADR-319), then take sparkCAD's word on which rev this change is
+        (ADR-318); both are kept for the Checks tab. sparkCAD may not be able to say. Raises VaultError when the released
+        drawing cannot be read."""
+        from sheet2d.bomlink import typed_beside, typed_mfr
+        from srdp_lifecycle import flow
+        self.released = self.rev_said = None
+        then = flow.released_drawing(self.work, client)
+        if was or then:
+            self.released = {'number': flow.item_number(self.work), 'rev': (was or {}).get('rev') or '',
+                             'same': bool(was and was['same']), 'drawing': then}
+        doc = DrawingDocument.from_dict(self.doc)
+        self.rev_said = flow.next_rev(self.work, client, was, typed_mfr(doc), typed_beside(doc))
+        return self.rev_said
+
+    def _changed(self):
+        """drawingdiff.compare of this drawing with the released one, or None when there is nothing to compare with."""
+        from sheet2d.drawingdiff import compare
+        there = self.released
+        if not there or there['drawing'] is None:
+            return None
+        return compare(there['drawing'], DrawingDocument.from_dict(self.doc), there['same'])
+
+    def _letter_says(self, change=None):
+        """The words of the save record about the drawing itself: why it takes a full letter, or that it does not."""
+        from sheet2d.drawingdiff import CLERICAL, reason_text
+        change = change or self._changed()
+        out = {'letter_reason': reason_text(change, self.doc.get('properties'))}
+        if out['letter_reason'] == CLERICAL and change['words']:
+            out['letter_words'] = change['words']
+        return out
+
+    def _rev_need(self):
+        """Which rev this change is, by sparkCAD's last answer (the model and the BOM) and by the drawing as it stands now: {'letter', 'needed', 'what':
+        what changed, 'ask': changed words nobody explained yet and nothing else takes a letter, 'last': the released rev,
+        'decimal'}. None when neither says, or for an item never released."""
+        from sheet2d.drawingdiff import SAID, UNKNOWN, meaning, reasons, sentence
+        from sheet2d.revs import base_letter, next_letter
+        from srdp_lifecycle import flow
+        if not self.work:
+            return None
+        rev, there, number = self.rev_said, self.released, flow.item_number(self.work)
+        rev = rev if rev and rev.get('partNumber') in (None, number) else None
+        there = there if there and there['number'] == number else None
+        last = (rev or {}).get('releasedRev') or (there or {}).get('rev') or ''
+        if rev and rev.get('status') == 'new' or not last:
+            return None
+        change, props = self._changed() if there else None, self.doc.get('properties')
+        theirs = bool(rev and rev.get('needsLetter'))
+        ours = reasons(change, props) if change else [UNKNOWN] if there else []
+        model = rev is None and not there['same']
+        ask = change['words'] if change and not (theirs or ours or model) and not meaning(props, change['words']) else []
+        needed = bool(theirs or ours or model or ask)
+        _letter, _dot, tens = last.partition('.')
+        what = [rev['changes']] if theirs and rev.get('changes') else ['the model'] if model else []
+        what += [SAID[r] for r in ours if r in SAID]
+        return {'needed': needed, 'ask': ask, 'last': last, 'what': sentence(what),
+                'unknown': UNKNOWN in ours and not theirs and not model,
+                'decimal': (rev or {}).get('nextDecimal') or '%s.%02d' % (base_letter(last), int(tens or 0) + 1),
+                'letter': rev['drawingLetter'] if theirs else
+                ((rev or {}).get('nextLetter') or next_letter(base_letter(last))) if needed else base_letter(last)}
+
+    def _look_at_rev(self):
+        """Ask sparkCAD after a Rebuild, so Checks says at once that the change needs a new rev letter."""
+        from srdp_lifecycle import flow, vault_client
+        client = self._client_now()
+        if self.work and client is not None:
+            try:
+                self._ask_rev(client, flow.released_model(self.work, client))
+            except vault_client.VaultError:
+                pass            # New rev and Save to vault ask again, and say so
+
+    def _newest_letter(self):
+        from sheet2d.revmarks import logged_letters
+        return (logged_letters(DrawingDocument.from_dict(self.doc)) or [''])[-1]
+
+    def rev_problem(self):
+        """One line when the revision table does not end with the letter this change is, or '' (ADR-318, ADR-319)."""
+        from sheet2d.revmarks import open_letter
+        need, newest = self._rev_need(), self._newest_letter()
+        if need is None or newest in ('', need['letter']):
+            return ''
+        wanted, last = need['letter'], need['last']
+        started = open_letter(DrawingDocument.from_dict(self.doc))
+        away = 'click Remove beside Rev %s on the Sheet tab' % started if started and started != 'A' else ''
+        if not need['needed']:
+            return 'Rev %s is not needed. Nothing that takes a letter changed since Rev %s, so the drawing keeps that letter: %s' % (
+                started, last, away) if away else ''
+        then = '%sclick New rev' % (away + ', then ' if away else '')
+        if need['ask']:
+            return 'The words of a note changed since Rev %s: %s and say what they mean' % (last, then)
+        if need['unknown']:
+            return 'sparkCAD has no editable drawing of Rev %s to compare with, so this is Rev %s: %s' % (last, wanted, then)
+        if not need['what']:
+            return 'This change is Rev %s: %s' % (wanted, then)
+        return '%s changed since Rev %s, so this is Rev %s: %s' % (need['what'][:1].upper() + need['what'][1:], last, wanted, then)
 
     # ---- balloons on parts (ADR-131, ADR-100) ----
     def _part_at(self, a):
@@ -985,7 +1203,10 @@ class Session(object):
         if drawing:
             raise ValueError('Still drawing %s. Try again when it is done.' % ', '.join(drawing))
         try:
-            return self._command(name, args)
+            out = self._command(name, args)
+            if self.undo_stack:
+                self._draft_again()
+            return out
         except (KeyError, TypeError) as exc:
             raise ValueError('%s: %s' % (type(exc).__name__, exc))
         finally:
@@ -1140,18 +1361,33 @@ class Session(object):
             # New Rev's dialog (ADR-098, ADR-148): the next letter, and the engineer's initials to start the BY box with.
             note = self._take_approvals()
             info = execute(copy.deepcopy(self.doc), name, a)['result']
-            keeps = '' if info.get('blocked') else self._keeps_letter(info.get('latest'))
+            wanted, keeps, ask = ('', '', []) if info.get('blocked') else self._next_letter()
             if keeps:
-                info.update(blocked=True, reason=keeps)
+                info.update(blocked=True, reason=keeps, ask_words=ask)
+            elif wanted:
+                info['next'] = wanted
             elif info.get('blocked'):
                 info['reason'] = note or ('%s. Approve it in sparkCAD, then click New rev again.' % info['reason'])
             info['by'] = self.initials()
             return info
         if name == 'new_rev':
             self._take_approvals()
-            keeps = self._keeps_letter()
+            wanted, keeps, _ask = self._next_letter()
             if keeps:
                 raise ValueError(keeps)
+            a = dict({k: v for k, v in a.items() if k != 'rev'}, **({'rev': wanted} if wanted else {}))
+        if name == 'words_mean':        # the engineer explains the words of a note that changed since the release (ADR-319)
+            from sheet2d.drawingdiff import answer
+            if self.released is None:
+                self._look_at_rev()
+            change = self._changed()
+            if not change or not change['words']:
+                raise ValueError('no words changed since the released drawing')
+
+            def said(doc):
+                answer(doc.setdefault('properties', {}), change['words'], a.get('meaning'))
+                return doc, {}
+            return self._edit(said, drawn=False)
         if name == 'set_view_preset':
             was = self.panel.wanted_display()
             result = self._engine(name, a)
@@ -1236,6 +1472,10 @@ class Session(object):
             if not path or not os.path.isfile(path):
                 raise ValueError('no drawing file at %r' % (path,))
             opened = docio.open_file(path)
+            owner = self._in_place_of(path, opened['document'])
+            if owner:
+                raise ValueError(OTHER_PART % (os.path.basename(path), (opened['document'].get('properties') or {}).get('pn') or
+                                               'another part', owner))
             self.path = path
             self.source = opened['source']
             self.doc = opened['document']
@@ -1246,7 +1486,8 @@ class Session(object):
             return {'path': path}
         if name == 'export_pdf':
             # A check print from the editor always says DRAFT (Dan Z1b, ADR-139); only the vault copy is clean.
-            check_doc = dict(self.doc, draft=self.doc.get('draft') or 1)
+            # A released rev opened to look at and not changed is no draft (ADR-319).
+            check_doc = self.doc if self._shows_released() else dict(self.doc, draft=self.doc.get('draft') or 1)
             out = exports.export_pdf(check_doc, a.get('path') or self._beside('.pdf'))
             self.exports['pdf'] = out['path']
             return out
@@ -1355,6 +1596,7 @@ class Session(object):
             self._refresh_part_types(client)
             self._vault_note = self._newer_in_vault(client)
             self._checkout = self._checkout_note(client)
+            self._look_at_rev()
         return {}
 
     def _checkout_note(self, client):
@@ -1428,7 +1670,10 @@ class Session(object):
             return              # used as a library: nobody is signed in and nobody can be asked
         if not by:
             raise ValueError('Not saved to the vault: the drawing needs your initials. Click New rev and type them in By.')
-        self._engine('new_rev', {'by': by}, drawn=False)      # a save never moves a callout unseen
+        a, need = {'by': by}, self._rev_need()
+        if need:
+            a['rev'] = need['letter']                         # a new drawing of an item sparkCAD released before
+        self._engine('new_rev', a, drawn=False)               # a save never moves a callout unseen
 
     def _drawn_by(self):
         """DRAWN BY is never blank on what goes to the vault (Daniel 2026-12-24, ADR-306): who saves it signs it."""
@@ -1470,9 +1715,20 @@ class Session(object):
         if self.model_unknown():
             raise ValueError('Not saved to the vault: this drawing does not say which model its views were drawn from. Click '
                              'Rebuild, look the drawing over, then save again.')
+        if self.outside():
+            raise ValueError('Not saved to the vault: %s. Look the drawing over, then save again.' % OUTSIDE % self._how())
         if self.rebuild.changed_since():
             raise ValueError('Not saved to the vault: the model in Fusion changed since this drawing read it. Click Rebuild, '
                              'look the drawing over, then save again.')
+        said, item = str(d.properties.get('pn') or '').strip(), flow.item_number(self.work)
+        if item and said != item:        # sparkCAD never gets a drawing with another number on it (ADR-319)
+            raise ValueError('Not saved to the vault: the title block says %s, but this is %s. Click Rebuild, look the drawing over, then '
+                             'save again.' % (said or 'no part number', item))
+        for field, value in self._model_says().items():     # and none that says something else than the data card (ADR-319)
+            shown = d.properties.get(field) or ''
+            if field in TITLE_WORDS and shown != value and (value or field == 'material'):
+                raise ValueError('Not saved to the vault: the title block says the %s is %s, but the model says %s. Click Rebuild, look the '
+                                 'drawing over, then save again.' % (TITLE_WORDS[field], shown or 'blank', value or 'nothing'))
         lost = self.model_checks()
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
@@ -1485,6 +1741,16 @@ class Session(object):
         if over:
             raise ValueError('Not saved to the vault: %s.' % over[0])    # handbuilt-cad DRAWING-RULES 13a (ADR-289)
         self._take_approvals()      # an approved rev's row goes with its own date, never the next approval's (ADR-306)
+        was = flow.released_model(self.work, client) if client is not None else None
+        if client is not None:
+            try:
+                self._ask_rev(client, was)
+            except vault_client.VaultError as e:
+                raise ValueError('Not saved to the vault: %s. Save again.' % e)
+            need = self._rev_need()
+            if need and need['ask'] and self._newest_letter() == need['last'].partition('.')[0]:
+                return {'vault': {'uploaded': False, 'ask_words': need['ask'],
+                                  'message': 'Not saved to the vault: %s.' % self.rev_problem()}}
         self._first_rev()
         self._drawn_by()
         from sheet2d.revmarks import missing
@@ -1497,20 +1763,14 @@ class Session(object):
         shop = self._shop(prove=True)            # before anything is written, and before the released STEP takes this one's place
         for line in shopfiles.blockers(shop):
             raise ValueError('Not saved to the vault: %s.' % line)
-        was = flow.released_model(self.work, client) if client is not None else None
-        from sheet2d.revmarks import open_letter
-        letter = open_letter(d)
-        work = self.work
-        if was and was['same']:
-            if letter and letter != 'A':
-                raise ValueError('Not saved to the vault: Rev %s is not needed. The model has not changed since Rev %s, so '
-                                 'the drawing keeps that letter. On the Sheet tab, under Revisions, click Remove beside '
-                                 'Rev %s, then save again.' % (letter, was['rev'], letter))
-            if was['step'] != work['step']:
-                from sheet2d.drawingfile import model_fingerprint
-                work = dict(work, step=was['step'])
-                self.source = {'step_name': os.path.basename(was['step']), 'step_sha256': was['sha256'],
-                               'model_sha256': model_fingerprint(was['step'])}
+        work, wrong, letter = self.work, self.rev_problem(), self._letter_says()
+        if wrong:
+            raise ValueError('Not saved to the vault: %s, then save again.' % wrong)
+        if was and was['same'] and was['step'] != work['step']:
+            from sheet2d.drawingfile import model_fingerprint
+            work = dict(work, step=was['step'])
+            self.source = {'step_name': os.path.basename(was['step']), 'step_sha256': was['sha256'],
+                           'model_sha256': model_fingerprint(was['step'])}
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
@@ -1531,21 +1791,25 @@ class Session(object):
         # sparkCAD shows Draft or Approved and the release stamp fills REV and APPROVED BY, so a released PDF must
         # not say draft. The .srdrawing keeps its draft number; the PDF and its stamp map are made without it.
         # ADR-148: a rev-log date still New Rev's draft date prints blank; sparkCAD stamps the approval date there.
-        from sheet2d.bomlink import typed_mfr
+        from sheet2d.bomlink import typed_beside, typed_mfr
         from sheet2d.revmarks import vault_copy
         vault_doc = vault_copy(dict(self.doc, draft=None))
-        files['drawing_pdf'] = exports.export_pdf(vault_doc, self._beside('.pdf'))['path']
+        # Every save has its own PDF, which says what it was made from: a change no view shows would give the same file for two
+        # models, and sparkCAD refuses a PDF it has for another one (ADR-319).
+        step = work.get('step')         # without one flow.save_to_vault says so and sends nothing
+        files['drawing_pdf'] = exports.export_pdf(vault_doc, self._beside('.pdf'), {
+            'Title': item, 'Subject': 'Made from STEP SHA-256 %s' % vault_client.sha256_file(step) if step else '',
+            'Keywords': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%fZ')})['path']
         self.exports['pdf'] = files['drawing_pdf']
         if 'parts_list' in wanted:
             files['parts_list'] = exports.write_parts_list(vault_doc, self._beside('.parts-list.csv'))['path']
         note = self._explode_pair(files, was['sha256'] if was and was['same'] else None)
-        if was and not was['same'] and not letter:
-            note += ' The model changed since Rev %s: click New rev before you submit it.' % was['rev']
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
             res = flow.save_to_vault(work, files, wanted, attachments, out_root, client,
                                      part_type=self._part_type(), shop_files=shop and shop['answer'], stamp_map=stampmap.stamp_map(
-                                         DrawingDocument.from_dict(vault_doc)), typed_numbers=typed_mfr(d))
+                                         DrawingDocument.from_dict(vault_doc)), typed_numbers=typed_mfr(d),
+                                     typed_beside=typed_beside(d), letter=letter)
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not saved to the vault: %s' % e)
@@ -1651,6 +1915,7 @@ class Session(object):
                 raise ValueError('Not opened from the vault: %s has no drawing yet. Open its Fusion model.' % answer['number'])
             self.looks.append(res['work'])
             opened['document']['properties'][flow.VIEW_ONLY] = res['view_only']       # before it is shown, and in the file
+            opened['document'] = self._as_released(opened['document'], client)
             docio.save(opened['document'], res['drawing'], source=opened['source'])
         elif (opened['document'].get('properties') or {}).get(flow.NOT_DRAWN):
             # Saved from inside an assembly's file (ADR-184): this is its first drawing.
@@ -1659,7 +1924,13 @@ class Session(object):
             write_drawing_file(res['drawing'], build_drawing(res['work']), step_path=res['step'])
             res['message'] = res['message'].replace('Opened', 'Started the first drawing of', 1)
         opened = docio.open_file(res['drawing'])
-        self.work = vault_work = flow.load_work(res['work'])
+        opened['source'].pop('outside', None)       # its bytes are the ones sparkCAD holds: what SR Drawing saved
+        vault_work = flow.load_work(res['work'])
+        if self._in_place_of(res['drawing'], opened['document']):
+            raise ValueError('Not opened from the vault: the drawing sparkCAD holds for %s is the drawing of %s. Open the design of %s '
+                             'in Fusion, click SR Drawing and save it to the vault.' % (
+                                 flow.item_number(vault_work), opened['document']['properties'].get('pn'), flow.item_number(vault_work)))
+        self.work = vault_work
         self.path = res['drawing']
         self.out_dir = res['work']
         self.source = opened['source']
@@ -1668,6 +1939,7 @@ class Session(object):
         self._open_doc(opened['document'])
         self._follow_model()
         self._remember(vault_sha256=vault_client.sha256_file(self.path))
+        self._look_at_rev()
         self._start_model()
         message = res['message']
         if opened['source'].get('step_sha256') and \
@@ -1838,6 +2110,7 @@ class Session(object):
         if target != path and os.path.exists(target):
             raise ValueError('not saved: %s is already there (another drawing with this part number); '
                              'save this one under another name (Save as)' % os.path.basename(target))
+        self._draft_again()             # a copy of a released drawing is the engineer's own
         docio.save(self.doc, target, source=self.source)
         out = {'path': target}
         if target != path:
@@ -1925,11 +2198,18 @@ class Session(object):
                            % ((lost, '', 'es') if lost == 1 else (lost, 's', '')))
         if self.metal_unread:
             out.append(self.metal_unread)
+        if self.misplaced and not self._heals():
+            out.append(MISPLACED % (drawing.properties.get('pn') or 'another part', self.misplaced, self.misplaced))
         if self.model_changed() or self.left_behind() or self.rebuild.behind():
             out.append(MODEL_CHANGED)
         elif self.views_old():
             out.append(OLD_VIEWS % (UPDATE_THEM if self.step else FROM_FUSION))
+        elif self.outside():
+            out.append(OUTSIDE % self._how())
         return out
+
+    def _how(self):
+        return UPDATE_THEM if self._heals() else FROM_FUSION
 
     def views_old(self):
         """The views were drawn by a version whose sizes can be wrong (ADR-264)."""
@@ -1945,10 +2225,13 @@ class Session(object):
         from sheet2d.sheetmetal import warnings as metal_warnings
         from sheet2d.weldment import warnings as weld_warnings
         drawing = DrawingDocument.from_dict(self.doc)
+        from sheet2d.modelrule import outside_threads
         from srdp_lifecycle.shopfiles import blockers
         shop = [t + ' in the Save to vault window' for t in blockers(self._shop())] if not self.view_only() else []     # it stops the save
         said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + shop + metal_warnings(drawing.properties, drawing) +
-                weld_warnings(drawing) + part_warnings(drawing, faces=False))
+                weld_warnings(drawing) + part_warnings(drawing, faces=False) +
+                outside_threads(drawing))
+        said += [t for t in [self.rev_problem()] if t]
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
 
     def _update_views(self):
@@ -1968,16 +2251,32 @@ class Session(object):
         def change(doc):
             out = execute(doc, 'update_views', {'step': self.step, 'features': self.model_features(wait=True)})
             return self._uncovered(out['document'], out['result']), out['result']
+        was = self._texts(self.doc)
         result = self._edit(change)
+        result['sizes'] = self._new_sizes(was, self._texts(self.doc))
         self._views_in(old, result)
         return result
 
+    @staticmethod
+    def _texts(doc):
+        """{id: what it prints} of every dimension and hole callout, with the view lines registered now."""
+        from sheet2d.smartdim import text_of
+        d = DrawingDocument.from_dict(doc)
+        return {el['id']: ' / '.join(text_of(d, sheet, el).split('\n')) for sheet in d.sheets for el in sheet['elements']
+                if el.get('type') in ('dim', 'hole')}
+
+    @staticmethod
+    def _new_sizes(was, now):
+        """[[what a size said, what it says now]] of the ones the model changed, for the line after a Rebuild (ADR-319)."""
+        return [[was[k], now[k]] for k in was if k in now and was[k] != now[k]]
+
     def views_updated(self, doc, result, lines):
         """Every view is drawn again in the background (ADR-176): one undo step, the old lines included."""
-        old = view_jobs.lines_of(self.doc)
+        old, was = view_jobs.lines_of(self.doc), self._texts(self.doc)
         for key, geom in lines.items():
             register_view_geometry(key, geom)
         self._edit(lambda _doc: (self._uncovered(doc, result), result))
+        result['sizes'] = self._new_sizes(was, self._texts(self.doc))
         self._views_in(old, result)
 
     def _uncovered(self, doc, result):
@@ -2013,14 +2312,19 @@ class Session(object):
 
     def _drawn_from_model(self, result):
         from sheet2d.drawingfile import model_fingerprint
-        self.source = {'step_name': os.path.basename(self.step), 'step_sha256': result['step_sha256'],
-                       'model_sha256': model_fingerprint(self.step)}
+        still = {'outside': True} if self.outside() and not self._heals() else {}       # its title, BOM and threads are not read again
+        self.source = dict({'step_name': os.path.basename(self.step), 'step_sha256': result['step_sha256'],
+                            'model_sha256': model_fingerprint(self.step)}, **still)
 
     def _engine_args(self, name, a):
+        if name in SAID:
+            a = {k: v for k, v in a.items() if k in SAID[name]}
+        if name == 'part_dimensions' and not a.get('id'):
+            raise ValueError('id is required')
         if name in ('smart_dimension', 'snap_at', 'smart_preview'):
-            a = dict(a)
+            a = {k: v for k, v in a.items() if k not in ('features', 'step')}
             a.setdefault('sheet', self.sheet_id)
-            if self.step is not None and 'features' not in a:
+            if self.step is not None:
                 a['features'] = self.model_features(wait=(name == 'smart_dimension'))
         if name == 'weldment' and a.get('on') and self.step is not None:
             a = dict(a, step=self.step)

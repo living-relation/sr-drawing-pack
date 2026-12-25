@@ -158,7 +158,7 @@ COMMAND_DOCS = {
 }
 COMMAND_DOCS.update(_REV_DOCS)
 COMMAND_DOCS['sheet_metal'] = (
-    'Sheet metal part (ADR-158). Answer a question: key material, stock (sheet or bar), gauge, cut, mode, flat_side (same, opposite or unknown, asked when the drawing cannot tell) or grain (x or y, never asked), and value (null clears it). '
+    'Sheet metal part (ADR-158). Answer a question: key stock (sheet or bar), gauge, cut, mode, flat_side (same, opposite or unknown, asked when the drawing cannot tell) or grain (x or y, never asked), and value (null clears it). '
     'notes (part or flat), note and text reword a generated note (empty drops it, null restores it); no note adds one. '
     'facts: what the Fusion model says (fusion_read); step: the bent model, unfolded once (ADR-268), or again with unfold_again true (a changed model). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
     'the answers and the model problems.')
@@ -204,6 +204,8 @@ def execute(document, command, args=None):
     # Annotations tied to a view follow it after any change (ADR-135).
     from .anchors import reanchor
     reanchor(doc)
+    from .modelrule import settle
+    settle(doc)               # nothing typed stands in for the model's own number (ADR-319)
     _follow_rev_marks(doc)    # rev markers follow what they mark (ADR-148)
     return {'document': doc.to_dict(), 'result': result}
 

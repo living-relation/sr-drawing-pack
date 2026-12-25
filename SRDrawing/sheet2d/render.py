@@ -346,7 +346,7 @@ def _paper_scale(doc, sheet, el):
     return scale or scale_value(sheet_scale(doc, sheet)) or 1.0
 
 
-def export_pdf(doc, path):
+def export_pdf(doc, path, info=None):
     sheets = render_sheets(doc)
-    missing = write_pdf(sheets, path)
+    missing = write_pdf(sheets, path, info)
     return len(sheets), missing

@@ -50,11 +50,12 @@ def _write(design, options):
 
 
 def cut_file(design, path):
+    from srdp_lifecycle.shopfiles import FROM_SKETCH
     root = design.rootComponent
     own = own_sketch(root)
     if own is not None:
         _sketch_dxf(design, own, path)
-        return 'the sketch "%s" in the model' % OWN_SKETCH
+        return FROM_SKETCH % OWN_SKETCH
     solids = _solids(root)
     if len(solids) != 1:
         raise NotMade('the design shows %d solid bodies, and a cut file is of one' % len(solids))

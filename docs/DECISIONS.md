@@ -5263,9 +5263,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A bought part with its own file gets a warning in Checks when the file name lacks the maker's number or says nothing about what it is: one line, five names and a count. It never stops a save and nothing is renamed. Signs a file name cannot hold ("/") do not count.
   - The file-name rules go by the linked file's own name in the hub (57 files read in 0.01 s on a real machine), not by the name the assembly still shows after a rename.
   - Words: "name" is only a file name; otherwise part number or description.
+  - The title block's description is the Description property too (seen in work Fusion 2026-12-25: it came from the file name, so a changed property never reached the drawing while sparkCAD's card took it). Only while the property is blank does the file name show there.
 - On that machine 6 of 57 linked files had a blank Description.
 - Rejected: filling the property from the file name without asking (a wrong file name would become the description).
-- Tests: `tests/test_descriptions.py`.
+- Tests: `tests/test_descriptions.py`, `tests/test_rebuild.py`.
 - Reopen if: a real assembly cannot be saved because of parts Spark cannot edit.
 
 ## ADR-297: The part number tells the BOM's parts apart, not the name (2026-12-24, Daniel; adds to ADR-134)
@@ -5408,6 +5409,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - View only means changes stay on screen. The drawing: Save to vault and Rebuild are refused, Save as keeps a copy. The mark is part of the drawing, so its copies are refused too.
     The model: every save over the file is stopped, the prompt on closing too; Save As makes a file of the engineer's own. The status bar and the strip say it.
   - The files brought down only to look at go when the editor closes.
+  - A released rev opened to look at does not print DRAFT, NOT RELEASED, on screen or in Export PDF, and shows sparkCAD's rev and approval date (2026-12-25, seen in work Fusion). The mark is back with the first change and on every
+    copy (changes ADR-139 for this case). Saved work that is not released keeps the mark.
   - A check-out made afterwards does not lift it: it is opened from the vault again. A model opened from Fusion's own panel keeps ADR-219 (check out, then save).
   - The model is the engineers' own Fusion file, at the version the vault's copy was read from. Each save now notes that version. An item saved before opens at the newest version,
     and the window says so. It also says when Fusion's newest version is newer than the vault's.
@@ -5633,6 +5636,41 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not tried in Fusion yet: SR BOM's window with this reader, and the time the solid comparison takes on a big machine.
 - Tests: `tests/test_bom_list.py`, `tests/test_sub_assembly_rows.py`, `tests/addins/srbom/test_reads_with_sr_drawing.py`.
 - Reopen if: two lists of one design differ again.
+
+## ADR-318: A changed material, BOM part number or quantity takes a new rev letter, and sparkCAD says which (2026-12-24, Daniel's rule in ADR-153; changes ADR-191)
+- Context: ADR-153 lists what is never a clerical rev: "bom part number, qty, material, or finish changes". SR Drawing looked only at the shape (ADR-191), so New rev was refused for another material on the
+  same shape, and the change went out as a decimal. After a roll back from B to A, New rev offered B again, while sparkCAD wants C.
+- Decision:
+  - sparkCAD decides, in one read-only question (`scad_addin_next_rev`), so the two sides cannot drift apart. SR Drawing sends the record a save would send now and takes the answer: the letter this change is, and what changed.
+  - It asks when New rev is opened, after a Rebuild, when the Save to vault window opens and in the save itself. New rev gives sparkCAD's letter, also when that skips one.
+  - Checks says "The material changed since Rev A, so this is Rev B; click New rev". A save without the letter stops (ADR-319).
+    A letter that is not needed, or not the one sparkCAD wants, stops the save and says to remove it.
+  - The record says more: every child has `mfr` (a maker's number typed beside the part's own number), and a made part always has `material`, blank when nobody chose one.
+- A sparkCAD that does not know the question, or does not answer, changes nothing: ADR-191 as it was.
+- The finish of a made part is a note on the drawing, not a box and not in the vault's record (Daniel 2026-12-24, answer to N8: "Finish as a note in the drawing"). A changed finish note takes a letter (ADR-319).
+- Rejected: a Finish box in the title block or a finish field in the record (Daniel, N8).
+- Tests: `tests/test_rev_letter_rule.py`, `tests/test_same_model_keeps_letter.py`.
+- Reopen if: engineers get a letter for a change they call clerical.
+
+## ADR-319: The model and its drawing never have different rev letters, and nothing from the model can be changed on the drawing (2026-12-24, Daniel; extends ADR-153, ADR-298, ADR-318; changes ADR-137, ADR-158, ADR-161, ADR-191, ADR-313)
+- Context: Daniel: "It needs to be impossible for a drawing and model Rev to differ (except for clerical Rev, decimal). Therefore, it needs to be impossible to make any change to a design physically in form, fit, or function by
+  editing the drawing. The drawing may not control any physical attributes of the model. Everything that comes from the model must be driven only by the model. And a drawing must be updated any time a model is revised, no
+  exceptions, unless the model is not changed physically in any way." Twelve ways round it were found, for example typed limits that kept the old size after the part grew, and a changed thread that went out as A.01.
+- Decision:
+  - **From the model only.** Limits are kept as a distance from the model's size. No size, thread or depth in the words round a size. Material is set in Fusion only, sheet metal too: ADR-313's list to pick it from is gone. The weld process and quality stay typed (ADR-313). A reworded note of ours gives no other
+    number. What an older file has typed over the model goes. The commands behind the page and the chat take no facts about the model.
+  - **The drawing file.** It is sealed: when something other than SR Drawing changed it, Checks says so until a Rebuild has written everything from the model again. Another part's drawing file is not taken, and a drawing whose title block has another number, description or material than the model is not saved to the vault. Rebuild names each of the three that changed.
+  - **What stays typed** is the engineer's: a tolerance, a fit, a note, the finish, the process, a weld symbol. After release, changing one takes the next full letter on the model and the drawing. A decimal is for layout and spelling only.
+  - **SR Drawing finds the change itself.** It compares the drawing with the released one from sparkCAD, with the threads, the flat pattern and the "Cut file" sketch Fusion reads (the STEP file has none of them). The save record says why (`letter_reason`). Where only words
+    changed, the engineer is asked what they mean, for exactly these words; "only spelling" keeps the letter, and the approver gets the old and the new words. No released drawing to compare with counts as physical.
+  - **A save without the needed letter stops**, and so does one with a letter nothing asks for.
+  - Every PDF says in its document info which STEP file it was made from, so no older PDF passes for the drawing of a newer model.
+  - Outside threads are read from Fusion and go in the record. No view shows them, so Checks asks for a note until the drawing gives the thread.
+- The list of every way tried, with its test: `docs/engine/one-rev-test-list.md`. sparkCAD refuses the same things by itself, whoever sends them.
+- Rejected: a warning instead of a stop (Daniel: "impossible"); asking the engineer to pick the reason (a compare can't forget); the question "Did the finish change?" (it missed a changed tolerance).
+- Limits: what words mean, only the engineer knows; the approver is the second pair of eyes. Any color or name changed in the model counts as physical, since it can't be told apart safely.
+- Tests: `tests/test_model_rule.py`, `tests/test_drawing_diff.py`, `tests/test_rev_letter_rule.py`, `tests/test_same_model_keeps_letter.py`, `tests/test_one_rev_list.py`.
+- Reopen if: engineers get a letter for something that is only layout, or find a way that is not on the list.
 ## ADR-320: An angled flange gets the sizes that fix its length and place, and none twice (2026-12-24, handbuilt-cad 6b5f17554d2a, rule 80, its PR 242; changes ADR-304)
 - Context: ADR-304 gave the end of every angled flange its place along both axes. On a plain bracket the overall sizes and the bend angle already give one of them, so the drawing said a size twice.
   An angled web between two bends had no size at all when nothing else fixed it.

@@ -7,6 +7,7 @@ STEP and the F3D, so it is always of this model (Daniel 2026-12-24, ADR-311). No
 Sliced files, nests, machine programs and laser jobs can change every run, so they stay at the machine.
 The process note decides which file a part needs. Plain Python: the read (`work`) and the note come in as arguments.
 """
+import hashlib
 import os
 
 from sheet2d import processes
@@ -18,6 +19,7 @@ CHOICES = ((MADE, 'Made with this save'), (NONE, 'Not needed'))
 ENDINGS = {'dxf': '.dxf', 'print_3mf': '.3mf'}
 LABELS = {'dxf': 'Cut file (.dxf)', 'print_3mf': '3D print file (.3mf)'}
 AGAIN = 'click Rebuild'
+FROM_SKETCH = 'the sketch "%s" in the model'      # where a cut file came from, when the engineer drew what the machine cuts
 
 
 def role_for(process, sheet_metal=False):
@@ -35,6 +37,38 @@ def note_made(shop, step):
     model = sha256_file(step)
     return {role: dict(got, sha256=sha256_file(got['path']), step_sha256=model) if got.get('path') else dict(got)
             for role, got in (shop or {}).items()}
+
+
+def own_sketch(shop):
+    """What the engineer's own "Cut file" sketch says, as one fingerprint of its lines; '' when the cut file is not of a sketch, None
+    when this read made no cut file. The STEP holds no sketch, so only this shows that it changed (ADR-319)."""
+    got = (shop or {}).get('dxf')
+    if not got or not got.get('path') or not os.path.isfile(got['path']):
+        return None
+    if not (got.get('from') or '').startswith(FROM_SKETCH.split('%')[0]):
+        return ''
+    return hashlib.sha256('\n'.join(_drawn(got['path'])).encode('utf-8')).hexdigest()[:16]
+
+
+def _drawn(path):
+    """Every item a DXF draws, sorted, its numbers to 0.001: without the names Fusion gives them, which change with every file."""
+    with open(path, encoding='utf-8', errors='replace') as f:
+        lines = [line.strip() for line in f]
+    items, inside = [], False
+    for code, value in zip(lines[::2], lines[1::2]):
+        if code == '2' and value == 'ENTITIES':
+            inside = True
+        elif inside and code == '0':
+            if value == 'ENDSEC':
+                break
+            items.append([value])
+        elif inside and items and code not in ('5', '100', '102', '330', '360'):
+            try:
+                value = '%.3f' % (round(float(value), 3) + 0.0)
+            except ValueError:
+                pass
+            items[-1].append('%s=%s' % (code, value))
+    return sorted(' '.join(item) for item in items)
 
 
 def _problem(got, step, prove):

@@ -77,7 +77,7 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
         seen.append(('thread', 'Thread', False, False))
         name = th.get('designation')
         if name:        # as Fusion defines it (ADR-172): its own designation and class
-            text = name + ((' - ' if name.startswith('M') else '-') + th['class'] if th.get('class') else '')
+            text = name + ((' - ' if name.startswith('M') else '-') + th['class'] if th.get('class') else '') + ('-LH' if th.get('left') else '')
         else:
             text = cut_thread(th, units)
         through = th.get('through') or not name and rec.get('through')

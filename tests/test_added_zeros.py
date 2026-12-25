@@ -135,7 +135,7 @@ def test_an_overall_size_keeps_its_zeros_when_the_part_grows(disc, tmp_path):
     doc, _got = _update(out['document'], _disc(str(tmp_path / 'b.step'), 25.0))
     assert text(doc) == '50.00'
     typed = execute(doc, 'place_dimension', {'id': 'ad-w', 'value': '49.5'})['document']
-    assert text(typed) == '49.5'                    # words that are not the model's size are left alone
+    assert text(typed) == '50.00'                   # the size is the model's, whatever is typed (ADR-319)
 
 
 def test_an_overall_size_is_the_models_own_number():

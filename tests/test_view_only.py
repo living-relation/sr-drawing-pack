@@ -87,6 +87,8 @@ def editor(tmp_path, monkeypatch):
     tdj._run(work, side)
     made = generate(work, open_editor=False)
     opened = docio.open_file(made['drawing'])
+    opened['document']['draft'] = 1             # as every drawing with views has
+    opened['document']['properties']['drawn'] = 'DG'
     ses = Session(opened['document'], path=made['drawing'], source=opened['source'], work=flow.load_work(work))
     ses.vault_client = fv
     assert ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']['uploaded']
@@ -123,6 +125,40 @@ def test_a_view_only_drawing_can_be_changed_on_screen_and_never_goes_to_the_vaul
     # opened from the vault again, now that it is checked out: to change
     assert 'checked out to you' in ses.command('open_from_vault', {'part_number': 'ASY-0001'})['vault']['message']
     assert ses.scene()['view_only'] is None and ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']['uploaded']
+
+
+def _mark(ses):
+    """The band over the title block, as the page draws it."""
+    from sheet2d.model import DrawingDocument
+    from sheet2d.render import render_sheets
+    return 'NOT RELEASED' in repr([sh.items for sh in render_sheets(DrawingDocument.from_dict(ses.doc))])
+
+
+def test_a_released_rev_does_not_say_draft_until_it_is_changed(editor, tmp_path, monkeypatch):
+    """Seen in work Fusion 2026-12-25: "Rev A, released" over a drawing that printed DRAFT 1, NOT RELEASED (ADR-319)."""
+    from drawing_editor import exports
+    printed = []
+    real = exports.export_pdf
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, *a: printed.append(doc.get('draft')) or real(doc, path, *a))
+    ses, fv = editor
+    ses.command('open_from_vault', {'part_number': 'ASY-0001'})
+    assert _mark(ses)                                                   # saved, not released
+    fv.released_version, fv.released = {'ASY-0001': 1}, {'ASY-0001': {'A': '2026-12-20'}}
+    ses.command('open_from_vault', {'part_number': 'ASY-0001'})
+    assert not _mark(ses) and not ses.dirty and ses.doc['properties']['rev'] == 'A'
+    assert [(r['rev'], r['date'], bool(r.get('draft'))) for r in ses.doc['revlog']] == [('A', '20/12/26', False)]
+    ses.command('export_pdf', {'path': str(tmp_path / 'look.pdf')})
+    ses.command('add_sheet')
+    assert _mark(ses)
+    ses.command('export_pdf', {'path': str(tmp_path / 'changed.pdf')})
+    ses.command('undo')
+    assert not _mark(ses)
+    ses.command('redo')
+    assert _mark(ses)
+    ses.command('undo')
+    copy = str(tmp_path / 'mine' / 'ASY-0001.srdrawing')
+    ses.command('save', {'path': copy})
+    assert _mark(ses) and docio.open_file(copy)['document']['draft'] == 1 and printed == [None, 1]
 
 
 def test_what_was_only_looked_at_leaves_nothing_on_the_pc(editor, tmp_path):

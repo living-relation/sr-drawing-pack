@@ -1348,7 +1348,8 @@ def edit(doc, args):
     if 'name' in args:
         new.pop('name', None)
         if args['name'] is not None:
-            new['name'] = ' '.join(str(args['name']).upper().split())[:24]
+            from .modelrule import check_words
+            new['name'] = check_words(' '.join(str(args['name']).upper().split())[:24])
     if 'hidden' in args:
         new.pop('hidden', None)
         if args['hidden']:
