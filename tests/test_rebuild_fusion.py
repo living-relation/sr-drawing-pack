@@ -231,6 +231,29 @@ def test_not_now_is_not_asked_again_by_the_next_rebuild(sr, monkeypatch, tmp_pat
     assert len(asked) == 2
 
 
+@pytest.mark.parametrize('phase', ['split_ask', 'solids_ask'])
+def test_a_no_about_how_the_design_is_built_holds_when_its_parts_change(sr, monkeypatch, tmp_path, phase):
+    import drawing_job
+    module, app = sr
+    asked = []
+    for name in ('split', 'solids'):
+        monkeypatch.setattr(drawing_job, name + '_question', lambda state: '%d parts' % len(state['parts']))
+        monkeypatch.setattr(drawing_job, name + '_answered', lambda state, yes: dict(state, phase='after'))
+    monkeypatch.setattr(app.userInterface, 'messageBox', lambda text, *_a: asked.append(text) or 'no', raising=False)
+
+    def rebuild(doc, *parts):
+        module._rebuilding = side = _side(doc)
+        side.file = lambda: doc.name
+        _steps(module, monkeypatch, side, [{'phase': phase, 'parts': [{'id': p, 'name': p} for p in parts]}, {'phase': 'done'}], tmp_path)
+    doc = app.front(Doc('ASY-1 Frame v3', 'urn:frame'))
+    rebuild(doc, 'a')
+    rebuild(doc, 'a', 'b')
+    rebuild(doc, 'c')
+    assert asked == ['1 parts']
+    rebuild(app.front(Doc('ASY-2 Table v1', 'urn:table')), 'a')
+    assert len(asked) == 2                      # another design has its own answer
+
+
 def test_an_error_while_reading_ends_the_rebuild_with_a_reason(sr, monkeypatch, tmp_path):
     import drawing_job
     module, app = sr
