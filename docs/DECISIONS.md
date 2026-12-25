@@ -5195,6 +5195,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     table or over the border are the sheet's own views laid out again, smaller only when they no longer fit. An exploded view that outgrew its sheet gets the scale and place a new
     one gets. An overall size that a longer BOM covers goes to the other side. Every new BOM item gets one balloon, on the exploded view when there is one. What the engineer moved stays: a front, top or right view moved by
     hand keeps all three where they are (Checks says what lies on what), a 3D view keeps its middle, a balloon its distance from its part. A deleted balloon does not come back.
+  - A balloon that was put back on its part after the model changed goes along when its view is dragged (it stayed behind).
   - Only the drawing's own design is read, known by its Fusion file, else by its open document, else by its part number in sparkCAD. A Save As copy is another design. Not open, not in
     front, a command open, or no Fusion: the editor says what to do. What the last read still had to bring in is done anyway.
   - "The drawing is always generated from the model never the other way around" (Daniel): Rebuild sends the add-in only which design it is about. The add-in writes part numbers, descriptions and

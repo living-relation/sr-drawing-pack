@@ -13,6 +13,7 @@ from test_background_views import _wait
 from test_balloons_follow_parts import _model, _off, _on, _plan
 
 PLATE, BLOCK, PIN = ('Plate', (0, 0, 0, 120, 80, 10)), ('Block', (10, 10, 10, 40, 40, 40)), ('Pin', (70, 20, 10, 80, 30, 40))
+ELSEWHERE = ('Pin', (100, 60, 10, 110, 70, 40)), ('Plate', (0, 0, 0, 120, 80, 10)), ('Block', (45, 10, 10, 75, 40, 40))     # in another order in the file
 TOWER, ARM = ('Tower', (90, 10, 10, 115, 70, 190)), ('Arm', (-110, 20, 0, 0, 50, 20))
 NUMBERS = {'Plate': 'PRT-0001', 'Block': 'PRT-0002', 'Pin': 'PRT-0003', 'Tower': 'PRT-0004', 'Arm': 'PRT-0005', 'Inside': 'PRT-0006'}
 LIFTS = dict(zip(NUMBERS, (0, 60, 120, 180, 240, 300)))
@@ -23,6 +24,7 @@ def models(tmp_path_factory):
     at = tmp_path_factory.mktemp('grown')
     return {'was': _model(at / 'was.step', PLATE, BLOCK, PIN),
             'more': _model(at / 'more.step', PLATE, BLOCK, PIN, TOWER, ARM),
+            'elsewhere': _model(at / 'elsewhere.step', *ELSEWHERE),
             'inside': _model(at / 'inside.step', PLATE, BLOCK, PIN, ('Inside', (15, 15, 15, 20, 20, 20)))}
 
 
@@ -134,6 +136,15 @@ def test_what_the_engineer_moved_stays(models, tmp_path, monkeypatch):
     _rebuild(ses, lock, models['more'], ALL)
     assert [_middle(ses, v) for v in ('v_front', 'v_top', 'v_right')] == [pytest.approx(w, abs=0.01) for w in where]
     assert any('TOP is on top of FRONT' in t for t in _wrong(ses)) and len(_balloons(ses)) == 5
+
+
+def test_balloons_put_back_on_their_parts_go_along_with_their_view(models, tmp_path, monkeypatch):
+    ses, lock = _drawing(models, tmp_path, monkeypatch)
+    _rebuild(ses, lock, models['elsewhere'], OLD)
+    ids = [b['id'] for b in ses.doc['sheets'][0]['elements'] if b['type'] == 'balloon']
+    far = {b: _off(ses, b) for b in ids}
+    ses.command('drag_view', {'id': 'v_trimetric', 'dx': 9.0, 'dy': -6.0})
+    assert len(far) == 3 and all(_off(ses, b) == pytest.approx(far[b], abs=0.02) for b in far)
 
 
 def _tip(ses, bid):
