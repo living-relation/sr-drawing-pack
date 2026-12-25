@@ -170,10 +170,15 @@ UNSHARE = ('In Fusion, right-click the part in the Browser, choose Properties, c
            'choose Remove from shared part number. Then click SR Drawing again.')
 
 
+PUT_BACK = ('It was changed by hand in Fusion. Put %s back there: right-click the part in the Browser, choose Properties, Part Number. '
+            'Then click Rebuild.')
+
+
 def shared_notes(records):
     """[(name, text)] for the parts whose number in Fusion is not the one they have in sparkCAD (ADR-210)."""
-    return [(r['name'], 'Fusion shows part number %s, but this part is %s and stays %s. It probably shares its number with '
-                        'another file. %s' % (r['fusion_number'], r['part_number'], r['part_number'], UNSHARE))
+    return [(r['name'], 'Fusion shows part number %s, but this part is %s and stays %s. %s' % (
+        r['fusion_number'], r['part_number'], r['part_number'],
+        PUT_BACK % r['part_number'] if r.get('number_typed') else 'It probably shares its number with another file. ' + UNSHARE))
             for r in records if r.get('fusion_number') and not is_blank(r['fusion_number'], r.get('fusion_name') or r['name'])]
 
 

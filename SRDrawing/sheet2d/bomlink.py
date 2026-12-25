@@ -245,6 +245,8 @@ def refresh(doc, model_rows):
         new['key'] = key
         new['item'] = int(top)
         new['review'] = {'state': 'added', 'fields': []}
+        if any(el.get('type') == 'balloon' for sheet in doc.sheets for el in sheet.get('elements') or []):
+            new['balloon_new'] = True           # the editor gives it one (drawing_editor.grown)
         rows.append(new)
         added.append({'key': key, 'item': new['item'], 'pn': new.get('pn') or '', 'desc': new.get('desc') or ''})
     removed = []

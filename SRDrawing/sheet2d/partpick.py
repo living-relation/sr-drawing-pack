@@ -544,6 +544,7 @@ def rejoin(step, doc, vid, reach_px=6):
 
 def put_back(doc, vid, found):
     """What rejoin found, on the balloons of view `vid` of `doc`. Returns the ids whose part does not show."""
+    from .anchors import _snapshot, view_place
     from .model import find_element
     off = []
     for b in find_element(doc, vid)[0].get('elements') or []:
@@ -558,9 +559,12 @@ def put_back(doc, vid, found):
         b['link'] = got['link']
         if got['by']:
             b['x'], b['y'] = round(float(b['x']) + got['by'][0], 4), round(float(b['y']) + got['by'][1], 4)
-        for key in ('bind', 'anchors'):         # tied to the part from now on, no more to a line of the view
-            b.pop(key, None)
+        b.pop('anchors', None)                  # tied to the part from now on, no more to a line of the view
         tip = tip_of(doc, b['link'])
         if tip is not None:
             b['ax'], b['ay'] = (round(c, 4) for c in tip)
+        b.pop('bind', None)
+        place = view_place(doc, *find_element(doc, vid))
+        if place is not None:
+            b['bind'] = _snapshot(place)        # and its bubble goes along when the engineer moves the view
     return off
