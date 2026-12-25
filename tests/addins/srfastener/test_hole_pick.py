@@ -154,6 +154,7 @@ def test_flip_turns_the_part_round_in_place(monkeypatch, name):
         ring = None if isinstance(pick, tuple) else fp.fh.circle(pick)
         assert turned.centre.z == pytest.approx(ring.center.z if ring else straight.centre.z)
         assert fp.seat_of(item('SSH-M', 'M5', 16), turned) == (0.0, None)
+        assert fp.seat_of(item('SFH-M', 'M5', 16), turned) == (0.0, 'Hex-Drive Flat Head Screw M5: the hole has no countersink for its head')
 
 
 def test_a_repeated_tapped_hole_has_the_thread_of_the_first(monkeypatch):

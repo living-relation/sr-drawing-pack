@@ -11,6 +11,7 @@ TOL = 1e-4          # cm
 POCKET = 4.0        # a part this many times wider than the body is a pocket the hole starts in, not the hole
 COUNTERSINK = 1.5   # a cone that widens at least this many times takes a flat head; a smaller one is a chamfer
 COUNTERBORE = 1.2
+NO_COUNTERSINK = '%s: the hole has no countersink for its head'
 GROOVE = 2.0        # a wide stretch between two equal bores is a groove up to this many bore radii long
 
 
@@ -174,11 +175,12 @@ def outer_radius(it):
 def seat(it, shape):
     """(how far out of the hole's mouth the part's seat is, cm, negative inside it; what does not suit the hole, or
     None). A head, nut or washer goes in until it touches: the counterbore's floor, else the face. A flat head sits
-    in the countersink. A set screw starts at the thread. A press-in part goes on the face or the counterbore's floor."""
-    if shape is None or not shape.steps:
-        return 0.0, None
+    in the countersink. A set screw starts at the thread. A press-in part goes on the face or the counterbore's floor.
+    No shape: the part stands turned round at a round edge, where no countersink opens to it."""
     name = '%s %s' % (it['fam']['name'], it['row']['size'])
     head = it['fam'].get('head') if it['kind'] == 'screw' else None
+    if shape is None or not shape.steps:
+        return 0.0, NO_COUNTERSINK % name if head == 'flat' else None
     if head == 'flat':
         return _flat_seat(it, shape, name)
     radius = outer_radius(it)
@@ -197,7 +199,7 @@ def seat(it, shape):
 def _flat_seat(it, shape, name):
     g = fc.geometry(it['fam'], it['row'], it['length'])
     if shape.recess != 'countersunk':
-        return -(stop_depth(shape.steps, g['head_r']) or 0.0) or 0.0, '%s: the hole has no countersink for its head' % name
+        return -(stop_depth(shape.steps, g['head_r']) or 0.0) or 0.0, NO_COUNTERSINK % name
     half = math.atan2(g['head_r'] - g['r'], g['cone_h'])
     # it touches first at its rim, or just outside one of the hole's own edges
     radii = {g['head_r']} | {r + 1e-6 for step in shape.steps for r in (step[1], step[3]) if g['r'] < r < g['head_r'] - 1e-6}
