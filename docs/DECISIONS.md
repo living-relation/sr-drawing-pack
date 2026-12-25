@@ -5477,7 +5477,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     every other source, also a flat pattern. A sketch that lost its link to the model is refused.
   - A plate's outline is always the side seen from the top, the front or the right. DXF and 3MF are in the design's own units, and say so.
   - Making the files leaves the design as it was: sketches, timeline and saved state. A plate needs a sketch for it, and Fusion's DXF export of a flat pattern also marks a just saved design as
-    changed. So the add-in makes them inside a hidden command of its own that then says it failed, and Fusion drops all it did. It has no button, no window and no message (ADR-072 stands).
+    changed. So the add-in makes them inside a hidden command of its own that then says it failed, and Fusion drops all it did. It has no button, no window and no message, but it is one more command definition, which `tests/test_script.py` refuses (ADR-072): not merged before Daniel's OK.
     Tried in work Fusion 2026-12-25 on a flat part (`dev/shop_mark_trial.py`) and on a bent one: a transaction taken back and a cancelled preview leave the mark; the failed command doesn't, with the
     very same DXF. It waits while the engineer is in another command, 20 s at most; then the save stops with the reason and a Rebuild makes the files.
   - G-code, sliced 3MF, nests, laser jobs and NC programs stay at the machine (ADR-151).
