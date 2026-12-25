@@ -6,7 +6,8 @@ import lifecycle_fusion as lf
 from fake_vault import FakeVault
 from srdp_lifecycle import existing, flow, vault_client as vc
 from test_drawing_job import Side
-from test_vault_lock import Design
+from test_rename_in_fusion import _Comp, _Design, _Items
+from test_vault_lock import Design, make
 
 OLD = 'PRT-0033'
 
@@ -159,3 +160,39 @@ def test_only_the_design_itself_sends_its_file(tmp_path):
     side.records = lambda: [dict(r, fusion_file='urn:frame') if r['is_root'] else r for r in records()]
     _click(tmp_path, side)
     assert [(c['kind'], c.get('files')) for c in side.client.calls] == [('ASY', ['urn:frame']), ('PRT', None)]
+
+
+def test_a_linked_part_is_saved_from_its_own_file_and_never_as_the_assemblys():
+    """Each save sends the id of the file it was drawn from; an assembly takes no number for a part that has its own file."""
+    def in_file(design, urn):
+        design.parentDocument = type('Doc', (), {'isSaved': True, 'name': '', 'dataFile': type('F', (), {'id': urn, 'name': ''})()})()
+        design.rootComponent.parentDesign = design
+        return design
+    part = _Design(inside=[])
+    lid = part.rootComponent = _Comp('a', 'LID', bodies=1, number='')
+    lid.allOccurrences = _Items()
+    in_file(part, 'urn:lid')
+    frame = in_file(_Design(inside=[lid, _Comp('b', 'BRACKET', bodies=1, number='')]), 'urn:frame')
+    frame.rootComponent.partNumber = ''
+    frame.rootComponent.allOccurrences[0].isReferencedComponent = True
+    whole, linked, inside = lf.component_records(frame)
+    assert whole['fusion_file'] == 'urn:frame' and linked['from_file'] == 'urn:lid' and inside['in_file']
+    assert 'fusion_file' not in linked and 'fusion_file' not in inside
+    asked = []
+    vault = type('V', (), {'reserve': lambda _s, kind, n, _u, files=None: asked.append((kind, n, files)) or
+                           ['%s-%04d' % (kind, i + 1) for i in range(n)]})()
+    got = flow.auto_part_numbers([whole, linked, inside], vault, 'dan')
+    assert sorted(asked) == [('ASY', 1, ['urn:frame']), ('PRT', 1, None)] and linked['id'] not in got['numbers']
+    assert [name for name, _why in got['problems']] == ['LID']
+    assert lf.component_records(part)[0]['fusion_file'] == 'urn:lid'        # the assembly may stay open beside it
+
+
+def test_a_number_given_to_another_file_and_not_saved_yet_is_seen_before_the_save():
+    design = Design(file='urn:two')
+    lock = make(design, {'PRT-0034': {'known': False, 'mine': False, 'fusion_file': 'urn:one'}})
+    lock._yes = lambda _text: pytest.fail('nothing is saved yet, so no file can take its place')
+    lock.sort_out_copy(design)
+    assert lf.is_copy(design)               # SR Drawing gives it a number of its own at this click
+    first = Design(file='urn:one')
+    make(first, {'PRT-0034': {'known': False, 'mine': False, 'fusion_file': 'urn:one'}}).sort_out_copy(first)
+    assert not lf.is_copy(first)

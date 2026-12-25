@@ -5380,6 +5380,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A part that goes by such a number and also carries a real one (its Fusion number and its file name differ) stops the numbering:
     the engineer says which is right.
   - A number asked for the design itself is reserved for its Fusion file; one for a part inside the file is not, as that part gets a file of its own later.
+  - Every save sends the id of the file the drawing was made from. A linked part is numbered and saved from its own file, so its id is that file's
+    and never the assembly's, also while the assembly is open beside it.
   - "This file takes its place" is noted with the file it was said about, and that file goes along with the save. When the vault has another file by
     then, or the note is from before this, the engineer is asked once more.
   - The first save of a design can still be on its way to Fusion's cloud: SR Drawing waits up to 45 s for its id, and Save to vault stops without it.
