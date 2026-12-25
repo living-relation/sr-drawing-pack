@@ -383,9 +383,11 @@ def _occupied(drawing, sheet):
     return occupied, (m, m, width - m, height - m)
 
 
-def place_overall_dims(doc, part):
+def place_overall_dims(doc, part, again=()):
     """Overall dimensions on the first sheet: a part's in full, an assembly's as reference sizes in parentheses
-    (ADR-121, `sheet2d.autodims.overall_dims`), each on a side that is clear of everything already there."""
+    (ADR-121, `sheet2d.autodims.overall_dims`), each on a side that is clear of everything already there.
+    again: ids of those that are there and only take the side that is clear now; what they say stays. A size has two sides and a
+    balloon many places, so the program's own balloons give way."""
     from sheet2d.autodims import overall_dims
     from sheet2d.layoutcheck import element_box
     from sheet2d.model import DrawingDocument
@@ -393,13 +395,18 @@ def place_overall_dims(doc, part):
     sheet = drawing.sheets[0]
     occupied, bounds = _occupied(drawing, sheet)
     # the two dimensioned views themselves do not block their own dimensions
-    own = [element_box(drawing, el) for el in sheet.get('elements') or [] if el.get('id') in ('v_front', 'v_right')]
+    own = [element_box(drawing, el) for el in sheet.get('elements') or [] if el.get('id') in ('v_front', 'v_right') + tuple(again)
+           or again and el.get('type') == 'balloon' and el.get('auto') and not el.get('by_hand')]
     blocked = [r for r in occupied if r not in own]
     from sheet2d.partdims import overall_given
     given = overall_given(drawing) if part else set()
     for args in overall_dims(drawing, sheet, reference=not part, blocked=blocked, bounds=bounds):
         if args.get('id') in given:
             continue        # the Dimensions sheet's far ordinate line is this size: one method per drawing (ADR-221)
+        if again:
+            if args['id'] not in again:
+                continue
+            args = {k: args[k] for k in ('id', 'x1', 'y1', 'x2', 'y2', 'orient', 'offset', 'view', 'exact')}
         doc = execute(doc, 'place_dimension', dict(args, sheet='s1'))['document']
     return doc
 

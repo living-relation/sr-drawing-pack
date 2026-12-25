@@ -348,7 +348,6 @@ None open.
   How: `SRDrawing/drawing_editor/README.md`, "Its own window". Next look: 2027-02.
 - 2026-12-24 (own window, ADR-276): the window program is not signed, so a PC with Windows' Smart App Control switched on may refuse it (the drawing then opens in the browser and
   says so). Sign it when Spark Robotic has a certificate.
-- 2026-12-24 (seen in work Fusion, a box made thicker from 12 to 20 mm): after a Rebuild (then Update views) the 3D view grew into the revision table. Checks says so, but the view should get a smaller scale or move by itself.
 - 2026-12-24 (own window, ADR-276): not looked at yet because the work PC was locked: whether the window takes the keyboard from Fusion, and the taskbar icon with two drawings open.
 - 2026-12-24 (Next, tenth look in work Fusion and a check of the older drawings): holes in angled faces (ADR-285, now ADR-305 with their places and the angle) and rounding (ADR-282) are built. A step in a face that is not square to the hole asks for a note. The strut PRT-0352 needs Update views and a new save. Not tried yet in SR Drawing's own window: the first download, typing right after a click, the taskbar icon.
 - 2026-12-24 (Next, ADR-305): one thing from PR 364 (ADR-286, taken out again, replaced by ADR-305) is still to bring over: the "model changed" line that comes back after Undo of Update views.

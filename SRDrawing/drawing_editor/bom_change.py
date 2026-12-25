@@ -48,6 +48,7 @@ def take(doc, rows, step=None, spot=None):
     new, report = _changed(doc, rows)
     for row in new['bom']:                  # the engineer has just looked the whole list over
         row.pop('review', None)
+        row.pop('balloon_new', None)
         if kept.get(row['key']):
             row['review'] = kept[row['key']]
     new['properties'].update({TAKEN: True, 'bom_removed': earlier})
