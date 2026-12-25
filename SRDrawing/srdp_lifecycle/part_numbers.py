@@ -112,11 +112,20 @@ def revision_words(name):
     return found
 
 
+SPACER_RE = re.compile(r'(?<![^\W_])spacers?(?![^\W_])', re.I)
+
+
+def named_hardware(rec):
+    """`is_hardware_name` for a component. One that holds parts is an assembly, whatever its name says (ADR-292)."""
+    return not rec.get('has_children') and is_hardware_name(rec.get('name'))
+
+
 def is_hardware_name(name):
     """True for a screw, nut or the like by its name (is_hardware), but not for a part that starts with a number of ours and
-    only mentions one: "CC-804 Clamp cross-bolt block" (ADR-292). A standard's number is not ours."""
+    only mentions one: "CC-804 Clamp cross-bolt block" (ADR-292). A standard's number is not ours. The word spacer alone says
+    nothing: shops make those (ADR-292)."""
     parsed = parse_name(name)
-    return is_hardware(name or '') and not (parsed and not STANDARD_RE.match(parsed['pn']) and not hardware.read_name(name))
+    return is_hardware(SPACER_RE.sub(' ', name or '')) and not (parsed and not STANDARD_RE.match(parsed['pn']) and not hardware.read_name(name))
 
 
 def with_name_fields(records):
@@ -129,7 +138,7 @@ def with_name_fields(records):
         rec = dict(rec)
         if WRITER_TEXT_RE.match((rec.get('description') or '').strip()):
             rec['description'] = ''
-        parsed = None if rec.get('fastener_pn') or is_hardware_name(rec.get('name')) else parse_name(rec.get('name'))
+        parsed = None if rec.get('fastener_pn') or named_hardware(rec) else parse_name(rec.get('name'))
         if parsed:
             rec['name_rev'] = parsed['rev']
             number = (rec.get('part_number') or '').strip()
@@ -179,6 +188,8 @@ def is_shop_hardware(rec):
     """True for screws, nuts, washers, O-rings and clamps: SR Fastener's own, or named like one. They exist only inside
     the assembly that uses them, so they are BOM rows and never a sparkCAD item (ADR-201, Daniel 2026-12-22)."""
     name = rec.get('name') or ''
+    if rec.get('has_children') and not rec.get('fastener_pn'):
+        return False
     return bool(rec.get('fastener_pn') or is_hardware_name(name) or hardware.read_name(name))
 
 
@@ -237,7 +248,7 @@ def counted_as_bought(records):
     for rec in with_name_fields(records)[1:]:
         c = classify(rec)
         row = {'name': rec.get('name') or '', 'number': (rec.get('part_number') or '').strip()}
-        if c['source'] == 'bought' and not (rec.get('fastener_pn') or is_hardware_name(row['name'])) \
+        if c['source'] == 'bought' and not (rec.get('fastener_pn') or named_hardware(rec)) \
                 and row not in out:
             out.append(row)
     return out
