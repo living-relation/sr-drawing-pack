@@ -106,6 +106,7 @@ class Session(object):
         self.to_place = {}       # view id -> its centre while it waits for its lines, then it goes where it fits (ADR-192)
         self.rebuild = fusion_link.Rebuild(self)     # the Rebuild button (ADR-298)
         self.join = False        # a Rebuild put the model's data in; its views belong to the same undo step
+        self.rebuild_from = None        # the drawing the last Rebuild started from, as the undo stack holds it
         self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
@@ -271,7 +272,7 @@ class Session(object):
         said = ['BOM rows: %s.' % ', '.join(parts)] if parts else []
         if not self._same_drawing(before, self.doc):
             self._keep(before, None, made_from)
-            self.join = True
+            self.join, self.rebuild_from = True, before
             if not said:
                 said = ['The properties follow the model.']
         if self.model_changed() or self.model_unknown() or self.views_old() or self.outside():
@@ -1179,14 +1180,14 @@ class Session(object):
             if a.get('error'):
                 return self.explode.plan_failed(a['error'])
             got = self.explode.set_plan(a.get('plan'))
-            added = first_explode.add(self)
+            added = first_explode.add(self) if self.explode.planned() else None
             return dict(got, added=added) if added else got
         if name == 'place_exploded_view':
             made = self._edit(lambda d: self.explode.place(d, a))
             self.selected_view = made['id']
             return made
         if name == 'replan_exploded':
-            return self._edit(self.explode.replan)
+            return self._replan_exploded()
         if name == 'explode_editor_data':
             # The 3D explode window (ADR-129) opens on one exploded view or a saved explode state: read-only.
             return self.explode.editor_data(self.doc, a.get('id'), a.get('state'))
@@ -1312,7 +1313,10 @@ class Session(object):
                 raise ValueError('the parts list goes by files already')
             if name == 'bom_offer':
                 return bom_change.offer(self.doc, self.new_list)
-            got = self._edit(lambda d: bom_change.take(d, self.new_list, self.step, self._bubble_spot))
+            def swap(doc):
+                doc, said = bom_change.take(doc, self.new_list, self.step, self._bubble_spot)
+                return self.explode.by_list(doc), said
+            got = self._edit(swap)
             if self.sheet_id not in [s['id'] for s in self.doc['sheets']]:
                 self.sheet_id = self.doc['sheets'][0]['id']     # a BOM sheet left empty is gone
             return got
@@ -2093,8 +2097,23 @@ class Session(object):
         self.geom_undo[-1] = old
         if self.join:
             del self.undo_stack[-1], self.geom_undo[-2], self.from_undo[-1]
-        self.join = False
+        self.join, self.rebuild_from = False, self.undo_stack[-1]
         self._drawn_from_model(result)
+
+    def _replan_exploded(self):
+        """The page planned the model again: the exploded views take the new plan. After a Rebuild that belongs to the last
+        step to undo, as the plan comes a moment later, by itself."""
+        after = any(doc is self.rebuild_from for doc in self.undo_stack)
+        self.old_lines = {}
+        doc, result = self.explode.replan(copy.deepcopy(self.doc))
+        lines = self.old_lines
+        if not result['updated']:
+            return result
+        self._edit(lambda _doc: (doc, result))
+        self.geom_undo[-1] = lines or None
+        if after and not self.in_batch:
+            agent.one_step(self, len(self.undo_stack) - 2)
+        return result
 
     def _drawn_from_model(self, result):
         from sheet2d.drawingfile import model_fingerprint

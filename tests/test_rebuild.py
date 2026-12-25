@@ -12,7 +12,7 @@ import pytest
 import fusion_door
 import model_stamp
 import test_drawing_job as tdj
-from drawing_editor import fusion_link
+from drawing_editor import fusion_link, links
 from drawing_editor.fusion_link import Closed
 from srdp_lifecycle import flow
 from test_existing_drawing import Side, _click, _editor, _hole_x, _note, _texts
@@ -109,6 +109,64 @@ def test_a_rebuild_is_one_step_to_undo_and_undo_says_the_drawing_is_behind(tmp_p
     ses.command('undo')
     ses.command('undo')
     assert 'KEEP ME' not in _texts(ses.doc)
+
+
+def _plan(ses, *also):
+    """The page plans the exploded views of the model the editor has now; it does so by itself, a moment later."""
+    ses.explode.start(wait=True)
+    variants = [{'id': vid, 'label': vid, 'partIds': ['p0'], 'paths': [['p0', [[0, 0, 20]]]], 'lines': {'simple': [], 'all': []}}
+                for vid in ('all',) + also]
+    ses.command('explode_plan', {'plan': {'version': 1, 'model': ses.explode.sha, 'parts': 1, 'variants': variants}})
+    if ses.scene()['explode']['stale']:
+        ses.command('replan_exploded')
+
+
+@pytest.mark.parametrize('typed', [False, True])
+def test_the_exploded_views_new_plan_belongs_to_the_rebuild(tmp_path, monkeypatch, typed):
+    """In work Fusion Undo took two presses on an assembly (2026-12-24): the first took back only the new plan, and nothing
+    changed that anyone could see."""
+    planner = tmp_path / 'explode-planner.js'
+    planner.write_text('// stand-in')
+    monkeypatch.setenv('SRDP_EXPLODE_PLANNER', str(planner))
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    ses, fusion = _open(tmp_path)
+    _plan(ses)
+    vid = ses.command('place_exploded_view', {'variant': 'all', 'x': 200.0, 'y': 150.0})['id']
+
+    def planned_for():
+        return links.find_view(ses.doc, vid)[1]['explode']['step']
+    steps, old = len(ses.undo_stack), planned_for()
+    _change(fusion, 's2', hole_x=60)
+    ses.command('rebuild')
+    if typed:                                   # the plan can come after the engineer went on
+        _note(ses)
+    _plan(ses)
+    new = planned_for()
+    assert new != old and not ses.scene()['explode']['stale']
+    assert len(ses.undo_stack) == steps + 1 + typed == len(ses.geom_undo) == len(ses.from_undo)
+    if typed:
+        ses.command('undo')
+        assert 'KEEP ME' not in _texts(ses.doc) and _hole_x(ses) == 60.0
+    ses.command('undo')
+    assert _hole_x(ses) == 30.0 and planned_for() == old and ses.scene()['model_changed']
+    ses.command('redo')
+    assert _hole_x(ses) == 60.0 and not ses.scene()['model_changed']
+    assert typed or planned_for() == new
+
+
+def test_a_plan_without_the_view_makes_no_step_to_undo(tmp_path, monkeypatch):
+    planner = tmp_path / 'explode-planner.js'
+    planner.write_text('// stand-in')
+    monkeypatch.setenv('SRDP_EXPLODE_PLANNER', str(planner))
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    ses, fusion = _open(tmp_path)
+    _plan(ses, 'g:arm')
+    vid = ses.command('place_exploded_view', {'variant': 'g:arm', 'x': 200.0, 'y': 150.0})['id']
+    _change(fusion, 's2', hole_x=60)
+    ses.command('rebuild')
+    steps = len(ses.undo_stack)
+    _plan(ses)                                  # the sub-assembly is gone from the model
+    assert ses.scene()['explode']['stale'] == [vid] and len(ses.undo_stack) == steps
 
 
 def test_undo_of_a_change_in_the_properties_only_is_behind_too_and_rebuild_brings_it_back(tmp_path):
@@ -389,17 +447,23 @@ def test_the_stamp_follows_every_part_and_what_is_hidden():
     assert model_stamp.stamp(object()) == ''
 
 
-@pytest.mark.parametrize('phase', ['rename', 'number', 'split', 'solids'])
-def test_what_sr_drawing_writes_itself_is_no_change_of_the_engineer(phase):
+@pytest.mark.parametrize('phase', ['prepare', 'rename', 'number', 'split', 'solids', 'list', 'capture'])
+def test_a_change_during_a_step_is_sr_drawings_own_and_one_between_two_steps_the_engineers(phase):
+    """Fusion runs a step in one go: nobody else changes the design meanwhile. A step can write a number, or have Fusion
+    work something out for an export; both give parts a new mark."""
     now = ['r1']
     steady = model_stamp.Steady(lambda: now[0])
     steady.before('prepare')
+    steady.after('prepare')
     steady.before(phase)
     now[0] = 'r2'
     steady.after(phase)
-    steady.before('step')
+    steady.before('list')
+    steady.after('list')
     assert steady.end() == ('r2', False)
-    now[0] = 'r3'                               # the engineer
+    now[0] = 'r3'                               # the engineer, just before a step
+    steady.before(phase)
+    steady.after(phase)
     assert steady.end() == ('r3', True)
 
 

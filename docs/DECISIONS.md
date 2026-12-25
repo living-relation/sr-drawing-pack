@@ -1895,7 +1895,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     with one node per engine solid in the engine's solid order and the STEP's assembly tree around them. So planner
     part `p<i>` is engine solid `i` (a split piece `p<i>.<k>` moves with its solid), and the planner's groups are the
     model's top subassemblies, as in the viewer. Written in a background process, cached by the STEP fingerprint.
-  - Offered views, as the viewer offers them: "Exploded" (subassemblies move as blocks), "Exploded, every part", and
+  - Offered views, as the viewer offers them: "Exploded" (subassemblies move as blocks; one that is a row of the parts list always, ADR-317), "Exploded, every part", and
     "Exploded: <subassembly>" for each listed group (3+ parts, not only hardware; hardware = `meshparts.is_hardware`).
     They show as cards under the Model views panel (ADR-120); drag or double-click places one
     (`place_exploded_view`), one undo step, a free view at the sheet scale.
@@ -5170,14 +5170,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Only the drawing's own design is read, known by its Fusion file, else by its open document, else by its part number in sparkCAD. A Save As copy is another design. Not open, not in
     front, a command open, or no Fusion: the editor says what to do. What the last read still had to bring in is done anyway.
   - "The drawing is always generated from the model never the other way around" (Daniel): Rebuild sends the add-in only which design it is about. The add-in writes part numbers, descriptions and
-    materials into the model only as a click does, from sparkCAD or from what the engineer answers in Fusion. "Not now" is not asked again by Rebuild in that Fusion session.
+    materials into the model only as a click does, from sparkCAD or from what the engineer answers in Fusion. "Not now" in the names window is not asked again by Rebuild in that Fusion session until
+    a name, number, description or material changed. A No to "parts live only inside this file" or "a solid beside other parts" holds for that design all session: every new part would bring the
+    question back. A click on SR Drawing asks again, and Checks and Save to vault still say it.
   - A save in Fusion, or a newer read, makes the editor say "The model changed"; it never rebuilds by itself.
   - Save to vault stops, not warns, when the design changed since the read, when it was changed during the read, when an undo went back before the last Rebuild, when nobody can say which model the
     views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
 - How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed.
 - Rejected: rebuilding by itself after a save (the drawing would change under the engineer's hands); reading the saved file from the hub (unsaved changes would be missing, and it is slow); a
   second reader for the editor (two paths for one result).
-- Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed. Views exploded from the model are planned again after the Rebuild, as a step of their own to undo.
+- Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed.
+- Found in work Fusion (2026-12-24, 22 changes to one assembly): Undo took two presses, because the exploded views' new plan comes a moment later as an edit of its own. It now belongs to the last step
+  to undo, and a plan that brings nothing makes no step. "The model changed" stayed on after some reads: SR Drawing's first read of a new part or
+  sub-assembly gives it and the design a new mark (logged in work Fusion, always inside the first step), and that counted as the engineer's change. Fusion runs a step in one go, so only a change
+  between two steps is the engineer's.
 - Tests: `tests/test_rebuild.py`, `tests/test_rebuild_fusion.py`.
 - Reopen if: engineers want it to rebuild after each save, or the stamp misses a change in real use.
 
@@ -5208,7 +5214,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Two features of one size typed with different decimals each print their own. Fusion says where each typed size belongs: the axis of a circle, bore or counterbore, and the two ends
     of a distance. Hole callouts, depths, tables, ordinates, slots and dimensions match on that, and such holes do not share a callout. A size typed on one feature never counts for another: in work Fusion on
     2026-12-24 an extrude typed "10.00 mm" lent its decimals to every 10 mm hole depth, thread depth and countersink. A distance no typed one matches prints its exact number, as a flat pattern's does.
-  - Left, because Fusion does not say which feature it is: a pattern's or mirror's copies, a fillet, a chamfer and a bend radius. They take the decimals of the others of their kind and size, only when each
+  - A pattern's or mirror's copies are found by Fusion's own place for each copy, so they keep the decimals of the hole they repeat, also beside an untyped hole of that size. A slot's width counts
+    as typed when the diameter of its round end was. A cut typed downward is a negative number in Fusion ("-( 10.00 mm )"); its size has no sign.
+  - What the engineer typed on a bend's angle, radius, allowance or deduction goes along with the bend when the part changes and has as many bends as before. When a bend came or went and its place moved, nothing is guessed: Checks and the status line say it.
+  - Left, because Fusion does not say which feature it is: a fillet, a chamfer and a bend radius. They take the decimals of the others of their kind and size, only when each
     of those was typed; if they were typed two ways, the fewer decimals print and Checks says so. A sheet's thickness from its rule has no place either and prints its exact number.
   - Angles (handbuilt-cad rule 50a): the model's exact angle up to 2 decimals (22.5, 22.25), else the nearest whole degree. A bend radius with no exact number: 3 places in inches, 2 in mm.
   - Gone: the extra decimal on a hole with its own tolerance, on its locations and on a bend's radius; the one tolerance for all holes; the tap drill from Fusion's thread table (its 5.0 is not the 5.035 modeled); the
@@ -5407,6 +5416,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     file still lists its parts (Save to vault asks to make it a file, ADR-213). `bom_list.one_row` decides, `generate_sheet.component_rows` applies it with the places its balloons need.
   - Its material is blank, unless it has a solid of its own or holds just one part. A part that sits loose and in a sub-assembly is two rows' business: a balloon or a click finds the row by place (ADR-292).
   - The first exploded view keeps such a sub-assembly in one piece. In a weldment's cut list it has a stock size only when it holds one cut piece.
+  - In one piece means its own screws too, also when it is the only sub-assembly in the machine or sits inside another one's view (sparkCAD's groups need two side by side). The page is
+    told which solids belong to each placed one (`explode_panel.whole`, from the STEP's assembly tree) and `drawing.ts` gives them all the steps of the largest. "Exploded, every part" is
+    offered beside it. sparkCAD's own files in the planner copy stay as they are. The view an older drawing got by itself keeps every part apart until its list is changed, and
+    goes to one piece in that same step, unless the engineer changed its steps.
   - A drawing from before keeps listing every part, also when its model changes. After a Rebuild a window shows the new list, the rows that go and maker's numbers typed on them; nothing
     changes before "Use the new list", which is one step to undo. A balloon on a part inside a sub-assembly becomes the sub-assembly's; a part that also sits loose gets one on its own piece.
 - Rejected: a copy of the rule files in SRBom (eight files that must stay equal); SR Drawing loading SRBom (the engine release has no SRBom).
