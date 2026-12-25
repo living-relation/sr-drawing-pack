@@ -204,7 +204,15 @@ def crossing_overalls(doc):
     return out
 
 
-def _dim_args(ident, side, box, el, value, dec, tol, units, ends=None):
+def overall_text(geom, orient, ends, units, dec):
+    """An overall size as printed: `ends`, the two ends of the view's outline along `orient`, are one distance of the model (ADR-295)."""
+    from .anchors import view_basis
+    from .units import along
+    basis = view_basis({'geom': geom}) if geom else None
+    return num(ends[1] - ends[0], units, dec, where=along(basis and basis[2 if orient == 'v' else 1], *ends))
+
+
+def _dim_args(ident, side, box, el, text, tol, ends=None):
     """place_dimension args for an overall size on `side` of the drawn box. ends: the two sheet points it measures from
     (edge_point); none: the box's corners."""
     x0, y0, x1, y1 = box
@@ -218,13 +226,13 @@ def _dim_args(ident, side, box, el, value, dec, tol, units, ends=None):
         (ax, ay), (bx, by) = ends or ((x, y0), (x, y1))
         off = min(ax, bx) - (x0 - DIM_OFF) if side == 'left' else max(ax, bx) - (x1 + DIM_OFF)
         args = dict(id=ident, x1=ax, y1=ay, x2=bx, y2=by, orient='v', offset=off)
-    args.update(view=el['id'], value=num(value, units, dec), exact=True)
+    args.update(view=el['id'], value=text, exact=True)
     if tol:
         args['tol'] = tol
     return args
 
 
-def _overall(ident, view, orient, sides, value, dec, tol, units, blocked, bounds):
+def _overall(ident, view, orient, sides, dec, tol, units, blocked, bounds):
     """One overall size of a view: on the better side, measured from the real edges."""
     el, shown, geom, s = view
     box = drawn_box(shown, geom, s)
@@ -241,7 +249,8 @@ def _overall(ident, view, orient, sides, value, dec, tol, units, blocked, bounds
     cx, cy = (box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0
     uc, vc = (u0 + u1) / 2.0, (v0 + v1) / 2.0
     on_sheet = [(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in ends[side]]
-    return _dim_args(ident, side, box, el, value, dec, tol, units, on_sheet)
+    text = overall_text(geom, orient, (v0, v1) if orient == 'v' else (u0, u1), units, dec)
+    return _dim_args(ident, side, box, el, text, tol, on_sheet)
 
 
 def overall_dims(doc, sheet, reference, blocked=(), bounds=None):
@@ -257,13 +266,11 @@ def overall_dims(doc, sheet, reference, blocked=(), bounds=None):
     out = []
     front = _view(doc, sheet, 'v_front')
     if front:
-        u0, u1, v0, v1 = front[2]['extent']
-        out.append(_overall('ad-w', front, 'h', ('below', 'above'), u1 - u0, dec, tol, units, blocked, bounds))
-        out.append(_overall('ad-h', front, 'v', ('left', 'right'), v1 - v0, dec, tol, units, blocked, bounds))
+        out.append(_overall('ad-w', front, 'h', ('below', 'above'), dec, tol, units, blocked, bounds))
+        out.append(_overall('ad-h', front, 'v', ('left', 'right'), dec, tol, units, blocked, bounds))
     right = _view(doc, sheet, 'v_right')
     if right:
-        u0, u1, _v0, _v1 = right[2]['extent']
-        out.append(_overall('ad-d', right, 'h', ('below', 'above'), u1 - u0, dec, tol, units, blocked, bounds))
+        out.append(_overall('ad-d', right, 'h', ('below', 'above'), dec, tol, units, blocked, bounds))
     return out
 
 

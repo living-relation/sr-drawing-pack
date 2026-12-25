@@ -5134,8 +5134,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Neither: 1 place in mm, 2 in inches. These are also the fewest: a plain 10 prints 10.0 mm (waits for the owner's answer in handbuilt-cad's project).
   - More decimals than the block has rows: printed as typed, with no tolerance, and Checks says so. One size typed two ways: next item.
   - Two features of one size typed with different decimals each print their own. Fusion says where each typed size belongs: the axis of a circle, bore or counterbore, and the two ends
-    of a distance. Hole callouts, tables, ordinates and dimensions match on that, and such holes do not share a callout. A feature Fusion gives no place for (a pattern's copies, a depth, a formula)
-    goes by its size; if that size was typed two ways, the fewer decimals print and Checks says so.
+    of a distance. Hole callouts, depths, tables, ordinates, slots and dimensions match on that, and such holes do not share a callout. A size typed on one feature never counts for another: in work Fusion on
+    2026-12-24 an extrude typed "10.00 mm" lent its decimals to every 10 mm hole depth, thread depth and countersink. A distance no typed one matches prints its exact number, as a flat pattern's does.
+  - Left, because Fusion does not say which feature it is: a pattern's or mirror's copies, a fillet, a chamfer and a bend radius. They take the decimals of the others of their kind and size, only when each
+    of those was typed; if they were typed two ways, the fewer decimals print and Checks says so. A sheet's thickness from its rule has no place either and prints its exact number.
   - Angles (handbuilt-cad rule 50a): the model's exact angle up to 2 decimals (22.5, 22.25), else the nearest whole degree. A bend radius with no exact number: 3 places in inches, 2 in mm.
   - Gone: the extra decimal on a hole with its own tolerance, on its locations and on a bend's radius; the one tolerance for all holes; the tap drill from Fusion's thread table (its 5.0 is not the 5.035 modeled); the
     standard thread guessed from a cut helix. A bore deeper than its thread prints its own diameter and depth.
