@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: a64b68e
-Updated: 2026-12-25 -- Claude Code: on main: all to ADR-285, 288 to 290, 293, 295, 297, 302, 306, 307. On the integration branch: bought parts and big assemblies (ADR-291, 292), one number on two parts (ADR-310), one BOM rule (ADR-316, 317), no blank descriptions (ADR-296). Coming: HB rules 21c, 21d, 80, 81.
+Updated: 2026-12-25 -- Claude Code: on main: all to ADR-285, 288 to 290, 293, 295, 297, 302, 306, 307. Integration branch: bought parts and big assemblies (ADR-291, 292), one number on two parts (ADR-310), one BOM rule (ADR-316, 317), no blank descriptions (ADR-296). Coming: HB rules 21c, 21d, 80, 81.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
