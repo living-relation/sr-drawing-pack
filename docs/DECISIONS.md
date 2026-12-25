@@ -5314,6 +5314,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/addins/srfastener/test_hole_pick.py`, `test_dialog_holes.py`; live: `dev/srfastener/fusion_hole_smoke.py`.
 - Reopen if: a real hole is read wrong, or Fusion makes a modeled thread's faces another way.
 
+## ADR-313: Sheet metal and weldment lines say only what the model or the engineer says (2026-12-24; follows handbuilt-cad's template rules 75, 76, 78, 79, 83, 85, 89, 91, 94, 96, 103 of that day; changes ADR-158, ADR-161, ADR-239)
+- Context: the rule of ADR-301. MATERIAL named a standard, a finish and a stock tolerance the model never gave; a radius Fusion did not give came from a table; every weldment named a weld process and a quality.
+- Decision:
+  - MATERIAL prints the model's own words with the gauge and the stock thickness. A standard only when the words, or the engineer's pick, name the grade. A stock tolerance only when every table of that metal agrees:
+    plain Steel prints its gauge and the model's own thickness with no tolerance, and Checks says why; 2xxx and 7xxx aluminum print none. No finish, temper, type or coating weight is added.
+  - An inside radius nobody read prints INSIDE RADIUS NOT READ FROM THE MODEL in the note, NOT READ in the bend table, and a dash for the allowance and deduction. The radius of the design's sheet metal rule is not a bend's radius, so it no longer stands in.
+  - K is the one of the design's sheet metal rule in Fusion and prints alone. With none, the usual one of the metal prints as ASSUMED, NOT FROM THE MODEL; copper has no usual one, so a dash prints.
+  - The grain arrow is drawn only when the engineer picks a direction (Sheet tab, Sheet metal). Before, the program picked one from the bends.
+  - The weld process and weld quality are two boxes on the Sheet tab, empty at first; each prints only when filled. The weld symbol key names no process, and the weld table prints a dash.
+  - Gone: SHOP MAY USE ITS OWN BEND DEDUCTION, EACH ITEM HAS ITS OWN PIECE DRAWING, and the note about parts bolted on after welding.
+- Rejected: keeping the old values as suggestions; asking a new question for each. The engineer can type over any note and size.
+- Tests: `tests/test_sheet_metal.py`, `tests/test_weldment.py`.
+- Reopen if: handbuilt-cad changes these rules.
+
 ## ADR-314: A part can be made in several steps, each saved on its own (2026-12-24, Daniel in words; changes ADR-166, ADR-221)
 - Context, the owner's words: "The how is this part made selector doesn't allow for parts that are more than one type." And: separate tolerances would mean separate drawings, but "I would only fall back to this
   if there's no way to fit both tolerance blocks into one."
@@ -5339,6 +5353,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_hole_use.py`.
 - Reopen if: the owner asks for it.
 
+## ADR-301: SR Drawing shows what is in the model and assumes nothing (2026-12-24, Daniel in words; changes ADR-166, ADR-221; the wording rule is his of the same day)
+- Context, the owner's words: "Everything should come from the model if it's not in the model don't draw it don't annotate it don't guess." and "Always keep an eye out for these assumptions." On words:
+  "let's not call it name we should refer to it as description. The only time name should be mentioned [...] is when talking about a file name".
+- Decision:
+  - The standing rule: SR Drawing shows what is in the model. It never assumes a tolerance, a size, a hole's use or anything else the engineer decides. What isn't in the model isn't drawn, or the engineer types it.
+  - The process stays a suggestion in the picker, marked as one (E8a), but nothing prints until the engineer presses Use these. Until then the tolerance block has no rows: it prints
+    TOLERANCES: NOT SET, PROCESS NOT PICKED, on a PDF too. Checks says so, and Save to vault stops. The general rows would be a tolerance nobody chose. A process written in the part's description counts as chosen: the engineer wrote it.
+  - SR Export's hole callout for a tapped hole gives the size the hole is modeled at, not the thread table's drill. The table's drill stays in the data file under its own field, with its source.
+  - Words on screen: a part has a part number and a description; "name" only for a file name. Code names and saved data keep theirs.
+- Rejected: dropping the suggestion (the owner chose it, E8a); treating a process in the file name or the material as chosen.
+- Tests: `tests/test_part_guess_and_browse.py`, `tests/addins/srexport/test_sidecar.py`.
+- Reopen if: the owner asks for it. handbuilt-cad's own rules of the same day are copied by ADR-313.
+
 ## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
 - Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
   isometric, trimetric or exploded view.
@@ -5355,6 +5382,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not yet: an automatic callout on a rim that no view looks straight into (ADR-285) goes with the auxiliary view (rule 21c), the next pieces from the same handbuilt-cad change.
 - Tests: `tests/test_no_sizes_on_3d_views.py`.
 - Reopen if: handbuilt-cad's rule 49 says something else about notes an engineer places by hand.
+
+## ADR-303: Open from vault opens the drawing, the Fusion model, or both; view only unless it is checked out first (2026-12-24, Daniel; changes ADR-112, ADR-202; adds to ADR-219, ADR-220, ADR-298)
+- Context: Open from vault refused every item that was not checked out to the engineer, so nobody could just look, and it opened the drawing only. Daniel: "Open from Vault should
+  allow you to open the fusion model, the drawing, or both. However unless the file is under change and then checked out it should not allow you to save any changes to that Vault
+  item it should just be open as a read-only item. If you do make any changes while viewing the model or drawing it should just block it from being saved to the vault. Engineers
+  should have to start change and then check out before opening from the vault in order to actually save any changes to it".
+- Decision (the how is ours):
+  - The same window asks what to open: drawing, Fusion model, or both. No new button. SR Drawing clicked with no model open, or on one that is view only, opens that window.
+  - Change open and checked out to the engineer: the saved work opens to be changed, as before. Anything else opens view only: the released rev, or the saved work not released yet
+    when both exist and the engineer picks it. A yellow bar says which rev, who has it, and what to do.
+  - View only means changes stay on screen. The drawing: Save to vault and Rebuild are refused, Save as keeps a copy. The mark is part of the drawing, so its copies are refused too.
+    The model: every save over the file is stopped, the prompt on closing too; Save As makes a file of the engineer's own. The status bar and the strip say it.
+  - The files brought down only to look at go when the editor closes.
+  - A check-out made afterwards does not lift it: it is opened from the vault again. A model opened from Fusion's own panel keeps ADR-219 (check out, then save).
+  - The model is the engineers' own Fusion file, at the version the vault's copy was read from. Each save now notes that version. An item saved before opens at the newest version,
+    and the window says so. It also says when Fusion's newest version is newer than the vault's.
+  - An older version of a vault model is never saved over the newer one, whoever has it checked out, and a drawing read from an older version does not go to the vault.
+  - The vault hands the files and the record over in a call that checks nothing out (IAP step 0297). A sparkCAD without it: refused as before.
+  - Read-only users still get nothing in the editor (ADR-132).
+- Rejected: opening the vault's own F3D (one of an assembly with linked parts cannot be opened again); lifting view only when the item is checked out later (what is on screen may be
+  an older rev); closing the engineer's other windows of the same file.
+- Tests: `tests/test_view_only.py`.
+- Reopen if: engineers need to compare two revs side by side, or Fusion will not open an older version by script.
 
 ## ADR-304: A bent part's holes are on the flat pattern sheet only, and every bent size is on the formed views (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 80 and 81; replaces the held ADR-287, changes ADR-158, ADR-160, ADR-285)
 - Context: Daniel's rule: a bent part's holes and features are sized on the flat pattern only. A bent part had its holes sized twice, on the Dimensions sheet and on the flat pattern sheet, and the far end of an angled
@@ -5466,6 +5516,54 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limits: a part that lives inside the design has no file, so it counts as its own part; Save to vault stops for such parts anyway (ADR-213).
 - Tests: `tests/test_one_number_two_parts.py`, `tests/test_same_id_two_files.py`.
 - Reopen if: a good assembly is stopped.
+
+## ADR-322: An SR tool never writes to a record that another file uses (2026-12-24, Claude Code; found linking copies of large assemblies; continues ADR-210, ADR-310)
+- Context: Fusion's cloud keeps a component's part number and description in a record. A file made with Save As, or copied in the hub, uses the
+  record of the file it came from until it has a part number of its own. Tried on made-up files in work Fusion: a description written on the copy
+  changed the first file too, at once, with that file closed and no new version of it. A number that another file already has does the same:
+  Fusion takes it with no error and ties the two files together. Real case: four different RTR V2 parts typed "PRT-TBD (vault)" and so share one long mixed description.
+- Decision:
+  - Before SR Drawing or SR BOM writes a part number, description or material, it asks Fusion's cloud whose record the component uses.
+  - A component that shares its record takes its new number first, through Autodesk's own call for that. This gives it a record of its own, and only then is the rest written.
+  - Right after a component got a record of its own, Fusion still writes to the old one. So the rest is written in a later step of the job, at least 3 s on. SR BOM says which cells are left, and a second Update writes them.
+  - A new number that another file in the hub has is not written on a file with a record of its own either. It is no clash when a part of the same file has that number already, or when the part had it before it was split off. The text names the file that has it.
+  - A number just taken from the vault that a file in the hub has already is passed over, and the next one is taken (60 at most in one click). The live vault starts at 0001 while 76 test numbers are still in the hub.
+  - The same placeholder ("PRT-TBD") on two or more files is named in the drawing checks: it is a number to Fusion, so their parts-list rows can show one part's description for all of them.
+  - A file in Fusion's trash keeps its number, and Fusion drops a write of it without an error. The text says that the file may be in the trash.
+  - With no new number to give, a number that is in use, or no answer from the cloud, nothing is written. The text names the file that would have changed too.
+  - A number that another file has is not kept in the design's own note either (ADR-210), or two files would both call it theirs. When only the cloud's answer is missing, the note keeps the number as before.
+  - The part that has one of our numbers can still be changed after someone copied it: the number is its own, and the copy gets another one. The same goes for a part that was split off an assembly, once the file notes the number as its own.
+  - In a copy, a part that got a number there (typed in SR BOM, for example) keeps it: the part notes the file and the number. Every other
+    number in a copy still counts as the first model's. A part whose number is new is read again before the rest is written (both seen live 2026-12-25).
+  - A press of SR Drawing that is answered Not now, or made without a sign-in, writes a number that stands in the part's name. That write has the same check.
+  - SR Fastener writes only to a part that it has just made, and SR Export writes nothing to a design, so they have no check.
+- Limits: a design that was never saved has no record, so a number typed in SR BOM there is not checked. A number or description that an engineer changes by hand in Fusion is not seen. The stop for one number on two parts (ADR-310) catches a copy that kept its number.
+- Rejected: Fusion's own "Remove from shared part number" by script, which can act on the first file instead of the copy.
+- Tests: `tests/test_own_record.py`.
+- Reopen if: Autodesk gives every copied file a record of its own.
+
+## ADR-311: A shop file is made from the model in the same save; nothing sliced or nested goes to the vault (2026-12-24, Daniel; replaces the shop file parts of ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-166, ADR-261; follows ADR-127, ADR-151)
+- Context: engineers attached cut and print files by hand, any kind, also after the save, so nothing proved a file was of this model. Daniel: "A shop file is generated from the model
+  at the same time. It has to be. We won't save sliced files or nested files in the vault because those can change every run. We can't control files that change per batch".
+- Decision:
+  - Fusion writes the part's shop file in the same read as the STEP and the F3D: the DXF of a sheet metal flat pattern, the DXF of a plate cut square through, or the unsliced 3MF of a
+    printed part. Our engine still writes no DXF (ADR-127).
+  - The process note picks which one, once the engineer has filled it in or accepted the suggestion. Save to vault shows "Made with this save" or "Not needed"; the engineer can always change it. "Coming later" and "Add file" are gone.
+  - A part that is bent, cut or printed never goes without its file silently: the window says so in red, and so it does when the process note is empty.
+  - A needed file that is missing stops the save with the reason and what to do. So does a file changed after Fusion wrote it, or one from another model than the STEP.
+  - A plate with a countersink, a pocket or an engraving has no single outline. The engineer draws a sketch named "Cut file" in the model and Fusion writes that one. It goes before
+    every other source, also a flat pattern. A sketch that lost its link to the model is refused.
+  - A plate's outline needs a sketch, which Fusion takes back at once inside a transaction (tried in work Fusion 2026-12-24: design, timeline and Undo unchanged). It is always the side seen from
+    the top, the front or the right. DXF and 3MF are in the design's own units, and say so.
+  - G-code, sliced 3MF, nests, laser jobs and NC programs stay at the machine (ADR-151).
+  - The vault keeps a shop file as long as the shape stays the same, but goes by the exact STEP file for the rev letter: a part swapped for another number of the same shape changes what is
+    built, not what is cut. SR Drawing sends the released STEP again when shape and names are the same (ADR-191), so a drawing-only change keeps its letter.
+  - An apostrophe in a comment of a STEP file no longer hides the geometry behind it from the fingerprint. sparkCAD reads it the same way.
+  - The hand-over record keeps its words (`attached`, `none`), so today's sparkCAD reads it.
+- Rejected: attaching by hand with a check (a DXF does not say which model it came from); guessing an outline for a plate with a pocket (it would leave something out); a window to
+  pick a sketch (a name does it without a new button, ADR-072).
+- Tests: `tests/test_shop_files.py`, `tests/test_same_model_keeps_letter.py`.
+- Reopen if: a machine needs another file Fusion can write from the model.
 
 ## ADR-316: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
 - Context: Daniel, on the welded frame of a real machine: "Parts of each tube leg and member need own part files". A leg there had a

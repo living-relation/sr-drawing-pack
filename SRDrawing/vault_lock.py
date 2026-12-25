@@ -9,6 +9,8 @@ Three places watch a save, because Fusion has more than one way to write a file:
 - the save itself (documentSaving, isOperationCancelled), for the prompt on close and automatic saves;
 - after a save (documentSaved): one that got through anyway is said plainly, never hidden.
 A save writes every changed file, so saving an assembly is stopped while a changed part in it is someone else's.
+A model opened from the vault without a check-out (vault_open.py, ADR-303) is view only for as long as it is open, whatever is
+checked out meanwhile; and a vault model open at an older version is never saved over the newer one.
 Save As always works: the design carries the file it belongs to (lifecycle_fusion.stamp), so the copy is known as a copy.
 
 No adsk import at the top: tests pass stand-ins. Everything that touches Fusion runs in its main thread; only the
@@ -43,6 +45,7 @@ class Lock(object):
         self.copying = False    # a Save As is running
         self.told_at = {}       # {number: when a stopped save was last said}
         self.alone = [], []     # (documents, numbers) of the engineer's own parts changed inside someone else's assembly
+        self.looks = []         # [(document, its file id, its number, why)]: opened from the vault view only (ADR-303)
         self.stopped_doc = {}   # {number: the document whose save was stopped at the save itself}
         self.told = ''          # our text in the status bar
         self.said = []          # messages waiting for the command to be over
@@ -64,6 +67,23 @@ class Lock(object):
             if here:
                 self.numbers[here] = number
         return number, bool(number) and lifecycle_fusion.is_copy(design)
+
+    # ---- opened from the vault view only (ADR-303) ----
+    def look_only(self, doc, number, why):
+        """This open document may not be saved over its file, for `why`; '' takes that back."""
+        self.looks = [e for e in self.looks if _safe(lambda: e[0].isValid) and _safe(lambda: e[0] != doc)]
+        if why:
+            self.looks.append((doc, doc.dataFile.id, number, why))
+        self.show()
+
+    def seen(self, doc):
+        """(number, why) of a document that is view only, else None. After Save As it is another file, so it is not."""
+        return next(((number, why) for known, file, number, why in self.looks
+                     if _safe(lambda: known == doc and doc.dataFile.id == file)), None)
+
+    def looked_at(self, number):
+        """True when that vault item is open view only in some window."""
+        return any(e[2] == number and self.seen(e[0]) for e in self.looks)
 
     def _asker(self):
         """(ask function, '') or (None, why sparkCAD cannot be asked)."""
@@ -116,6 +136,9 @@ class Lock(object):
     def free(self, design, how=''):
         """(may this engineer save over the design?, its number, why not). how: '' = the last answer; 'save' or 'write' (SR
         Drawing writes names and numbers) = ask again when that answer is no, or too old for this."""
+        seen = self.seen(design.parentDocument) if self.looks else None
+        if seen:
+            return False, seen[0], seen[1]
         number, copy = self.identity(design)
         if not number or copy:
             return True, number, ''
@@ -125,6 +148,9 @@ class Lock(object):
         if self._other_file(design, state):
             return True, number, ''
         why = checkout.problem(number, state, problem, 'click SR Drawing again' if how == 'write' else 'save again')
+        if not why and how == 'save':
+            version, newest = _safe(lambda: _versions(design), (0, 0))
+            why = checkout.older(number, version, newest) if version < newest else ''
         return not why, number, why
 
     @staticmethod
@@ -186,6 +212,10 @@ class Lock(object):
         """Say on screen how the model in front stands."""
         design = self._active()
         if self.busy():
+            return
+        seen = self.seen(design.parentDocument) if design is not None and self.looks else None
+        if seen:
+            self._status(checkout.look_status(seen[1]))
             return
         number, copy = self.identity(design) if design is not None else ('', False)
         if not number or (self.states.age(number) == float('inf') and not copy):
@@ -335,7 +365,8 @@ class Lock(object):
         if client is not None and not self.sign_in():
             other, act = 'sign in to sparkCAD, then save again.', self.ask_sign_in
         elif url:
-            other, act = 'open %s in sparkCAD to check it out, then save again.' % number, lambda: window.open_web(url)
+            again = 'open it from the vault again' if self.looked_at(number) else 'save again'
+            other, act = 'open %s in sparkCAD to check it out, then %s.' % (number, again), lambda: window.open_web(url)
         answer = self._pick(checkout.refusal(why, other), bool(other))
         if answer == 'yes':
             _safe(lambda: self.ui.commandDefinitions.itemById(checkout.SAVE_AS).execute())
@@ -350,6 +381,11 @@ class Lock(object):
         """SR Drawing wrote numbers: what was read before may be wrong now."""
         self.numbers.clear()
         self.show()
+
+
+def _versions(design):
+    data = design.parentDocument.dataFile
+    return int(data.versionNumber), int(data.latestVersionNumber)
 
 
 def _safe(run, default=None):
