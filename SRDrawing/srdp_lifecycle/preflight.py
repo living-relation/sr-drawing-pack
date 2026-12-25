@@ -138,7 +138,7 @@ def clashes(records):
         said = descriptions if differ else [rec.get('name') or rec.get('fusion_name') or '' for rec, _desc in parts]
         text = 'on %d different parts, and the parts list shows them as one row: %s. ' % (len(parts), ' | '.join(said))
         out.append((number, text + ('Open the one that was copied and click SR Drawing there: it gets its own number. Then click '
-                                    'SR Drawing here again' if ours else 'Check the maker\'s number, or give them one description'),
+                                    'Rebuild' if ours else 'Check the maker\'s number, or give them one description'),
                     BLOCK if ours else WARN))
     return out
 

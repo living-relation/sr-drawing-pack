@@ -1,5 +1,5 @@
 """The automatic overall sizes follow a changed model (ADR-183): a round part's outline box has no line at its corners,
-so its sizes used to come loose at every Update views and Save to vault refused the drawing."""
+so its sizes used to come loose at every update of the views and Save to vault refused the drawing."""
 import pytest
 
 import generate_sheet
