@@ -104,11 +104,11 @@ def _recognise(doc, place, hit, feats=None):
     kind = hit['kind']
     if kind in ('circle', 'ellipse'):
         basis = A.view_basis(place)
-        seen = view_holes(feats, basis, place['geom'])
+        seen = view_holes(feats, basis)
         rec, count = match_hole(seen, hit['u'], hit['v'], hit['r'])
         if rec is not None:
             return 'hole', (rec, formedpart.alike(doc, seen, rec))
-        return 'diameter', None
+        return ('edge' if kind == 'ellipse' else 'diameter'), None
     if kind == 'arc':
         idx = A.snap_index(place['geom'])
         arc = {'c': (hit['u'], hit['v']), 'r': hit['r'], 'a0': hit['a0'], 'a1': hit['a1']}
@@ -277,6 +277,8 @@ def cmd_smart_dimension(doc, args):
     if h2 is None:
         if h1['kind'] in A.ROUND_KINDS:
             formedpart.refuse(doc, place, h1)
+        if h1['kind'] == 'ellipse':
+            raise ValueError(A.AT_AN_ANGLE)
         what, detail = _recognise(doc, place, h1, feats)
         if measure in ('diameter', 'radius') and h1['kind'] in A.ROUND_KINDS:
             what = measure
@@ -357,7 +359,7 @@ def _angle(doc, sheet, place, base, h1, h2, at, args):
     p2 = {k: h2[k] for k in keep if k in h2}
     if A.line_cross(p1, p2) is None:
         raise ValueError('the two lines are parallel: that is a distance, not an angle')
-    el = dict(base, type='dim', measure='angle', anchors={'p1': p1, 'p2': p2}, tx=round(at[0], 4),
+    el = dict(base, type='dim', measure='angle', clear=True, anchors={'p1': p1, 'p2': p2}, tx=round(at[0], 4),
               ty=round(at[1], 4), x1=0.0, y1=0.0, x2=0.0, y2=0.0)
     if args.get('decimals') is not None:
         el['decimals'] = int(args['decimals'])
