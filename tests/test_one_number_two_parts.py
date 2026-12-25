@@ -58,3 +58,13 @@ def test_every_linked_part_says_which_file_it_comes_from():
         occ.isReferencedComponent = True
     found = {r['id']: r.get('from_file') for r in lf.component_records(design)}
     assert found == {'r': None, 'a@1': 'urn:1', 'b@2': 'urn:2', 'c@3': 'urn:3'}
+
+
+def test_the_same_placeholder_on_two_files_is_named_because_they_share_one_description():
+    """Seen on a real machine (ADR-322): a motor plate stood in the parts list with a spacer's description."""
+    plate = _rec('a', 'MOTOR PLATE', 'PRT-TBD (vault)', 'KEYED SPACER', from_file='urn:1')
+    spacer = dict(plate, id='b', name='PINION SPACER', from_file='urn:2')
+    (got,) = [p for p in preflight.check([ROOT, plate, spacer]) if 'only one description' in p['problem']]
+    assert (got['component'], got['level']) == ('PRT-TBD (vault)', 'warn') and 'MOTOR PLATE | PINION SPACER' in got['problem']
+    for alone in ([plate], [plate, dict(plate, id='c')], [plate, dict(spacer, part_number='')]):
+        assert not [p for p in preflight.check([ROOT] + alone) if 'only one description' in p['problem']]

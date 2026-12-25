@@ -145,3 +145,13 @@ def test_a_bad_answer_for_a_later_kind_reports_only_earlier_good_numbers(tmp_pat
     with pytest.raises(VaultError) as err:
         pn.request_numbers(rows, ShortSub(str(tmp_path)), user='dan')
     assert err.value.taken == {'A': 'PRT-0001'}
+
+
+def test_a_number_that_the_fusion_hub_has_already_is_passed_over(tmp_path):
+    """ADR-322: the live vault starts at 0001 while test files in the hub still have such numbers."""
+    vault = FakeVault(str(tmp_path))
+    rows = pn.plan([rec('A'), rec('B')])
+    hub = {'PRT-0001', 'PRT-0003', 'PRT-0004'}
+    assert sorted(pn.request_numbers(rows, vault, 'dan', used=hub.__contains__).values()) == ['PRT-0002', 'PRT-0005']
+    with pytest.raises(VaultError, match='all in use in Fusion'):
+        pn.request_numbers(rows, vault, 'dan', used=lambda n: True)
