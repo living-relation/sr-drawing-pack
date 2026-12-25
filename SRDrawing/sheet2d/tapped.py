@@ -67,13 +67,14 @@ def with_threads(features, props):
 
 
 def _typed(features, props):
-    typed = [r for r in (props or {}).get('typed_sizes') or () if r[3] == 'dia' and r[4:] and r[4]]
+    typed = [r for r in (props or {}).get('typed_sizes') or () if r[3] in ('dia', 'depth', '') and r[4:]]
     if not typed or not features:
         return features
     holes = []
     for rec in features.get('holes') or []:
         sizes = [rec['dia']] * (not rec.get('thread')) + [s['dia'] for s in rec.get('steps') or ()]
-        said = [typed_at(typed, dia, rec.get('center')) for dia in sizes]
+        deep = [rec.get('depth'), (rec.get('thread') or {}).get('length')] + [s['value'] for s in rec.get('steps') or () if s['kind'] == 'cbore']
+        said = [typed_at(typed, v, rec.get('center'), kind) for kind, vs in (('dia', sizes), ('depth', deep)) for v in vs if v]
         holes.append(dict(rec, typed=said) if any(said) else rec)
     return dict(features, holes=holes)
 

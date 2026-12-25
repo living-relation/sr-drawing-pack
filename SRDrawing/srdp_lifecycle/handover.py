@@ -10,6 +10,7 @@ import re
 
 import engine_version
 from sheet2d.drawingfile import model_fingerprint
+from sheet2d.meshparts import path_steps
 
 from .part_numbers import bom_cells, classify, is_shop_hardware, is_vault_number, with_name_fields
 
@@ -51,8 +52,8 @@ def step_protocol(path):
 
 
 def _direct_count(occurrences):
-    """Occurrences one level under the top: paths without '+' (sr-export writes 'Arm:1+Bracket:1' below)."""
-    return sum(1 for p in occurrences or [] if '+' not in p)
+    """Occurrences one level under the top: paths of one step (sr-export writes 'Arm:1+Bracket:1' below)."""
+    return sum(1 for p in occurrences or [] if len(path_steps(p)) == 1)
 
 
 def children_from_sidecar(sidecar, overrides=None):

@@ -178,13 +178,25 @@ def _met(lines, others):
     return sum(1 for a in lines for o in others if crosses(*a, *o))
 
 
-def _pick_side(box, sides, blocked, bounds, score=None):
+def _text_strip(side, box, off, half):
+    """The place of a size's own text: midway along the dimension line, `half` mm to each side of it."""
+    x0, y0, x1, y1 = box
+    if side in ('below', 'above'):
+        x, y = (x0 + x1) / 2.0, y0 - off if side == 'below' else y1 + off
+    else:
+        x, y = x0 - off if side == 'left' else x1 + off, (y0 + y1) / 2.0
+    return (x - half, y - TEXT_H, x + half, y + TEXT_H)
+
+
+def _pick_side(box, sides, blocked, bounds, score=None, half=0.0):
     """The side an overall dimension goes on. Of the sides whose strip is clear, the one whose extension lines cross
     the fewest drawn lines, then the fewest other extension lines, then run the least alongside the view (`score(side)`,
-    handbuilt-cad `dwg.overall_dim`); a tie, or no score, keeps handbuilt's own first side. The first one when none is clear."""
-    free = [side for side in sides if _free(_band(side, box, DIM_OFF), blocked, bounds)]
+    handbuilt-cad `dwg.overall_dim`); a tie, or no score, keeps handbuilt's own first side. When none is clear, the first whose text stays inside the border.
+    half: half the width of the size's text, which prints level and so reaches past an upright dimension line."""
+    free = [side for side in sides if _free(_band(side, box, DIM_OFF), blocked, bounds)
+            and _free(_text_strip(side, box, DIM_OFF, half), blocked, bounds)]
     if not free:
-        return sides[0]
+        return next((side for side in sides if _free(_text_strip(side, box, DIM_OFF, half), (), bounds)), sides[0])
     if score is None or len(free) == 1:
         return free[0]
     return min(free, key=lambda side: (score(side), free.index(side)))
@@ -222,7 +234,7 @@ def crossing_overalls(doc):
                                                  and (e.get('measure') or 'linear') == 'linear')]
 
             def over(side):
-                there = dict(_dim_args(el['id'], side, box, _el, 0, 0, None, 'mm', [_on_sheet(box, geom, s, p) for p in near[side]]), **({'offset': off} if side == mine else {}))
+                there = dict(_dim_args(el['id'], side, box, _el, '0', None, [_on_sheet(box, geom, s, p) for p in near[side]]), **({'offset': off} if side == mine else {}))
                 return _met(dimension_layout(there, '0')['ext'], lines)
             if all(ext_score(geom, orient, side, *near[side], 1.0 / s, segs)[0] or over(side) for side in (mine, other)):
                 out.append((sheet, el))
@@ -235,7 +247,15 @@ def _on_sheet(box, geom, s, p):
     return ((box[0] + box[2]) / 2.0 + (p[0] - (u0 + u1) / 2.0) * s, (box[1] + box[3]) / 2.0 + (p[1] - (v0 + v1) / 2.0) * s)
 
 
-def _dim_args(ident, side, box, el, value, dec, tol, units, ends=None):
+def overall_text(geom, orient, ends, units, dec):
+    """An overall size as printed: `ends`, the two ends of the view's outline along `orient`, are one distance of the model (ADR-295)."""
+    from .anchors import view_basis
+    from .units import along
+    basis = view_basis({'geom': geom}) if geom else None
+    return num(ends[1] - ends[0], units, dec, where=along(basis and basis[2 if orient == 'v' else 1], *ends))
+
+
+def _dim_args(ident, side, box, el, text, tol, ends=None):
     """place_dimension args for an overall size on `side` of the drawn box. ends: the two sheet points it measures from
     (edge_point); none: the box's corners."""
     x0, y0, x1, y1 = box
@@ -249,30 +269,33 @@ def _dim_args(ident, side, box, el, value, dec, tol, units, ends=None):
         (ax, ay), (bx, by) = ends or ((x, y0), (x, y1))
         off = min(ax, bx) - (x0 - DIM_OFF) if side == 'left' else max(ax, bx) - (x1 + DIM_OFF)
         args = dict(id=ident, x1=ax, y1=ay, x2=bx, y2=by, orient='v', offset=off)
-    args.update(view=el['id'], value=num(value, units, dec), exact=True)
+    args.update(view=el['id'], value=text, exact=True)
     if tol:
         args['tol'] = tol
     return args
 
 
-def _overall(ident, view, orient, sides, value, dec, tol, units, blocked, bounds, placed=()):
+def _overall(ident, view, orient, sides, dec, tol, units, blocked, bounds, placed=()):
     """One overall size of a view: on the better side, measured from the real edges. placed: the sizes that are there already."""
     el, shown, geom, s = view
     box = drawn_box(shown, geom, s)
     points, segs = _drawn_points(geom), []
+    text = overall_text(geom, orient, geom['extent'][2:] if orient == 'v' else geom['extent'][:2], units, dec)
     there = [e for size in placed for e in dimension_layout(size, '0')['ext']]
     ends = {side: (edge_point(geom, orient, 'min', side, s, points), edge_point(geom, orient, 'max', side, s, points))
             for side in sides}
 
     def args(side):
-        return _dim_args(ident, side, box, el, value, dec, tol, units, [_on_sheet(box, geom, s, p) for p in ends[side]])
+        return _dim_args(ident, side, box, el, text, tol, [_on_sheet(box, geom, s, p) for p in ends[side]])
 
     def score(side):
         if not segs:
             segs.extend(_segments(geom))
         n, run = ext_score(geom, orient, side, ends[side][0], ends[side][1], 1.0 / s, segs)
         return n, _met(dimension_layout(args(side), '0')['ext'], there), run
-    return args(_pick_side(box, sides, blocked, bounds, score))
+    from .font import text_width_mm
+    half = text_width_mm(text + ('()' if tol else ''), TEXT_H) / 2.0
+    return args(_pick_side(box, sides, blocked, bounds, score, half))
 
 
 def overall_dims(doc, sheet, reference, blocked=(), bounds=None):
@@ -288,13 +311,11 @@ def overall_dims(doc, sheet, reference, blocked=(), bounds=None):
     out = []
     front = _view(doc, sheet, 'v_front')
     if front:
-        u0, u1, v0, v1 = front[2]['extent']
-        out.append(_overall('ad-w', front, 'h', ('below', 'above'), u1 - u0, dec, tol, units, blocked, bounds))
-        out.append(_overall('ad-h', front, 'v', ('left', 'right'), v1 - v0, dec, tol, units, blocked, bounds, out))
+        out.append(_overall('ad-w', front, 'h', ('below', 'above'), dec, tol, units, blocked, bounds))
+        out.append(_overall('ad-h', front, 'v', ('left', 'right'), dec, tol, units, blocked, bounds, out))
     right = _view(doc, sheet, 'v_right')
     if right:
-        u0, u1, _v0, _v1 = right[2]['extent']
-        out.append(_overall('ad-d', right, 'h', ('below', 'above'), u1 - u0, dec, tol, units, blocked, bounds))
+        out.append(_overall('ad-d', right, 'h', ('below', 'above'), dec, tol, units, blocked, bounds))
     return out
 
 

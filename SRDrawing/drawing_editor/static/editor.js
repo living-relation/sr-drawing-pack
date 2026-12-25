@@ -31,6 +31,7 @@ function post(command, args) {
 }
 
 function run(command, args, after, failed) {
+  if (['explode_plan', 'replan_exploded', 'bom_offer'].indexOf(command) < 0) rb.keep = null;    // not the engineer's doing
   queue = queue.then(function () {
     return post(command, args).then(function (next) {
       load(next);
@@ -91,6 +92,8 @@ function load(next) {
   if (signin()) return;
   toolsLetGo(moved);
   draw();
+  rebuildState();
+  if (vw.report) { var report = vw.report; vw.report = null; viewsUpdated(report); }
 }
 
 // A tool ends when the sheet its clicks were made on is no longer shown, or its view is gone (undo, delete).
@@ -315,8 +318,7 @@ function drawingBadge(g, f, H) {
 function viewsWaiting() {
   clearTimeout(vw.timer);
   var d = scene.drawing;
-  $('update-views').disabled = !!(d && d.updating);
-  if (vw.updating && d && !d.updating) viewsUpdated(d.report);
+  if (vw.updating && d && !d.updating) vw.report = d.report || {};
   vw.updating = !!(d && d.updating);
   if (!d || !(d.waiting.length || d.now || d.updating)) return;
   vw.version = d.version;
@@ -374,6 +376,8 @@ function onDown(e) {
   if (!revTool && notesDown(svg, e)) { e.preventDefault(); return; }
   var ordHit = e.target.closest('[data-ord]');
   if (ordHit && !revTool) { drag = {mode: 'ord', i: +ordHit.getAttribute('data-ord'), start: point(svg, e)}; e.preventDefault(); return; }
+  var sizeHit = e.target.closest('[data-size]');
+  if (sizeHit && !revTool) { sizeOpen(sizeHit.getAttribute('data-size')); e.preventDefault(); return; }
   var dimHit = e.target.closest('[data-dim]');
   var noteHit = e.target.closest('[data-note]');
   var weldHit = e.target.closest('[data-weld-id]');
@@ -573,7 +577,7 @@ function badge(name, n) {
   b.textContent = n > 99 ? '99+' : n;
 }
 
-// Update views is offered: the model changed, or an older version drew the views (ADR-264).
+// Rebuild is due: the model changed, or an older version drew the views (ADR-264, ADR-298).
 function toUpdate() { return !!(scene.model_changed || scene.views_old); }
 
 function sidebar() {
@@ -774,7 +778,12 @@ function exPlan(box) {
   worker.onmessage = function (m) {
     worker.terminate();
     URL.revokeObjectURL(url);
+    planned(m);
+  };
+  function planned(m) {
+    if (scene.drawing && scene.drawing.updating) { setTimeout(function () { planned(m); }, 700); return; }     // a Rebuild draws the views
     ex.planning = false;
+    ex.replanned = false;
     if (m.data.error) { ex.error = m.data.error; run('explode_plan', {error: m.data.error}); return; }
     run('explode_plan', {plan: m.data.plan}, function (made) {
       if (made && made.added) say('Exploded view added on ' + made.added + '.');
@@ -789,7 +798,7 @@ function exPlan(box) {
         });
       }
     });
-  };
+  }
   worker.postMessage({planner: location.origin + '/explode-planner.js', copy: location.origin + '/api/explode/copy.glb',
                       hardware: box.hardware || []});
   explodedViews();
@@ -1481,7 +1490,34 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') $('bom-menu').hidden = true;
 });
 
+// A drawing from before ADR-317 lists every part: after a Rebuild the engineer sees the new list, and nothing changes before a yes.
+function bomAsk() {
+  if (!scene.bom_waits || !rb.ask) return;
+  rb.ask = false;
+  run('bom_offer', {}, function (r) {
+    var row = function (x, cls) {
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + esc(x.item) + '</td><td>' + esc(x.qty) +
+        (x.was && x.was !== x.qty ? ' <span class="muted">(was ' + esc(x.was) + ')</span>' : '') + '</td><td>' + esc(x.number) + '</td><td>' + esc(x.desc) + '</td></tr>';
+    };
+    $('bom-dialog-text').textContent = 'A sub-assembly is now one row with one balloon. Its parts are on its own drawing. This list goes from ' +
+      r.before + ' rows to ' + r.rows.length + '. Undo brings the old list back.';
+    $('bom-dialog-new').innerHTML = r.rows.map(function (x) { return row(x, x.sub ? 'sub' : ''); }).join('');
+    $('bom-dialog-gone-head').textContent = r.gone.length + (r.gone.length === 1 ? ' row goes' : ' rows go');
+    $('bom-dialog-gone').innerHTML = r.gone.map(function (x) { return row(x); }).join('');
+    var typed = r.gone.filter(function (x) { return x.typed; });
+    $('bom-dialog-typed').hidden = !typed.length;
+    $('bom-dialog-typed').textContent = "Maker's numbers typed on this drawing go too: " + typed.map(function (x) { return x.typed + ' (' + x.desc + ')'; }).join(', ') + '.';
+    if (!$('bom-dialog').open) $('bom-dialog').showModal();
+    $('bom-dialog-ok').focus();
+  });
+}
+$('bom-dialog-ok').addEventListener('click', function () {
+  $('bom-dialog').close();
+  run('take_bom', {}, function (r) { rebuildTells('New parts list: ' + r.before + ' rows are now ' + r.rows + '.'); });
+});
+
 function bomReview() {
+  $('bom-waits').hidden = !scene.bom_waits;
   var list = scene.bom_review || [];
   var note = scene.bom_note;
   $('bom-review-box').hidden = !list.length;
@@ -1598,6 +1634,7 @@ function vaultPanel() {
     li.innerHTML = '<span>' + esc(c.text) + '</span>';
     li.addEventListener('click', function () { if (c.bom_key) { showTab('bom', true); run('select_bom_row', {key: c.bom_key}); } else goTo(c); });
     // What one click can put right (ADR-248).
+    if (c.rebuild) checkButton(li, 'refresh', 'Rebuild', 'Read the model again and draw the views from it', rebuild);
     if (c.detail) checkButton(li, 'detail', 'Add detail', 'Draw this step enlarged in an empty place on the sheet', function () {
       run('add_step_detail', {id: c.id}, function (r) { say('Detail ' + esc(r.letter) + ' placed at ' + esc(r.scale) + '. Drag it where you want it.'); });
     });
@@ -1726,7 +1763,7 @@ function shopAnswer(value) {
 
 $('vault-shop-choices').addEventListener('change', function (e) { shopAnswer(e.target.value); });
 
-// How the part is made is a note on the drawing, never a list to pick from. Shown on the Sheet tab and in Save to vault.
+// How the part is made is a note on the drawing: its steps are ticked, or it is typed freely. Shown on the Sheet tab and in Save to vault.
 function processRows() {
   var p = scene.process;
   $('vault-material').textContent = scene.vault ? scene.vault.material_warning : '';
@@ -1737,6 +1774,7 @@ function processRows() {
     if (input !== document.activeElement) input.value = p.text;
     input.disabled = p.own;
     use.hidden = !p.suggested;
+    row.querySelector('[data-steps]').hidden = p.own;
     use.textContent = 'Use "' + p.suggested + '"';
     row.querySelector('[data-why]').textContent = p.own ? 'This is a note on the sheet. Double-click it there to change it.' :
       p.suggested ? 'Suggested from the model: ' + p.why + '.' : '';
@@ -1753,24 +1791,36 @@ function processRows() {
 var procAsked = {};
 var PROC_KEY = '__process';
 
+// Every step is ticked on its own (ADR-314): they print in the order ticked, and each is kept on its own.
+var procPicked = [];
+
 function procAsk() {
-  var p = scene.process, now = (p.text || p.suggested || '').replace(/^PROCESS(ES)?\s*:?\s*/i, '');
-  var choices = p.choices.slice();
-  if (now && !choices.some(function (c) { return c[0] === now; })) choices.unshift([now, now + (p.text ? '' : ' (from the model)')]);
+  var p = scene.process, choices = p.choices.slice();
+  procPicked = p.steps.slice();
+  procPicked.forEach(function (s) {
+    if (!choices.some(function (c) { return c[0] === s; })) choices.unshift([s, s + (p.text ? '' : ' (from the model)')]);
+  });
   $('sm-title').textContent = 'How is this part made?';
-  $('sm-text').textContent = 'It sets the tolerance block. For anything else, or more than one step, type the Process note on the Sheet tab.';
+  $('sm-text').textContent = (p.also ? 'Its cut and bends are set under Sheet metal. Tick what else is done to it.' : 'Tick every step.') +
+    ' The tolerance block takes the looser value on each row.';
   $('sm-list').innerHTML = '';
   $('sm-choices').innerHTML = choices.map(function (c) {
-    var pick = c[0] === now;
-    return '<label><input type="radio" name="sm-choice" value="' + esc(c[0]) + '"' + (pick ? ' checked' : '') + '> ' +
-      (pick ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
-  }).join('');
+    var on = procPicked.indexOf(c[0]) >= 0;
+    return '<label><input type="checkbox" name="sm-step" value="' + esc(c[0]) + '"' + (on ? ' checked' : '') + '> ' +
+      (on && !p.text ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
+  }).join('') + '<label class="step-other">Other <input id="sm-step-other" type="text" autocomplete="off" placeholder="type a step"></label>';
   $('sm-ok').setAttribute('data-key', PROC_KEY);
   $('sm-accept').hidden = true;
-  $('sm-ok').textContent = 'Use this';
+  $('sm-ok').textContent = 'Use these';
   $('sm-dialog').returnValue = '';
   if (!$('sm-dialog').open) $('sm-dialog').showModal();
 }
+
+$('sm-choices').addEventListener('change', function (e) {
+  if (e.target.name !== 'sm-step') return;
+  procPicked = procPicked.filter(function (s) { return s !== e.target.value; });
+  if (e.target.checked) procPicked.push(e.target.value);
+});
 
 Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function (row) {
   row.querySelector('[data-process]').addEventListener('change', function (e) {
@@ -1780,6 +1830,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function
   row.querySelector('[data-suggest]').addEventListener('click', function () {
     run('set_process', {text: scene.process.suggested, confirm: true});
   });
+  row.querySelector('[data-steps]').addEventListener('click', function () { if (!document.querySelector('#sm-dialog[open]')) procAsk(); });
 });
 
 function partTypeChanged() {
@@ -1803,7 +1854,7 @@ function openVault() {
     vaultShop();
     vaultBought();
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
-      'Fix it in Fusion, save the design, then click SR Drawing again.') + '\n' + v.blocked.slice(0, 5).join('\n') +
+      v.fix_in_fusion ? 'Fix it in Fusion, save the design, then click Rebuild.' : '') + '\n' + v.blocked.slice(0, 5).join('\n') +
       (v.blocked.length > 5 ? '\nThe rest is in the Checks tab' : '') : '', true);
     vaultBusy(false);
     vaultOpen(v.checkout.url);
@@ -1873,14 +1924,13 @@ function sheetMetal() {
         return '<option value="' + esc(c[0]) + '"' + (c[0] === q.answer ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
       }).join('') + '</select></label>';
   }).join('');
-  $('sm-hardware').innerHTML = s.hardware.map(smHardware).join('');
   $('sm-accepted').innerHTML = s.accepted.map(function (a, i) {
     return '<li' + (a.lost ? ' class="lost"' : '') + ' title="' + esc(a.reason) + '">' + (a.lost ? 'No longer matches the model: ' : '') +
       esc(a.text) + ' <button type="button" data-sm-back="' + i + '">Take back</button></li>';
   }).join('');
   $('sm-problems').innerHTML = smProblems(s.problems) +
     (s.flat ? '' : '<li>' + (s.no_flat ? 'The bent model cannot be laid flat: ' + esc(s.no_flat) + '.' : 'No flat pattern in the model.') +
-      ' In Fusion choose Create Flat Pattern, save, and click SR Drawing again.</li>');
+      ' In Fusion choose Create Flat Pattern, then click Rebuild.</li>');
   $('sm-ask').hidden = !s.open;
   if (!$('sm-notes').contains(document.activeElement)) smNotes(s.notes);
   var mark = scene.file.path + '|' + s.open + '|' + s.problems.join('|');
@@ -1889,23 +1939,6 @@ function sheetMetal() {
     smAsk();
   }
 }
-
-// A press-in part (clinch nut, stud, standoff) for a hole size it is made for: its number prints on the drawing (ADR-266).
-function smHardware(h, i) {
-  var name = h.d === null ? h.pn + ': no hole of its size in the model' :
-    'Press-in part, ' + h.size + ' holes (' + h.count + ')';
-  return '<label>' + esc(name) + ' <select data-smh="' + i + '"><option value="">None</option>' + h.options.map(function (o) {
-    return '<option value="' + esc(o[0]) + '"' + (o[0] === h.pn ? ' selected' : '') + '>' + esc(o[0] + '  ' + o[1]) + '</option>';
-  }).join('') + '</select></label>' + (h.pn && h.d !== null ? '<label title="As the flat pattern shows it">Pressed into <select data-smhs="' + i +
-    '">' + (h.side ? '' : '<option value="" selected>Not answered</option>') + [['NEAR', 'Near face'], ['FAR', 'Far face']].map(function (c) {
-      return '<option value="' + c[0] + '"' + (c[0] === h.side ? ' selected' : '') + '>' + c[1] + '</option>';
-    }).join('') + '</select></label>' : '');
-}
-$('sm-hardware').addEventListener('change', function (e) {
-  var side = e.target.getAttribute('data-smhs'), h = scene.sheet_metal.hardware[side || e.target.getAttribute('data-smh')];
-  e.target.blur();
-  run('sheet_metal', {hardware: {d: h.d, was: h.pn, pn: side ? h.pn : e.target.value, side: side ? e.target.value : h.side || ''}});
-});
 
 // A hole, flange or relief limit can be accepted as designed, one at a time, with initials (ADR-255).
 function smProblems(list) {
@@ -1996,12 +2029,12 @@ function smAskOrSave() {
 
 function smAnswer(key, value) {
   if (key === PROC_KEY) {
-    run('set_process', {text: value, confirm: true}, function () { if (vaultNext) smAskOrSave(); });
+    run('set_process', {processes: value, confirm: true}, function () { if (vaultNext) smAskOrSave(); });
     return;
   }
   run('sheet_metal', {key: key, value: value || null}, function () {
     if (vaultNext) { smAskOrSave(); return; }
-    if (key === 'mode' && value === 'fix') say('Fix the model in Fusion, save, then click SR Drawing again.');
+    if (key === 'mode' && value === 'fix') say('Fix the model in Fusion, then click Rebuild.');
   });
 }
 
@@ -2016,6 +2049,13 @@ $('sm-ok').addEventListener('click', function () {
     if (!by || !why) { $(by ? 'sm-why' : 'sm-by').focus(); return; }
     $('sm-dialog').close('ok');
     run('accept_limit', {check: what.check, where: what.where, by: by, reason: why});
+    return;
+  }
+  if ($('sm-ok').getAttribute('data-key') === PROC_KEY) {
+    var other = $('sm-step-other').value.trim(), steps = procPicked.concat(other ? [other] : []);
+    if (!steps.length) { $('sm-step-other').focus(); return; }
+    $('sm-dialog').close('ok');
+    smAnswer(PROC_KEY, steps);
     return;
   }
   var picked = document.querySelector('input[name="sm-choice"]:checked');
@@ -2092,6 +2132,7 @@ function status() {
   vaultPanel();
   if (sd || bc || sec || det || noteTool || exDraw || balMode || revTool || rtState) return;   // keep the tool's prompt
   if (scene.result && (scene.result.path || scene.result.paths || scene.result.vault)) return;   // keep the message
+  if (rb.keep) { rebuildTells(rb.keep.html, rb.keep.bad); return; }
   say(bar.indicator ? bar.open + (bar.open === 1 ? ' suggestion open' : ' suggestions open') : 'Ready.');
 }
 
@@ -2277,6 +2318,7 @@ document.addEventListener('keydown', function (e) {
   if (scene && scene.locked) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); run('undo'); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !typing && !(e.target && e.target.isContentEditable)) { e.preventDefault(); rebuild(); return; }     // as in SOLIDWORKS
   if (typing || !scene || scene.locked) return;
   if (e.key === 'Escape' && sd) { sdEscape(); return; }
   if (bc && e.key === 'Escape') { if (bc.picks.length) { bc.picks.pop(); bcDraw(); bcSay(); } else { bcStop(); say(''); } return; }
@@ -2318,20 +2360,43 @@ function dimOverlay(svg) {
     r.appendChild(t);
     g.appendChild(r);
   });
+  // the sizes the drawing writes by itself: tables, slots, radii, the flat pattern (ADR-295). An ordinate has its own menu.
+  var named = {};
+  (scene.ordinates || []).forEach(function (o) { named[o.size] = true; });
+  (scene.sizes || []).forEach(function (d) {
+    if (named[d.id]) return;
+    var r = document.createElementNS(NS, 'rect');
+    r.setAttribute('class', 'dimhit fixed' + (d.id === selDim ? ' sel' : ''));
+    r.setAttribute('x', d.box[0]);
+    r.setAttribute('y', H - d.box[3]);
+    r.setAttribute('width', Math.max(0.5, d.box[2] - d.box[0]));
+    r.setAttribute('height', Math.max(0.5, d.box[3] - d.box[1]));
+    r.setAttribute('data-size', d.id);
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = d.text + ': click for tolerance and text';
+    r.appendChild(t);
+    g.appendChild(r);
+  });
   (scene.ordinates || []).forEach(function (o, i) {
     if (!o.box) return;
     var r = document.createElementNS(NS, 'rect');
-    r.setAttribute('class', 'dimhit');
+    r.setAttribute('class', 'dimhit fixed' + (o.size === selDim ? ' sel' : ''));
     r.setAttribute('x', o.box[0]);
     r.setAttribute('y', H - o.box[3]);
     r.setAttribute('width', Math.max(0.5, o.box[2] - o.box[0]));
     r.setAttribute('height', Math.max(0.5, o.box[3] - o.box[1]));
     r.setAttribute('data-ord', i);
     var t = document.createElementNS(NS, 'title');
-    t.textContent = o.name + ' ' + o.text + ': click to rename or hide';
+    t.textContent = o.name + ' ' + o.text + ': click for its name, tolerance and text';
     r.appendChild(t);
     g.appendChild(r);
   });
+}
+
+function sizeOpen(id) {
+  selDim = id;
+  draw();
+  showTab('props', true);
 }
 
 // One named dimension of the Dimensions sheet (ADR-160): its name typed in place, ours back, or hidden. The distance
@@ -2342,6 +2407,7 @@ function ordMenu(o, x, y) {
     '<label class="ctx-field">Name <input id="ord-name" type="text" maxlength="24" value="' + esc(o.name) + '"></label>' +
     '<button type="button" data-act="ok">Rename</button>' +
     '<button type="button" data-act="auto"' + (o.name === o.auto ? ' disabled' : '') + '>Back to ' + esc(o.auto || 'no name') + '</button>' +
+    '<button type="button" data-act="tol">Tolerance and text…</button>' +
     '<button type="button" data-act="hide">Hide this dimension</button>';
   menu.hidden = false;
   menu.style.left = Math.min(x, window.innerWidth - 230) + 'px';
@@ -2364,6 +2430,7 @@ function ordMenu(o, x, y) {
     var act = ev.target.getAttribute('data-act');
     if (!act) { ev.stopPropagation(); return; }
     if (ev.target.disabled) return;
+    if (act === 'tol') { menu.hidden = true; sizeOpen(o.size); return; }
     done(act === 'ok' ? {name: input.value} : act === 'auto' ? {name: null} : {hidden: true});
   };
 }
@@ -2380,16 +2447,19 @@ function dimPanel() {
     : 'Drawn by an older version: an overall size or a hole callout can be wrong';
   var dim = (scene.dimensions || []).filter(function (d) { return d.id === selDim; })[0];
   var hole = (scene.callouts || []).filter(function (d) { return d.id === selDim; })[0];
-  if (!dim && !hole) { selDim = null; $('dim-tools').hidden = true; return; }
+  var size = (scene.sizes || []).filter(function (d) { return d.id === selDim; })[0];
+  if (!dim && !hole && !size) { selDim = null; $('dim-tools').hidden = true; return; }
+  $('dim-delete').hidden = !!size;      // it comes from the model
   // a hole callout's decimals follow the drawing; an angle has no second unit
   ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).parentNode.hidden = !dim || (dim.measure === 'angle' && id !== 'dim-dec'); });
   $('s-dim').hidden = !dim;
   $('dim-tools').hidden = false;
-  $('dim-text').textContent = (dim || hole).text + ((dim || hole).lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
+  var item = dim || hole || size;
+  $('dim-text').textContent = item.text + (item.lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
   dimArcEnds(dim);
-  dimTolShow(dim || hole, !dim);
+  dimTolShow(item, !dim || dim.measure === 'chamfer');
   ['before', 'after', 'below'].forEach(function (k) {
-    if (document.activeElement !== $('dim-' + k)) $('dim-' + k).value = (dim || hole)[k] || '';
+    if (document.activeElement !== $('dim-' + k)) $('dim-' + k).value = item[k] || '';
   });
   if (dim) {
     $('dim-alt').value = dim.alt_units || '';
@@ -2400,6 +2470,7 @@ function dimPanel() {
 }
 
 function dimDelete() {
+  if ((scene.sizes || []).some(function (d) { return d.id === selDim; })) return;
   var hole = (scene.callouts || []).some(function (c) { return c.id === selDim; });
   var id = selDim;
   selDim = null;
@@ -2668,20 +2739,74 @@ function dimArcEnds(dim) {
 }
 
 $('smart-dim').addEventListener('click', function () { if (sd) { sdStop(); say(''); } else sdStart(); });
-$('update-views').addEventListener('click', function () {
-  say('Drawing the views again from the model…');
-  run('update_views', {}, function (r) {
-    if (r && r.started) { say('Drawing every view again from the model. You can look around meanwhile.'); return; }
-    viewsUpdated(r);
-  });
-});
+
+// ---- Rebuild (ADR-298): SR Tools in Fusion reads the model again, then the drawing takes it. The page stays free.
+var rb = {timer: null, count: null, said: '', keep: null, ask: false};     // keep: what it said last, until the next command; ask: bomAsk
+
+function rebuild() {
+  if ($('rebuild').disabled) return;
+  $('rebuild').disabled = true;
+  rb.said = '';
+  rb.ask = true;
+  say('Rebuild: asking Fusion…');
+  run('rebuild', {}, null, rebuildState);
+}
+$('rebuild').addEventListener('click', rebuild);
+
+function rebuildState() {
+  clearTimeout(rb.timer);
+  var r = scene.rebuild;
+  if (!r) return;
+  var drawing = !!(scene.drawing && scene.drawing.updating), b = $('rebuild');
+  b.disabled = !!r.now || drawing;
+  b.classList.toggle('busy', b.disabled);
+  b.classList.toggle('due', !b.disabled && toUpdate());
+  if (rb.count !== null && r.count !== rb.count) rebuildEnded(r.report || {}, drawing);
+  rb.count = r.count;
+  if (r.now) { rebuildSays(r.now); rb.timer = setTimeout(rebuildAsk, 700); }
+}
+
+function rebuildSays(text) {
+  if (!$('status').classList.contains('bad')) say('Rebuild: ' + esc(text) + '…');
+}
+
+function rebuildAsk() {
+  fetch('/api/drawing').then(function (r) { return r.json(); }).then(function (got) {
+    var r = got.rebuild;
+    if (r.count === rb.count && r.now) {
+      rebuildSays(r.now);
+      rb.timer = setTimeout(rebuildAsk, 700);
+      return;
+    }
+    if (drag || exDraw) { rb.timer = setTimeout(rebuildAsk, 700); return; }
+    queue = queue.then(function () {
+      return fetch('/api/scene').then(function (r) { return r.json(); }).then(load);
+    }).catch(function () { rb.timer = setTimeout(rebuildAsk, 2000); });
+  }).catch(function () { rb.timer = setTimeout(rebuildAsk, 2000); });
+}
+
+function rebuildTells(html, bad) {
+  rb.keep = {html: html, bad: bad};
+  say(html);
+  if (bad) $('status').className = 'bad';
+}
+
+function rebuildEnded(report, drawing) {
+  if (report.problem) rebuildTells(esc(report.problem), true);
+  else if (drawing) { rb.said = report.said ? esc(report.said) + ' ' : ''; rebuildTells(rb.said + 'Drawing the views again…'); }
+  else rebuildTells(esc(report.said || 'The views are drawn again.'));      // never empty: say('') asks for the kept words again
+  if (!drawing) bomAsk();
+}
 
 function viewsUpdated(r) {
-  if (r && r.error) { showError(new Error('The views were not updated: ' + r.error)); return; }
-    var lost = (scene.dimensions || []).concat(scene.callouts || []).filter(function (d) { return d.lost; });
-    say('Views updated: ' + ((r && r.redrawn) || []).length + ' drawn again. ' +
-        (lost.length ? lost.length + ' note(s) lost their model edge and are marked in orange.' : 'Every note found its edge again.') +
-        (((r && r.waiting) || []).length ? ' Exploded views are planned again from the model.' : ''));
+  var said = rb.said;
+  rb.said = '';
+  if (r.error) { rebuildTells('The views were not updated: ' + esc(r.error), true); return; }
+  var lost = r.lost || [];
+  rebuildTells(said + 'Views drawn again: ' + (r.redrawn || []).length + '. ' +
+      (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note found its edge again.') +
+      ((r.waiting || []).length ? ' Exploded views are planned again from the model.' : ''));
+  bomAsk();
 }
 $('dim-alt').addEventListener('change', function () { dimUnits('alt_units', $('dim-alt').value); });
 $('dim-dec').addEventListener('change', function () { dimUnits('decimals', $('dim-dec').value); });
@@ -2813,7 +2938,7 @@ function secStart(mode, parentId, editId) {
   if (exDraw) exStopDraw();
   if (balMode) balStop();
   if (det) detStop();
-  if (!scene.model) { showError(new Error('A section is cut from the model: open the design in Fusion and click SR Drawing to edit it with the model.')); return; }
+  if (!scene.model) { showError(new Error('A section is cut from the model: open the design in Fusion, then click Rebuild.')); return; }
   sec = {mode: mode, parent: parentId, pts: [], hover: null, snap: null, phase: 'cut', at: null, flip: false,
          edit: editId || null, ctrl: false};
   var svg = $('sheet').querySelector('svg');
@@ -3724,6 +3849,8 @@ $('bolt-circle').addEventListener('click', function () { if (bc) { bcStop(); say
 function sheetMenu(svg, e) {
   var ordHit = e.target.closest('[data-ord]');
   if (ordHit) { ordMenu(scene.ordinates[+ordHit.getAttribute('data-ord')], e.clientX, e.clientY); return; }
+  var sizeHit = e.target.closest('[data-size]');
+  if (sizeHit) { sizeOpen(sizeHit.getAttribute('data-size')); return; }
   var dimHit = e.target.closest('[data-dim]');
   var noteHit = e.target.closest('[data-note]');
   var weldHit = e.target.closest('[data-weld-id]');
@@ -3809,15 +3936,25 @@ function dimTolFields(kind) {
   $('dim-tol-b-t').textContent = fit ? 'Lower' : '−';
 }
 
-function dimTolShow(dim, hole) {
-  var row = $('dim-tol-row');
-  row.hidden = dim.measure === 'chamfer' || !!dim.threaded;     // a thread's fit is its class
-  if (row.hidden) return;
-  var angle = dim.measure === 'angle';
+// A callout has more than one number (a hole and its depth): the engineer picks which one the tolerance is for (ADR-295).
+var dimPart = {id: null, part: null};
+
+function dimTolShow(dim, noBox) {
+  var parts = dim.parts || [];
+  $('dim-tol-row').hidden = !parts.length;
+  if (!parts.length) return;
+  if (dimPart.id !== dim.id || !parts.some(function (p) { return p.id === dimPart.part; })) dimPart = {id: dim.id, part: parts[0].id};
+  var part = parts.filter(function (p) { return p.id === dimPart.part; })[0];
+  $('dim-tol-part-l').hidden = parts.length < 2;
+  $('dim-tol-part').innerHTML = parts.map(function (p) {
+    return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>';
+  }).join('');
+  $('dim-tol-part').value = part.id;
+  var angle = part.angle;
   Array.prototype.forEach.call($('dim-tol-kind').options, function (o) {
-    o.hidden = o.disabled = (o.value === 'basic' && (hole || angle)) || (angle && /^(fit|fit_tol|tol_only)$/.test(o.value));
+    o.hidden = o.disabled = (o.value === 'basic' && (noBox || angle)) || (angle && /^(fit|fit_tol|tol_only)$/.test(o.value));
   });
-  var t = dim.tol || null, kind = dimTolKind(t);
+  var t = part.tol || null, kind = dimTolKind(t);
   if (document.activeElement !== $('dim-tol-kind')) $('dim-tol-kind').value = kind;
   dimTolFields(kind);
   var a = '', b = '';
@@ -3842,11 +3979,16 @@ function dimTolApply() {
     tol = {kind: 'fit', cls: cls, show: kind};
     if (kind !== 'fit') { if (a === '' || b === '') return; tol.upper = +a; tol.lower = +b; }
   }
-  run('set_dimension_tol', {id: selDim, tol: tol}, function (r) {
+  run('set_dimension_tol', {id: selDim, part: dimPart.part, tol: tol}, function (r) {
     if (r.same_as_block) say('Same as the title block, so it is not printed twice.');
   });
 }
 
+$('dim-tol-part').addEventListener('change', function (e) {
+  dimPart.part = e.target.value;
+  e.target.blur();
+  dimPanel();
+});
 ['dim-tol-kind', 'dim-tol-a', 'dim-tol-b', 'dim-tol-cls'].forEach(function (id) {
   $(id).addEventListener('change', dimTolApply);
 });

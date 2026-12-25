@@ -69,12 +69,16 @@ Help text goes in a tooltip, not a paragraph.
   drag to move it, Delete to remove it; set an alternate unit and decimals in the panel. Every dimension is tied to
   the model: it follows its view and shows the true size at any scale. The drawing's units come from the model. A 3D view
   (isometric, trimetric, most exploded views) takes no size; a section, or a front, top or side view does (ADR-302).
-- **Model changed** (ADR-135): opened with a newer model, the editor shows **Update views**: every view is drawn
-  again where it stands, notes follow their edges, and any whose edge is gone is outlined orange and listed under
-  Drawing checks; Save to vault waits until each is picked again or deleted.
+- **Rebuild** (ADR-298, `fusion_link.py`, in Fusion `fusion_door.py`; Ctrl+B): the model in Fusion changed, saved or not.
+  SR Tools reads the design in front again, then properties, BOM and every view follow in one undo step. Views keep place
+  and scale, notes follow their edges, typed values stay; a note whose edge is gone is outlined orange and listed under
+  Drawing checks, and Save to vault waits until it is picked again or deleted. It says which design to open when Fusion is
+  closed, another design is in front or a command is open, and never reads another design. The editor finds the add-in
+  through `fusion.json` in the settings folder (port and token, this PC only). A save in Fusion makes the button yellow;
+  nothing is rebuilt by itself. Save to vault asks Fusion whether the design changed since it was read (`model_stamp.py`).
 - **Views drawn in the background** (ADR-176, `view_jobs.py`): placing or changing a section, exploded or detail view, a
-  view's display mode, and **Update views** answer at once. The view shows a "Drawing…" badge until its lines land; notes,
-  dimensions and moves work meanwhile (Update views allows looking only). Save to vault and PDF wait until all are in.
+  view's display mode, and the views of a **Rebuild** answer at once. The view shows a "Drawing…" badge until its lines land; notes,
+  dimensions and moves work meanwhile (while every view is drawn again: looking only). Save to vault and PDF wait until all are in.
   One worker process keeps the model loaded for the next view and ends after ten quiet minutes. `/api/drawing` says how
   far it is.
 - **Detail view** (ADR-176): select a view, press **Detail**, click the middle, the edge of the circle and the place. It is
@@ -144,13 +148,14 @@ Help text goes in a tooltip, not a paragraph.
 - No DXF (ADR-127, Daniel 2026-12-12): the machines run on the DXF Fusion exports itself. Save to vault takes it as an
   attached shop file (Add file, any kind, ADR-166); sparkCAD also takes it in the browser.
 - One universal Part (ADR-166): how it is made is the PROCESS note, edited on the Sheet tab or in Save to vault, with a
-  suggestion from the model to accept (command `set_process`). Save to vault asks one question about shop files:
+  suggestion from the model to accept (command `set_process`). **Pick steps…** ticks more than one, each kept on its own (ADR-314). Save to vault asks one question about shop files:
   attached here, coming later, or not needed (`set_shop_files`). A type list shows only when sparkCAD offers more than one
   type for the item (`set_part_type`); the last list read is kept in `sparkcad-part-types.json` for offline use.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
 - Tolerance (ADR-146): select a dimension; its Tolerance box sets General, Basic, Bilateral, Limit, Symmetric,
-  Reference or an ISO 286 fit (class like H7/g6, with or without typed deviations). Command `set_dimension_tol`. A plain
-  hole callout and an angle take one too; a tapped hole does not, its thread class is its fit (ADR-190).
+  Reference or an ISO 286 fit (class like H7/g6, with or without typed deviations). Command `set_dimension_tol`. Every size
+  takes one (ADR-295): click a table cell, a slot, radius or flat pattern size; an ordinate's menu has **Tolerance and text…**. A callout with
+  more than one number asks which. None is filled in, and the number itself comes from the model.
 - Text (ADR-190): words before and after a dimension's or hole callout's value, and a line below it (`2X`, `TYP`,
   `DEBURR`). The value itself always comes from the model. Command `set_dimension_text`.
 - Checks tab (ADR-190): also names views on top of each other and anything on the title block, tolerance block, revision
