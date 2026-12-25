@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 84491f3
-Updated: 2026-12-25 -- Claude Code: on the integration branch: sub-assemblies stay whole (317), a loose solid stays away (214, 316), no false "changed" (298), hole copies keep decimals (295), bent holes on the flat pattern (304); on main: ADR-291, 292, 295, 296, 298 to 300, 310, 312, 314 to 317
+Last_Verified_SHA: f0c4cc6
+Updated: 2026-12-25 -- Claude Code: release 1 is on main (f0c4cc6, 4:09 AM ET): every decision to ADR-317 but 301, 304, 311, 313. For release 2 on the integration branch: handbuilt-cad's view and hole rules, bent holes on the flat pattern (304).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
