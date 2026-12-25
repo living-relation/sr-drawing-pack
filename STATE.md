@@ -24,7 +24,7 @@ Updated: 2026-12-25 -- Claude Code: on main: to ADR-285, 288 to 290, 293, 295, 2
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-317 (one place decides what a BOM row is), ADR-316 (a solid beside parts), ADR-298 (Rebuild in the editor)
+- Latest_ADR: ADR-319 (model and drawing never have different rev letters), ADR-318 (sparkCAD says the letter), ADR-317 (one place decides what a BOM row is)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG).
 - Question_Counter: Y8
