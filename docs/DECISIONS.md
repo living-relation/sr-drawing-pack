@@ -5602,6 +5602,28 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_own_record.py`.
 - Reopen if: Autodesk gives every copied file a record of its own.
 
+## ADR-325: A part number this vault never gave out counts as none (2026-12-24, Claude Code; the coordinator's pick; continues ADR-207, ADR-210, ADR-322)
+- Context: test designs keep the numbers of the test vault, in Fusion, in the design's own note and in the file name. The live vault
+  starts its own count and would refuse to save them, and SR Drawing took any number that looks like ours as a real one.
+- Decision:
+  - At an SR Drawing click the vault is asked which of the design's numbers it ever gave out, saved or not (IAP step 0312). A number it never gave out
+    counts as none: a part in this file gets a new one, and its Fusion number, the design's note and the file name follow. The drawing checks say so.
+  - Only a clear answer counts. With no connection, no sign-in, an odd answer or a vault without the call, no number is taken or
+    written and the drawing checks say why. A real part must never get a second number.
+  - A linked part is not renumbered here: it is named, and Save to vault stops until it is numbered in its own design.
+  - A part that goes by such a number and also carries a real one (its Fusion number and its file name differ) stops the numbering:
+    the engineer says which is right.
+  - A number asked for the design itself is reserved for its Fusion file; one for a part inside the file is not, as that part gets a file of its own later.
+  - Every save sends the id of the file the drawing was made from. A linked part is numbered and saved from its own file, so its id is that file's
+    and never the assembly's, also while the assembly is open beside it.
+  - "This file takes its place" is noted with the file it was said about, and that file goes along with the save. That Yes is good for
+    one save. As long as the vault has another file than the open one, every SR Drawing click asks again: after a roll back it is an older file.
+  - The first save of a design can still be on its way to Fusion's cloud: SR Drawing waits up to 45 s for its id, and Save to vault stops without it.
+- Needs vault step 0312: on a vault without it every click on a numbered design takes no number. The test server has it since 2026-12-25; the live one gets it before the add-in is used there.
+- Rejected: taking every number that was not saved yet as free, because a colleague may have just been given it.
+- Tests: `tests/test_number_from_another_vault.py`, `tests/test_vault_lock.py`.
+- Reopen if: a second live vault is set up.
+
 ## ADR-316: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
 - Context: Daniel, on the welded frame of a real machine: "Parts of each tube leg and member need own part files". A leg there had a
   solid of its own and a second leg inside it. That is neither a part nor an assembly: a list of parts loses its own solid, a

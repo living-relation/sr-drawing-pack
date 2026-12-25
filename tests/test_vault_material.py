@@ -24,7 +24,7 @@ class MaterialSide(RenameSide):
 
 
 def _side(tmp_path, told):
-    vault = FakeVault(str(tmp_path / 'vault'))
+    vault = FakeVault(str(tmp_path / 'vault'), ('ASY-0001', 'PRT-0001'))
     os.makedirs(vault.folder)
     with open(vault._state_path(), 'w', encoding='utf-8') as f:
         json.dump({'counters': {}, 'issued': {}, 'uploads': [], 'materials': told}, f)

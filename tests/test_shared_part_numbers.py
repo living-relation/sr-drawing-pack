@@ -116,7 +116,7 @@ def test_a_linked_part_keeps_its_own_number_in_the_parts_list():
 
 
 def test_the_click_goes_on_and_the_editor_says_which_number_counts(tmp_path):
-    side = Side(tmp_path, FakeVault(tmp_path))
+    side = Side(tmp_path, FakeVault(tmp_path, ('ASY-0001', 'PRT-0034', 'PRT-0050')))
     side.pn = {'r': 'ASY-0001', 'b': 'PRT-0034'}
     records = side.records
     side.records = lambda: [dict(r, fusion_number='PRT-0050') if r['id'] == 'b' else r for r in records()]
