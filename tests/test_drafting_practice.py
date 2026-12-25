@@ -57,7 +57,7 @@ def _note(doc, text, tip=None, at=(150.0, 30.0)):
 
 def _lines(doc):
     """What Checks says, but for the line that names the sizes nobody typed (ADR-331): no drawing here has typed ones."""
-    return [c['text'] for c in drafting(DrawingDocument.from_dict(doc)) if not c['text'].startswith('Nobody typed the decimals')]
+    return [c['text'] for c in drafting(DrawingDocument.from_dict(doc)) if not c['text'].startswith('The model does not say how many decimals')]
 
 
 def test_a_good_dimension_is_not_listed():

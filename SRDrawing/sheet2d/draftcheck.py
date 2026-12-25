@@ -479,8 +479,8 @@ def _decimals(doc, sizes, canvases):
                     'or type the decimals in Fusion' % (_some(bare), 'has' if len(bare) == 1 else 'have', 'it' if len(bare) == 1 else 'each'), None, None))
     plain = sorted((t for t in sizes.untyped if t in sizes and t not in bare and t not in fine), key=float)
     if plain:
-        out.append(('Nobody typed the decimals of %s, so %s with no zero added: add zeros in Decimals where a size needs a closer tolerance'
-                    % (_some(plain), 'it prints' if len(plain) == 1 else 'they print'), None, None))
+        out.append(('The model does not say how many decimals %s should show, so no zero is added: add zeros in Decimals where a size needs a closer tolerance'
+                    % _some(plain), None, None))
     for text, low, high, untyped in sorted(sizes.mixed):
         if text in sizes and untyped:
             out.append(('%s is typed in Fusion with %d decimals for one hole and not typed for another, and nothing tells which of them this '

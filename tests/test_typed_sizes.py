@@ -59,7 +59,7 @@ def _checks(doc):
 
 def test_checks_names_a_size_with_no_row_in_the_tolerance_block_until_it_has_its_own():
     doc = _dim(_doc('row'), (0, 0), (W, 0), (60, -12))
-    assert _checks(doc) == ['Nobody typed the decimals of 120, so it prints with no zero added: add zeros in Decimals where a size needs a closer tolerance']
+    assert _checks(doc) == ['The model does not say how many decimals 120 should show, so no zero is added: add zeros in Decimals where a size needs a closer tolerance']
     doc['properties']['typed_sizes'] = [[W, 'mm', 3, '', {'from': [0, 0, 0], 'to': [W, 0, 0]}]]
     assert _checks(doc) == ['120.000 has more decimals than the tolerance block has rows, so no tolerance applies: give it one, '
                             'or change it in Fusion']
