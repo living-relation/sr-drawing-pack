@@ -5214,7 +5214,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Two features of one size typed with different decimals each print their own. Fusion says where each typed size belongs: the axis of a circle, bore or counterbore, and the two ends
     of a distance. Hole callouts, depths, tables, ordinates, slots and dimensions match on that, and such holes do not share a callout. A size typed on one feature never counts for another: in work Fusion on
     2026-12-24 an extrude typed "10.00 mm" lent its decimals to every 10 mm hole depth, thread depth and countersink. A distance no typed one matches prints its exact number, as a flat pattern's does.
-  - Left, because Fusion does not say which feature it is: a pattern's or mirror's copies, a fillet, a chamfer and a bend radius. They take the decimals of the others of their kind and size, only when each
+  - A pattern's or mirror's copies are found by Fusion's own place for each copy, so they keep the decimals of the hole they repeat, also beside an untyped hole of that size. A slot's width counts
+    as typed when the diameter of its round end was. A cut typed downward is a negative number in Fusion ("-( 10.00 mm )"); its size has no sign.
+  - What the engineer typed on a bend's angle, radius, allowance or deduction goes along with the bend when the part changes and has as many bends as before. When a bend came or went and its place moved, nothing is guessed: Checks and the status line say it.
+  - Left, because Fusion does not say which feature it is: a fillet, a chamfer and a bend radius. They take the decimals of the others of their kind and size, only when each
     of those was typed; if they were typed two ways, the fewer decimals print and Checks says so. A sheet's thickness from its rule has no place either and prints its exact number.
   - Angles (handbuilt-cad rule 50a): the model's exact angle up to 2 decimals (22.5, 22.25), else the nearest whole degree. A bend radius with no exact number: 3 places in inches, 2 in mm.
   - Gone: the extra decimal on a hole with its own tolerance, on its locations and on a bend's radius; the one tolerance for all holes; the tap drill from Fusion's thread table (its 5.0 is not the 5.035 modeled); the

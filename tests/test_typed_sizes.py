@@ -109,9 +109,25 @@ def test_each_hole_of_one_size_prints_its_own_decimals(tmp_path, monkeypatch):
 
 
 def test_a_hole_with_no_place_of_its_own_counts_with_the_others_of_its_size(tmp_path, monkeypatch):
-    """A pattern: Fusion gives the place of the first hole only."""
+    """A copy Fusion gives no place for."""
     monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
     assert '2X ⌀5.00 ↧ 12.0' in _notes(_built(tmp_path, [_hole(10.0, 2)]))
+
+
+def test_the_copies_of_a_typed_hole_keep_its_decimals_beside_an_untyped_one(tmp_path, monkeypatch):
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    assert _notes(_built(tmp_path, [_hole(10.0, 2), _hole(30.0, 2), _hole(70.0, None)])) == ['2X ⌀5.00 ↧ 12.0', '⌀5.0 THRU']
+
+
+def test_update_views_counts_a_tolerance_whose_size_went(tmp_path, monkeypatch):
+    """The status line said every note found its place while Checks listed one that did not (work Fusion, 2026-12-24)."""
+    from sheet2d.modelchange import update_views
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    doc = DrawingDocument.from_dict(_built(tmp_path, []))
+    assert update_views(doc, _plate_step(tmp_path))['lost'] == []
+    el = next(e for s in doc.sheets for e in s['elements'] if e['type'] == 'part_dims')
+    el['own'] = [{'k': 'u', 'p': [33.0], 'tol': {'kind': 'pm', 'value': .05}}]
+    assert update_views(doc, _plate_step(tmp_path))['lost'] == ['%s (±0.05)' % el['id']]
 
 
 def test_each_distance_of_one_size_prints_its_own_decimals():
@@ -163,6 +179,10 @@ def test_a_slot_prints_its_own_typed_width():
     units = shown_units({'units': 'mm', 'typed_sizes': [[6.0, 'mm', 3, '', {'from': [20, 7, 0], 'to': [20, 13, 0]}],
                                                        [26.0, 'mm', 2, '', {'from': [0, 0, 0], 'to': [26, 0, 0]}]]})
     assert _round_notes(what, units, basis=basis)[0][0] == 'SLOT 6.000 X 26.0' and round_notes(what, units)[0][0] == 'SLOT 6.0 X 26.0'
+    # typed on the round end of the slot (work Fusion, 2026-12-24); a hole of that size elsewhere does not count
+    for x, want in ((40, 'SLOT .236 X 1.02'), (90, 'SLOT .24 X 1.02')):
+        inch = shown_units({'units': 'in', 'typed_sizes': [[6.0, 'mm', 3, 'dia', {'at': [x, 10, 5], 'axis': [0, 0, 1]}]]})
+        assert _round_notes(what, inch, basis=basis)[0][0] == want
 
 
 def test_an_overall_size_prints_the_decimals_typed_for_it_and_follows_the_model():

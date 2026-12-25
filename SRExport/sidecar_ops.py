@@ -358,17 +358,61 @@ def _dimension_place(d, size):
     return []
 
 
+def _one_axis(a, b):
+    along = [sum(x * y for x, y in zip(p, b['axis'])) for p in (a['at'], b['at'])]
+    off = [[v - t * c for v, c in zip(p, b['axis'])] for p, t in zip((a['at'], b['at']), along)]
+    return abs(sum(x * y for x, y in zip(a['axis'], b['axis']))) > 0.9999 and math.dist(*off) < 0.01
+
+
+def _axes_of(faces):
+    """The axis of every hole among these faces: [{'at', 'axis'}]. A pattern's element gives a plain list, any other feature a collection."""
+    out, n = [], _safe(lambda: faces.count)
+    for face in [faces.item(i) for i in range(n)] if isinstance(n, int) else list(faces):
+        g = _safe(lambda: face.geometry)
+        if g is not None and g.objectType.endswith('::Cylinder'):
+            hole = {'at': _mm(g.origin), 'axis': _unit([g.axis.x, g.axis.y, g.axis.z])}
+            if not any(_one_axis(hole, r) for r in out):
+                out.append(hole)
+    return out
+
+
 def _hole_place(h):
     """Every hole a Fusion hole feature made: [{'at', 'axis'}]."""
-    out = []
-    for i in range(h.sideFaces.count):
-        g = _safe(lambda: h.sideFaces.item(i).geometry)
-        if g is not None and g.objectType.endswith('::Cylinder'):
-            axis = _unit([g.axis.x, g.axis.y, g.axis.z])
-            at = _mm(g.origin)
-            if not any(abs(sum(a * b for a, b in zip(axis, r['axis']))) > 0.9999 and
-                       math.dist(*([v - sum(a * b for a, b in zip(q, axis)) * c for v, c in zip(q, axis)] for q in (at, r['at']))) < 0.01 for r in out):
-                out.append({'at': at, 'axis': axis})
+    return _axes_of(h.sideFaces)
+
+
+def _moved(place, m):
+    """A place moved by a Fusion matrix (its shift is in cm), kept in model mm."""
+    return {k: [round(sum(m[4 * r + c] * v[c] for c in range(3)) + (0.0 if k == 'axis' else m[4 * r + 3] * 10.0), 6)
+                for r in range(3)] for k, v in place.items()}
+
+
+def _copies(comp):
+    """What the patterns and mirrors of a component repeat, in the order they were made: for each a list of (matrix, the hole axes
+    there) of its copies. Fusion says what was repeated only with the timeline rolled back, so `_repeated` goes by where a copy stands."""
+    made, features = [], _safe(lambda: comp.features)
+    for name in ('rectangularPatternFeatures', 'circularPatternFeatures', 'pathPatternFeatures', 'mirrorFeatures'):
+        group = _safe(lambda: getattr(features, name))
+        for i in range(_safe(lambda: group.count, 0) if group else 0):
+            pattern = _safe(lambda: group.item(i))
+            items, rows = _safe(lambda: pattern.patternElements), []
+            for k in range(_safe(lambda: items.count, 0) if items else 0):
+                m = None if _safe(lambda: items.item(k).isSuppressed, False) else _safe(lambda: items.item(k).transform.asArray())
+                axes = _safe(lambda: _axes_of(items.item(k).faces)) if m else None
+                if axes:
+                    rows.append((m, axes))
+            if rows:
+                made.append((_safe(lambda: pattern.timelineObject.index, 0), len(made), rows))
+    return [rows for _at, _n, rows in sorted(made, key=lambda r: r[:2])]
+
+
+def _repeated(places, copies):
+    """A hole's places with its copies: the place moved with a copy counts when a hole of that copy stands there."""
+    out = list(places)
+    for rows in copies:
+        for place in [p for p in out if p.get('at')]:
+            moved = [(_moved(place, m), axes) for m, axes in rows]
+            out += [p for p, axes in moved if not _one_axis(p, place) and any(_one_axis(p, a) for a in axes)]
     return out
 
 
@@ -423,8 +467,7 @@ def _placed(places, comp, scope, root):
         if occs.item(i).component.id == comp.id:
             m = occs.item(i).transform2.asArray()
             for place in places:
-                out.append({k: [round(sum(m[4 * r + c] * v[c] for c in range(3)) + (0.0 if k == 'axis' else m[4 * r + 3] * 10.0), 6)
-                                for r in range(3)] for k, v in place.items()})
+                out.append(_moved(place, m))
     return out or [{}]
 
 
@@ -433,7 +476,7 @@ def typed_sizes(design, comps, untyped=False):
     sheet metal rule), with the decimals typed and the place of the feature: a row for each hole of one feature. Fusion keeps no tolerance on them; the decimals say which row of the drawing's tolerance block counts.
     untyped: also the diameters, depths, radii and round cuts nobody typed, 'decimals' None, so another one's do not stand for them."""
     length = _safe(lambda: design.unitsManager.defaultLengthUnits, '')
-    named, found, dims, part_id = {}, [], {}, ids_in(design.rootComponent)
+    named, found, dims, copies, part_id = {}, [], {}, [], ids_in(design.rootComponent)
 
     def unit_of(p):
         return _safe(lambda: p.unit) or length
@@ -444,7 +487,8 @@ def typed_sizes(design, comps, untyped=False):
         if size is not None:
             size = math.degrees(size) if unit_of(p) == 'deg' else size * 10.0
         row = part_id(comp), kind, p.expression, size, unit_of(p)
-        spots = _safe(lambda: _placed(_places(p, size, dims, kind), comp, comps[0], design.rootComponent)) if placed and size else None
+        spots = _safe(lambda: _placed(_repeated(_places(p, abs(size), dims, kind), copies), comp, comps[0], design.rootComponent)) \
+            if placed and size else None         # a cut that goes down has a negative size
         found.extend((row, spot) for spot in spots or [{}])
     users = _safe(lambda: design.userParameters)
     for i in range(users.count if users else 0):
@@ -454,7 +498,7 @@ def typed_sizes(design, comps, untyped=False):
         rule = _safe(lambda: comp.activeSheetMetalRule)
         for attr, name, kind in (('thickness', 'Thickness', 'distance'), ('bendRadius', 'BendRadius', 'radius')) if rule else ():
             _safe(lambda: take(comp, getattr(rule, attr), kind, name))
-        params, dims = _safe(lambda: comp.modelParameters), _safe(lambda: _sketch_dimensions(comp), {})
+        params, dims, copies = _safe(lambda: comp.modelParameters), _safe(lambda: _sketch_dimensions(comp), {}), _copies(comp)
         for i in range(params.count if params else 0):
             p = _safe(lambda: params.item(i))
             made_by = _safe(lambda: p.createdBy.objectType, '')
