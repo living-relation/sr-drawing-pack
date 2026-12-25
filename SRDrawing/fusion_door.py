@@ -21,7 +21,7 @@ FILE = 'fusion'                 # <settings>/fusion.json
 WAIT_S = 6.0                    # how long the main thread may take to pick a request up
 SAVES_KEPT = 200
 STANDS_KEPT = 10
-LINE = 100                      # callers that may wait while a question in Fusion stops this add-in; Python's own 5 are soon full
+LINE = 200                      # callers that may wait while a question in Fusion stops this add-in; Python's own 5 are soon full
 
 
 class _Server(ThreadingHTTPServer):
