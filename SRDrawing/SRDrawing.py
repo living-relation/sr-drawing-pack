@@ -541,14 +541,14 @@ class _Step(adsk.core.CustomEventHandler):
                     _queue(drawing_job.answered(state, found), work, side)
                 rename_dialog.ask(_app_ui()[1], state['rows'], side.material_names, named)
                 return
-            asks = {'split_ask': (drawing_job.split_question, drawing_job.split_answered),       # ADR-214, ADR-316
-                    'solids_ask': (drawing_job.solids_question, drawing_job.solids_answered)}.get(state['phase'])
+            asks = {'split_ask': (drawing_job.split_question, drawing_job.split_answered, 'parts inside this file'),       # ADR-214, ADR-316
+                    'solids_ask': (drawing_job.solids_question, drawing_job.solids_answered, 'a solid beside other parts')}.get(state['phase'])
             if asks:
-                question, answered = asks
+                question, answered, about = asks
                 yes = False
                 if not _asked_before(side, state):
                     if side is _rebuilding:
-                        _door.tell('asking', 'Fusion asks about parts inside this file. Answer it there')
+                        _door.tell('asking', 'Fusion asks about %s. Answer it there' % about)
                     yes = _app_ui()[1].messageBox(question(state), CMD_NAME,
                                                   adsk.core.MessageBoxButtonTypes.YesNoButtonType,
                                                   adsk.core.MessageBoxIconTypes.QuestionIconType) == adsk.core.DialogResults.DialogYes

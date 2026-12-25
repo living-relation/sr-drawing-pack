@@ -1460,6 +1460,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   where it differs (the thick lines and end lines are new).
 - Reopen if: the 1/2/4 % proof renders on FH-200, AOI or RTR V2 show a needed part lost to the cutoff, or a real
   thread needs a true helix.
+- Added 2026-12-24 (test vault: ASY-0029's second sheet was blank and nothing said so): a view that prints "Out of date" stops Save to vault, by view and
+  sheet, and is first in Checks with a Rebuild button (`sheetchecks.blank_views`, the same `render.out_of_date` that prints it). Nothing is said while views are being drawn.
 
 ## ADR-118: Long outline chains are judged in numpy and thinned where they are made (2026-12-10, Daniel, 120 s render limit)
 - Status: Accepted (Daniel, 2026-12-10: renders must come in under 120 s; timings are taken on the work PC).
@@ -1933,6 +1935,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   this repo private (W4c).
 - Reopen if: the planner becomes private, or the explode file must be the source for drawings once Phase 2 saves
   engineer edits there.
+- Added 2026-12-24 (ASY-0029 in the test vault): Fusion writes every export new, so a renamed linked file, or the same model exported again, counted as
+  another model for exploded views and they went blank until planned again. When the geometry is the same (`model_fingerprint`), plans and lines now move over to
+  the new file (`exploded.same_model_again`). A sub-assembly's view whose plan has another id is found by its name, then by its parts.
 
 ## ADR-128: Only sparkCAD Engineers use the drawing editor; sign in once, kept in memory for 12 hours (2026-12-12, Daniel, X1a)
 - Status: Accepted; its Read-only "view only" mode is replaced by ADR-132 (Read-only users get nothing in the editor).
@@ -5372,9 +5377,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     says how far (that frame's legs: every slot lines up, two inside roundings are 0.12 mm apart).
   - A part whose Fusion file was deleted stops SR BOM with the names (ADR-292). SR BOM writes only the cells that were changed.
   - With the SRDrawing folder missing or damaged SR BOM shows one plain message and makes no list: never half of one.
-- Decided, comes as its own pull request after Rebuild (ADR-298): Daniel 2026-12-24 (question A7) chose "One row for every sub-assembly" for a
-  drawing's list too: a sub-assembly that is its own file is one row and one balloon, and its parts are on its own drawing.
+- A drawing's list goes by files too (Daniel 2026-12-24, question A7: "One row for every sub-assembly"; "The frame is a single element. Welded frame should be it's own subassembly"):
+  - A sub-assembly that is its own file is one row and one balloon; its parts, bought ones bolted on inside it included, are on its own drawing. A sub-assembly that lives only inside the
+    file still lists its parts (Save to vault asks to make it a file, ADR-213). `bom_list.one_row` decides, `generate_sheet.component_rows` applies it with the places its balloons need.
+  - Its material is blank, unless it has a solid of its own or holds just one part. A part that sits loose and in a sub-assembly is two rows' business: a balloon or a click finds the row by place (ADR-292).
+  - The first exploded view keeps such a sub-assembly in one piece. In a weldment's cut list it has a stock size only when it holds one cut piece.
+  - A drawing from before keeps listing every part, also when its model changes. After a Rebuild a window shows the new list, the rows that go and maker's numbers typed on them; nothing
+    changes before "Use the new list", which is one step to undo. A balloon on a part inside a sub-assembly becomes the sub-assembly's; a part that also sits loose gets one on its own piece.
 - Rejected: a copy of the rule files in SRBom (eight files that must stay equal); SR Drawing loading SRBom (the engine release has no SRBom).
 - Not tried in Fusion yet: SR BOM's window with this reader, and the time the solid comparison takes on a big machine.
-- Tests: `tests/test_bom_list.py`, `tests/addins/srbom/test_reads_with_sr_drawing.py`.
+- Tests: `tests/test_bom_list.py`, `tests/test_sub_assembly_rows.py`, `tests/addins/srbom/test_reads_with_sr_drawing.py`.
 - Reopen if: two lists of one design differ again.
