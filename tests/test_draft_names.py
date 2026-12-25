@@ -101,10 +101,10 @@ def test_sr_drawing_saves_a_draft_srdrawing_when_there_is_no_number(tmp_path):
     from generate_sheet import generate
     _read_folder(tmp_path, records=[_root('')])
     result = generate(str(tmp_path), open_editor=False)
-    assert os.path.basename(result['drawing']) == 'DRAFT-BRACKET V3.srdrawing'
+    assert os.path.basename(result['drawing']) == 'DRAFT-BRACKET.srdrawing'
     assert not os.path.exists(os.path.join(str(tmp_path), 'drawing.json'))
     info = drawingfile.read_drawing_file(result['drawing'], register=False)
-    assert info['document']['properties']['title'] == 'BRACKET V3'
+    assert info['document']['properties']['title'] == 'BRACKET'
     assert not info['document']['properties'].get('pn')
 
 

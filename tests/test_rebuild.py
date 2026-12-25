@@ -12,8 +12,9 @@ import pytest
 import fusion_door
 import model_stamp
 import test_drawing_job as tdj
-from drawing_editor import fusion_link
+from drawing_editor import fusion_link, links
 from drawing_editor.fusion_link import Closed
+from fake_vault import FakeVault
 from srdp_lifecycle import flow
 from test_existing_drawing import Side, _click, _editor, _hole_x, _note, _texts
 
@@ -111,6 +112,64 @@ def test_a_rebuild_is_one_step_to_undo_and_undo_says_the_drawing_is_behind(tmp_p
     assert 'KEEP ME' not in _texts(ses.doc)
 
 
+def _plan(ses, *also):
+    """The page plans the exploded views of the model the editor has now; it does so by itself, a moment later."""
+    ses.explode.start(wait=True)
+    variants = [{'id': vid, 'label': vid, 'partIds': ['p0'], 'paths': [['p0', [[0, 0, 20]]]], 'lines': {'simple': [], 'all': []}}
+                for vid in ('all',) + also]
+    ses.command('explode_plan', {'plan': {'version': 1, 'model': ses.explode.sha, 'parts': 1, 'variants': variants}})
+    if ses.scene()['explode']['stale']:
+        ses.command('replan_exploded')
+
+
+@pytest.mark.parametrize('typed', [False, True])
+def test_the_exploded_views_new_plan_belongs_to_the_rebuild(tmp_path, monkeypatch, typed):
+    """In work Fusion Undo took two presses on an assembly (2026-12-24): the first took back only the new plan, and nothing
+    changed that anyone could see."""
+    planner = tmp_path / 'explode-planner.js'
+    planner.write_text('// stand-in')
+    monkeypatch.setenv('SRDP_EXPLODE_PLANNER', str(planner))
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    ses, fusion = _open(tmp_path)
+    _plan(ses)
+    vid = ses.command('place_exploded_view', {'variant': 'all', 'x': 200.0, 'y': 150.0})['id']
+
+    def planned_for():
+        return links.find_view(ses.doc, vid)[1]['explode']['step']
+    steps, old = len(ses.undo_stack), planned_for()
+    _change(fusion, 's2', hole_x=60)
+    ses.command('rebuild')
+    if typed:                                   # the plan can come after the engineer went on
+        _note(ses)
+    _plan(ses)
+    new = planned_for()
+    assert new != old and not ses.scene()['explode']['stale']
+    assert len(ses.undo_stack) == steps + 1 + typed == len(ses.geom_undo) == len(ses.from_undo)
+    if typed:
+        ses.command('undo')
+        assert 'KEEP ME' not in _texts(ses.doc) and _hole_x(ses) == 60.0
+    ses.command('undo')
+    assert _hole_x(ses) == 30.0 and planned_for() == old and ses.scene()['model_changed']
+    ses.command('redo')
+    assert _hole_x(ses) == 60.0 and not ses.scene()['model_changed']
+    assert typed or planned_for() == new
+
+
+def test_a_plan_without_the_view_makes_no_step_to_undo(tmp_path, monkeypatch):
+    planner = tmp_path / 'explode-planner.js'
+    planner.write_text('// stand-in')
+    monkeypatch.setenv('SRDP_EXPLODE_PLANNER', str(planner))
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    ses, fusion = _open(tmp_path)
+    _plan(ses, 'g:arm')
+    vid = ses.command('place_exploded_view', {'variant': 'g:arm', 'x': 200.0, 'y': 150.0})['id']
+    _change(fusion, 's2', hole_x=60)
+    ses.command('rebuild')
+    steps = len(ses.undo_stack)
+    _plan(ses)                                  # the sub-assembly is gone from the model
+    assert ses.scene()['explode']['stale'] == [vid] and len(ses.undo_stack) == steps
+
+
 def test_undo_of_a_change_in_the_properties_only_is_behind_too_and_rebuild_brings_it_back(tmp_path):
     ses, fusion = _open(tmp_path)
     _change(fusion, 's2', name='Plate two')
@@ -142,12 +201,36 @@ def test_a_hole_that_moved_far_is_the_engineers_to_say_and_stops_the_save(tmp_pa
         ses.command('save_to_vault', {})
 
 
-def test_what_the_engineer_typed_stays(tmp_path):
+def test_a_typed_title_goes_and_a_note_stays(tmp_path):
     ses, fusion = _open(tmp_path)
-    ses.doc['properties']['title'] = 'MY OWN TITLE'
+    ses.doc['properties']['title'] = 'MY OWN TITLE'            # an older version let an engineer type it (ADR-319)
+    ses.command('add_note', {'text': 'MY OWN NOTE'})
     _change(fusion, 's2', hole_x=60, name='Plate two')
     ses.command('rebuild')
-    assert ses.doc['properties']['title'] == 'MY OWN TITLE' and _hole_x(ses) == 60.0
+    assert ses.doc['properties']['title'] == 'PLATE TWO' and _hole_x(ses) == 60.0
+    assert any(n['text'] == 'MY OWN NOTE' for n in ses.doc['notes'])
+
+
+def test_a_description_or_material_changed_in_fusion_reaches_the_drawing_and_the_file_name_does_not_decide(tmp_path, monkeypatch):
+    """Seen in work Fusion 2026-12-25: the Description property went from Y5 to Y13, the file kept its name. The title block kept Y5 and
+    Rebuild said nothing changed, while sparkCAD's card got Y13."""
+    ses, fusion = _open(tmp_path, name='PLATE Y5', description='PLATE, TEXT, Y5')
+    assert ses.doc['properties']['title'] == 'PLATE, TEXT, Y5'
+    _change(fusion, 's2', description='Plate, text, Y13')
+    assert 'The description is PLATE, TEXT, Y13 now.' in ses.command('rebuild')['said']
+    _change(fusion, 's3', metal='PLA')
+    assert ses.command('rebuild')['said'] == 'The material is PLA now.' and ses.doc['properties']['material'] == 'PLA'
+    assert ses.doc['properties']['title'] == 'PLATE, TEXT, Y13' and ses.command('rebuild')['said'] == 'Nothing changed in the model.'
+    # a drawing that still says something else is stopped
+    ses.vault_client = FakeVault(str(tmp_path / 'fv'))
+    monkeypatch.setattr(type(ses), '_not_checked_out', lambda self, client, number: None)
+    ses.doc['properties']['title'] = 'PLATE, TEXT, Y5'
+    with pytest.raises(ValueError, match='the description is PLATE, TEXT, Y5, but the model says PLATE, TEXT, Y13. Click Rebuild'):
+        ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    # closed and clicked again: the drawing on this PC follows too
+    ses.command('save')
+    again, work = _click(tmp_path, 'later', name='PLATE Y5', description='PLATE, TEXT, Y14', metal='PLA')
+    assert _editor(again, work).doc['properties']['title'] == 'PLATE, TEXT, Y14'
 
 
 def test_a_drawing_never_saved_can_be_rebuilt(tmp_path):
@@ -159,7 +242,7 @@ def test_a_drawing_never_saved_can_be_rebuilt(tmp_path):
 # ---- when it cannot ----
 def test_a_closed_fusion_and_another_design_are_said_plainly_and_nothing_changes(tmp_path):
     ses, fusion = _open(tmp_path)
-    before = json.dumps(ses.doc, sort_keys=True)
+    before, steps = json.dumps(ses.doc, sort_keys=True), len(ses.undo_stack)     # the helper picked the process
     fusion.gone = True
     said = ses.command('rebuild')['problem']
     assert 'Fusion is not open' in said and ses.doc['properties']['source'] in said
@@ -167,7 +250,7 @@ def test_a_closed_fusion_and_another_design_are_said_plainly_and_nothing_changes
     assert ses.command('rebuild') == {'problem': 'Another design is in front in Fusion.'}
     fusion.refuse = {'busy': True}
     assert ses.command('rebuild') == {'problem': fusion_link.BUSY}
-    assert json.dumps(ses.doc, sort_keys=True) == before and not ses.undo_stack and not ses.rebuild.now
+    assert json.dumps(ses.doc, sort_keys=True) == before and len(ses.undo_stack) == steps and not ses.rebuild.now
 
 
 def test_the_request_says_which_design_and_which_drawing(tmp_path):
@@ -192,6 +275,40 @@ def test_a_read_that_fails_or_a_fusion_that_goes_away_ends_the_wait(tmp_path):
         raise Closed()
     ses.rebuild.ask = silent
     assert 'Fusion is not open' in ses.command('rebuild')['problem']
+
+
+def test_a_question_that_waits_in_fusion_is_no_closed_fusion(tmp_path):
+    """Seen in work Fusion: a question of Fusion's own stops SR Tools too, and the editor said that Fusion is not open."""
+    ses, fusion = _open(tmp_path)
+    _change(fusion, 's2')
+    real, asked, shown = ses.rebuild.ask, [], []
+
+    def held(what, body, timeout=None):
+        if what == 'status':
+            asked.append(what)
+            shown.append(ses.rebuild.now)
+            if len(asked) <= fusion_link.LOST + 3:
+                raise fusion_link.Held()
+        return real(what, body)
+    ses.rebuild.ask = held
+    assert 'problem' not in ses.command('rebuild')
+    assert fusion_link.HELD in shown and not ses.rebuild.now
+
+    def never(what, body, timeout=None):
+        raise fusion_link.Held()
+    ses.rebuild.ask = never
+    assert ses.command('rebuild')['problem'].startswith(fusion_link.BUSY)
+    with pytest.raises(ValueError, match='Fusion is busy or shows a window'):
+        ses.rebuild.changed_since()
+
+
+def test_no_answer_in_time_is_not_the_same_as_nobody_there(tmp_path):
+    door = _door(tmp_path, lambda what, body: (time.sleep(0.6) or {}, None))
+    try:
+        with pytest.raises(fusion_link.Held):
+            fusion_link.ask('stamp', {}, timeout=0.1, folder=str(tmp_path))
+    finally:
+        door.close()
 
 
 def test_another_drawing_opened_meanwhile_is_left_alone(tmp_path):
@@ -376,7 +493,7 @@ class _Thing(object):
 
 def _design(parts, hidden=()):
     return _Thing(allComponents=[_Thing(id=k, revisionId=v) for k, v in parts.items()],
-                  rootComponent=_Thing(allOccurrences=[_Thing(isLightBulbOn=k not in hidden) for k in parts]))
+                  rootComponent=_Thing(id='root', allOccurrences=[_Thing(isLightBulbOn=k not in hidden) for k in parts]))
 
 
 def test_the_stamp_follows_every_part_and_what_is_hidden():
@@ -387,18 +504,57 @@ def test_the_stamp_follows_every_part_and_what_is_hidden():
     assert model_stamp.stamp(object()) == ''
 
 
-@pytest.mark.parametrize('phase', ['rename', 'number', 'split', 'solids'])
-def test_what_sr_drawing_writes_itself_is_no_change_of_the_engineer(phase):
+@pytest.mark.parametrize('phase', ['prepare', 'rename', 'number', 'split', 'solids', 'list', 'capture'])
+def test_a_change_during_a_step_is_sr_drawings_own_and_one_between_two_steps_the_engineers(phase):
+    """Fusion runs a step in one go: nobody else changes the design meanwhile. A step can write a number, or have Fusion
+    work something out for an export; both give parts a new mark."""
     now = ['r1']
     steady = model_stamp.Steady(lambda: now[0])
     steady.before('prepare')
+    steady.after('prepare')
     steady.before(phase)
     now[0] = 'r2'
     steady.after(phase)
-    steady.before('step')
+    steady.before('list')
+    steady.after('list')
     assert steady.end() == ('r2', False)
-    now[0] = 'r3'                               # the engineer
+    now[0] = 'r3'                               # the engineer, just before a step
+    steady.before(phase)
+    steady.after(phase)
     assert steady.end() == ('r3', True)
+
+
+def test_the_new_file_name_fusion_shows_later_is_no_change_of_the_engineer():
+    """Work Fusion, 2026-12-25: every new assembly opened with "The model changed" after its Rename window. Fusion renames
+    the design itself a second after SR Drawing asked, between two steps."""
+    marks = {'root': 'r1', 'a': 'r1'}
+
+    def steady_at_the_wait():
+        marks.update(root='r1', a='r1')
+        one = model_stamp.Steady(lambda: model_stamp.stamp(_design(marks)), lambda: model_stamp.stamp(_design(marks), inside=True))
+        one.before('rename')
+        one.after('rename')
+        return one
+    steady = steady_at_the_wait()
+    steady.before('rename', renaming=True)
+    marks['root'] = 'r2'                        # Fusion shows the new name
+    steady.before('rename', renaming=True)
+    steady.after('rename')
+    steady.before('number')
+    steady.after('number')
+    assert steady.end() == (model_stamp.stamp(_design(marks)), False)
+
+    steady = steady_at_the_wait()
+    marks['a'] = 'r2'                           # the engineer changes a part meanwhile
+    steady.before('rename', renaming=True)
+    steady.after('rename')
+    assert steady.end()[1]
+
+    steady = steady_at_the_wait()
+    marks['root'] = 'r2'                        # the design itself, when no new name is waited for
+    steady.before('number')
+    steady.after('number')
+    assert steady.end()[1]
 
 
 def test_the_read_keeps_its_stamp(tmp_path):
@@ -407,3 +563,34 @@ def test_the_read_keeps_its_stamp(tmp_path):
     drawing_job.keep_stamp(work, 'abc', True)
     data = flow.load_work(work)
     assert data['model_stamp'] == 'abc' and data['model_moved'] and data['step']
+
+
+def test_a_rebuild_that_only_brings_the_cut_file_says_so_and_checks_names_a_missing_one(tmp_path, monkeypatch):
+    """Seen in work Fusion 2026-12-25 (ADR-311): the engineer drew the sketch "Cut file", the shape stayed the same, and Rebuild
+    said that nothing changed. Checks said "No problems found" while the save stopped on that file."""
+    made = {}
+
+    def export_shop(self, folder, name):
+        if made.get('why'):
+            return {'dxf': {'why': made['why']}}
+        path = os.path.join(folder, name + '.dxf')
+        with open(path, 'w') as f:
+            f.write('2\nENTITIES\n0\nCIRCLE\n40\n%s\n0\nENDSEC\n' % made.get('r', 5))
+        return {'dxf': {'path': path, 'from': made['from']}}
+    monkeypatch.setattr(Side, 'export_shop', export_shop, raising=False)
+    made['why'] = 'the part is not a plate cut square through: draw a sketch'
+    ses, _fusion = _open(tmp_path)
+    assert not [c for c in ses.scene()['model_checks'] if 'Cut file' in c]             # milled: made from the STEP
+    ses.command('set_process', {'text': 'LASER CUT', 'confirm': True})
+    line, = [c for c in ses.scene()['model_checks'] if c.startswith('Cut file (.dxf)')]
+    assert 'not a plate cut square through' in line and 'Save to vault window' in line and ': ' not in line
+    assert ses.command('rebuild') == {'said': 'Nothing changed in the model.'}
+    made.clear()
+    made['from'] = 'the sketch "Cut file" in the model'
+    assert ses.command('rebuild') == {'said': 'New: Cut file (.dxf), the sketch "Cut file" in the model.'}
+    assert not [c for c in ses.scene()['model_checks'] if 'Cut file' in c]
+    assert ses.command('rebuild') == {'said': 'Nothing changed in the model.'}
+    made['r'] = 6                                       # the same solid, another cut (ADR-319)
+    assert ses.command('rebuild') == {'said': 'The "Cut file" sketch changed.'}
+    made['why'] = 'the sketch lost its link'
+    assert ses.command('rebuild') == {'said': 'Cut file (.dxf) is missing now: see Checks.'}

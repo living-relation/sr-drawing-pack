@@ -161,6 +161,7 @@ When a drawing item is added, the options offered to the user follow the SOLIDWO
 
 The block tolerance prints in its own box joined to the title block (`BLOCK TOLERANCE`). Every block reads the same (ADR-218,
 handbuilt-cad DRAWING-RULES 58): the unit, `TOLERANCES:`, a row per number of decimals, `ANGLES ±1°`, `INTERPRET PER ASME Y14.5-2018`.
+Until the engineer picks a new part's process the box prints `TOLERANCES: NOT SET`, `PROCESS NOT PICKED`, and Save to vault stops (ADR-301).
 The values follow how the part is made (the process note); a note that names several ways takes the loosest of each row.
 
 | Made by | Read from | `X` (inch `.X`) | `X.X` (inch `.XX`) | `X.XX` (inch `.XXX`) |
@@ -197,7 +198,7 @@ redrawing a view carries its notes, and a dimension's value is the model's true 
 | `smart_dimension` | `picks` (1 or 2 sheet points on one view) and `at` (the text spot). One pick: hole callout, diameter, radius, chamfer note or edge length; two: a distance. Optional `orient`, `measure`, `tol`, `decimals`, `alt_units`, `alt_decimals`, `features` or `step` (the model's holes). |
 | `snap_at` | What a click at `x`, `y` would pick and what it is; changes nothing (the editor's hover). |
 | `move_annotation` | Drag a dimension's or hole callout's text to `x`, `y`. |
-| `set_dimension_units` | A dimension's alternate unit (`mm`, `in` or none) and decimals: `25.30 [.996]`. |
+| `set_dimension_units` | A dimension's alternate unit (`mm`, `in` or none): `25.30 [.996]`. `decimals` (any size, `part` as below) adds zeros to the model's number, see "Decimals of a size". |
 | `set_dimension_tol` | The engineer's own tolerance on a dimension or on one number of a hole callout (`part`: `size`, `depth`, `cbore0`...; ADR-146, ADR-295). |
 | `set_dimension_text` | Own words round a dimension's or hole callout's value: `before`, `after`, `below` (ADR-190). |
 | `set_drawing_units` | The drawing's units from the model's own unit name (Fusion or STEP); unknown is flagged. |
@@ -226,7 +227,10 @@ A hole callout prints what the model has: diameter, depth or THRU, counterbore, 
 
 ## Decimals of a size
 
-The model gives them (ADR-295, `sheet2d/units.py`): the decimals the engineer typed in Fusion on that very feature (`properties.typed_sizes`, `typed_for`), else those of the model's exact number (up to 3 in mm, 4 in inches; a 64th prints 4), else 1 in mm and 2 in inches. Never fewer than those two. A tolerance never changes them. Checks lists a size with more decimals than the tolerance block has rows, and one typed two ways in Fusion where nothing tells which feature it is.
+The model gives them (ADR-295, `sheet2d/units.py`): the decimals the engineer typed in Fusion on that very feature (`properties.typed_sizes`, `typed_for`), else those of the model's exact number (up to 3 in mm, 4 in inches; a 64th prints 4), else 1 in mm and 2 in inches. Never fewer than those two. A tolerance never changes them.
+
+The engineer can add zeros to any one size to pick a tighter row of the tolerance block (ADR-326, handbuilt-cad DRAWING-RULES 50c): 20.0 prints 20.00, and the part does not change. Only zeros: fewer decimals than the model's are refused with the model's size named, and a size with no exact number shows its own next decimal (143.04698 prints 143.0, 143.05 or 143.047). They are kept as `decimals`, or `places` {part: decimals}, beside the size's own tolerance. A thread's name and a bend's allowance and deduction take none; an angle's change no tolerance. An agent adds them only when the engineer asks.
+ Checks lists a size with more decimals than the tolerance block has rows, and one typed two ways in Fusion where nothing tells which feature it is.
 
 ## Detail views
 

@@ -77,6 +77,41 @@ def write_step(path, parts):
     assert writer.Write(path) == IFSelect_ReturnStatus.IFSelect_RetDone
 
 
+def write_tree(path, tree):
+    """tree: [(name, shape or a list like this one)] under one top assembly -> a STEP with that assembly tree, each piece
+    named as Fusion does ('Frame:1')."""
+    from OCP.IFSelect import IFSelect_ReturnStatus
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.STEPControl import STEPControl_AsIs
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDataStd import TDataStd_Name
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.XCAFApp import XCAFApp_Application
+    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+    doc = TDocStd_Document(TCollection_ExtendedString('XmlXCAF'))
+    XCAFApp_Application.GetApplication_s().NewDocument(TCollection_ExtendedString('MDTV-XCAF'), doc)
+    tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+
+    def name(label, text):
+        TDataStd_Name.Set_s(label, TCollection_ExtendedString(text))
+        return label
+
+    def fill(top, branch):
+        seen = {}
+        for text, what in branch:
+            seen[text] = seen.get(text, 0) + 1
+            part = name(tool.NewShape() if isinstance(what, list) else tool.AddShape(what, False), text)
+            if isinstance(what, list):
+                fill(part, what)
+            name(tool.AddComponent(top, part, TopLoc_Location()), '%s:%d' % (text, seen[text]))
+    fill(name(tool.NewShape(), 'Machine'), tree)
+    tool.UpdateAssemblies()
+    writer = STEPCAFControl_Writer()
+    writer.Transfer(doc, STEPControl_AsIs)
+    assert writer.Write(path) == IFSelect_ReturnStatus.IFSelect_RetDone
+
+
 def moved(shape, dx=0.0, dy=0.0, dz=0.0):
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
     from OCP.gp import gp_Trsf, gp_Vec

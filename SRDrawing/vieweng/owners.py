@@ -80,6 +80,19 @@ def _owned_mesh(shape, solids, mesh):
     return np.ascontiguousarray(rec['v']).astype(np.float64), owner
 
 
+def on_a_part(ids, extent, u, v, r):
+    """True when a circle of radius r around (u, v), all in the view's model mm, covers any of a part in the picture."""
+    h, w = ids.shape
+    u0, u1, v0, v1 = extent
+    px, py = w / (u1 - u0), h / (v1 - v0)
+    cols = np.arange(max(int((u - r - u0) * px), 0), min(int((u + r - u0) * px) + 1, w))
+    rows = np.arange(max(int((v1 - v - r) * py), 0), min(int((v1 - v + r) * py) + 1, h))
+    if not len(cols) or not len(rows):
+        return False
+    away = ((cols + 0.5) / px + u0 - u) ** 2 + ((v1 - (rows + 0.5) / py - v) ** 2)[:, None]
+    return bool(((ids[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1] >= 0) & (away < r * r)).any())
+
+
 def part_picture(tris, owner, count, moves, shown, toward, right, up, res, cut=None, window=None):
     """The flat-colour part picture of a drawing view (ADR-131): `tris` / `owner` from `_owned_mesh`, each solid in
     `moves` ({index: (x, y, z) mm}) shifted first, only the solids in `shown` (None: all). `cut` ({'planes', 'along', 'whole'}, sheet2d.partpick) takes away what a
@@ -172,10 +185,11 @@ def _id_picture(tris, owner, toward, right, up, ext_r, ext_u, res, window=None, 
     center = (pts.min(0) + pts.max(0)) / 2.0
     radius = float(np.linalg.norm(pts.max(0) - pts.min(0)) / 2.0 + 1e-6)
     if window:
-        u0, u1, v0, v1 = window
-        ext_r, ext_u = u1 - u0, v1 - v0
-        center = center + ((u0 + u1) / 2.0 - center @ right) * right + ((v0 + v1) / 2.0 - center @ up) * up
-        radius += float(np.linalg.norm(center - (pts.min(0) + pts.max(0)) / 2.0))
+        ext_r, ext_u = window[1] - window[0], window[3] - window[2]
+    # the middle of what shows, which is not the middle of the box round parts pulled apart along a slanted line
+    u0, u1, v0, v1 = window or (*_ends(pts @ right), *_ends(pts @ up))
+    center = center + ((u0 + u1) / 2.0 - center @ right) * right + ((v0 + v1) / 2.0 - center @ up) * up
+    radius += float(np.linalg.norm(center - (pts.min(0) + pts.max(0)) / 2.0))
     ren = vtk.vtkRenderer()
     for keep in ([None] if plane is None else [whole, ~whole]):
         actor = _colour_actor(tris if keep is None else tris[keep], owner if keep is None else owner[keep])

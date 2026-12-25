@@ -115,11 +115,12 @@ def test_every_overall_size_printed_on_the_drawing_is_the_models(name, tmp_path)
     for el in doc.sheets[0]['elements']:
         if el.get('type') == 'dim' and str(el.get('id')).startswith('ad-'):
             view = str(el['view']).split('_')[1]
-            printed.append((float(el['value']), size[VIEWS[view][1 if el['orient'] == 'v' else 0]]))
+            half = .5 / 10 ** len(el['value'].partition('.')[2])        # a size with no exact number prints one place (ADR-326)
+            printed.append((float(el['value']), size[VIEWS[view][1 if el['orient'] == 'v' else 0]], half + .001))
     for sheet in P.dims_sheets(doc):
         parts = P._sheet_parts(doc, sheet)
         for (ident, way), rows in P.ordinates(parts).items():
             view = next(v['id'] for e, v, _p, _w in parts if e['id'] == ident).split('_')[1]
-            printed += [(float(r['value']), size[VIEWS[view]['uv'.index(way)]]) for r in rows if r['name'] in ('END', 'TOP')]
+            printed += [(float(r['value']), size[VIEWS[view]['uv'.index(way)]], .011) for r in rows if r['name'] in ('END', 'TOP')]
     assert len(printed) >= 3
-    assert [p for p in printed if abs(p[0] - p[1]) > 0.011] == []
+    assert [p for p in printed if abs(p[0] - p[1]) > p[2]] == []

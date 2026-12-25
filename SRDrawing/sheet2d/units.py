@@ -64,11 +64,12 @@ class Shown(str):
     mm_places = None
     least = None            # the fewest places a typed or exact number prints with; None: neither is looked up
     typed = ()              # [[size mm, unit, decimals, kind, place]] the engineer typed in Fusion (`typed_rows`, ADR-295)
+    exact = True            # False: a size worked out from a bend, whose own digits mean nothing (`worked`)
     _index = None
 
     def typed_places(self, value_mm, kind=None, where=None):
-        """(fewest, most) decimals the engineer typed this size with in Fusion, or None. kind: 'dia', 'depth', 'rad', 'cham' or None for
-        a distance. where: which feature it is (`at_hole`, `in_view`, `along`); a size typed on another feature does not count
+        """(fewest, most) decimals the engineer typed this size with in Fusion, or None. kind: 'dia', 'depth', 'rad', 'cham', 'width' (a
+        slot's) or None for a distance. where: which feature it is (`at_hole`, `in_view`, `along`); a size typed on another feature does not count
         (`typed_for`). A size typed in the other unit keeps its row of the block."""
         if not self.typed:
             return None
@@ -80,6 +81,17 @@ class Shown(str):
         rows = [r for k in (key, round(key - .001, 3), round(key + .001, 3)) for r in self._index.get(k, ())]
         found = [self._shift(r[1], r[2]) for r in typed_for(rows, kind, where)]
         return (min(found), max(found)) if found else None
+
+    def untold(self, value_mm, kind, where):
+        """The decimals another hole of this diameter was typed with, when one more was not typed and none of them stands at this hole: a
+        copy Fusion does not tie to its hole. None: nothing to say."""
+        if kind != 'dia' or not where:
+            return None
+        rows = [r for r in self.typed if abs(r[0] - abs(float(value_mm))) < .0015]
+        holes = [r for r in rows if r[3] == 'dia']
+        if any(r[4:] and where(r[4]) for r in rows) or all(r[2] is not None for r in holes):
+            return None
+        return max((self._shift(r[1], r[2]) for r in holes if r[2] is not None), default=None)
 
     def _shift(self, unit, places):
         return places if unit == str(self) else _across(places, self)
@@ -105,10 +117,12 @@ KINDS = {'diameter': 'dia', 'depth': 'depth', 'radius': 'rad', 'chamfer': 'cham'
 def typed_for(rows, kind, where):
     """Of the typed sizes equal to one on the drawing, the ones that are that very size: typed on the same feature. A distance counts
     in no other way: Fusion has many of one size, and most are sums nobody typed. A diameter, a depth, a radius or a chamfer Fusion
-    gives no place for (a pattern's copies) goes by the others of its kind and size, when each of those was typed."""
+    gives no place for goes by the others of its kind and size, when each of those was typed. A slot's 'width' is
+    typed as a distance or as the diameter of its round end."""
     kind = kind or ''
-    sure = [r for r in rows if where and r[4:] and (r[3] == kind or (kind, r[3]) == ('depth', '')) and where(r[4])]
-    if sure or not kind:
+    meant = {'depth': ('depth', ''), 'width': ('', 'dia')}.get(kind, (kind,))
+    sure = [r for r in rows if where and r[4:] and r[3] in meant and where(r[4])]
+    if sure or kind in ('', 'width'):
         return [r for r in sure if r[2] is not None]
     same = [r for r in rows if r[3] == kind]
     return [] if any(r[2] is None for r in same) else same
@@ -127,6 +141,11 @@ def at_hole(center):
         t = _dot(off, place['axis'])
         return sum((o - t * d) ** 2 for o, d in zip(off, place['axis'])) < PLACE ** 2
     return test if center else None
+
+
+def either(*tests):
+    """The feature any of these tests finds."""
+    return lambda place: any(t(place) for t in tests if t)
 
 
 def typed_at(typed, size, center, kind='dia'):
@@ -212,7 +231,7 @@ class Seen(set):
 @contextmanager
 def watch_sizes():
     """The sizes printed with no tolerance of their own while a sheet is drawn: a set of their texts, for Checks (ADR-295). Its `mixed`:
-    {(text, fewest, most decimals)} of the ones typed two ways where nothing tells which feature is which."""
+    {(text, decimals printed, the other decimals, True when one of the two was not typed)} where nothing tells which feature is which."""
     before, _WATCH.seen = getattr(_WATCH, 'seen', None), Seen()
     try:
         yield _WATCH.seen
@@ -240,6 +259,13 @@ def bent(units):
     return _shown(units, places=INCH_DECIMALS, mm_places=2, least=units.least, typed=units.typed)
 
 
+def worked(units):
+    """`units` for a size of a flat pattern that depends on a bend: always the drawing's normal decimals (rule 50a, ADR-326)."""
+    if getattr(units, 'least', None) is None:
+        return units
+    return _shown(units, places=units.places, mm_places=units.mm_places, least=units.least, exact=False)
+
+
 def degree_places(degrees, close=1e-3):
     """The decimals of an angle as the model has it, up to 2 (22.5), else 0: the nearest whole degree (handbuilt-cad DRAWING-RULES
     50a). close: how near a number counts as exact; an angle measured between a view's lines is less sure."""
@@ -247,26 +273,38 @@ def degree_places(degrees, close=1e-3):
     return next((n for n in range(3) if abs(d - round(d, n)) < (close if n < 2 else close / 10)), 0)
 
 
-def degrees_text(degrees):
-    return places_text(degrees, degree_places(degrees))
+def degrees_text(degrees, decimals=None, close=1e-3):
+    """An angle as the model has it; decimals: the ones the engineer asked for, which only add (ADR-326)."""
+    return places_text(degrees, max(degree_places(degrees, close), int(decimals or 0)))
+
+
+def _mixed(value_mm, units, now, other, untyped=False):
+    seen = getattr(_WATCH, 'seen', None)
+    if now != other and seen is not None:
+        text = places_text(from_mm(value_mm, units), now)
+        seen.mixed.add((text.lstrip('0') if units_of(units) == 'in' else text, now, other, untyped))
 
 
 def model_decimals(value_mm, units, kind=None, decimals=None, where=None):
     """The decimals the model gives a size (ADR-295): the ones typed in Fusion, else those of its exact number, else None. Never fewer
     than the drawing's normal ones: a plain 10 would take the whole-number row of the tolerance block. Two features typed the one size
-    with different decimals and `where` cannot tell which one this is: the fewest, or the engineer's own `decimals` between them."""
+    with different decimals and `where` cannot tell which one this is: the fewest, and Checks says so until the engineer gives it
+    `decimals` of its own."""
     least = getattr(units, 'least', None)
-    if least is None or kind == 'tapped':       # a bore Fusion worked out from its thread
+    if least is None or not units.exact or kind == 'tapped':       # a bore Fusion worked out from its thread
         return None
     span = units.typed_places(value_mm, kind, where)
     if span is None:
-        n = exact_places(value_mm, units) if decimals is None else None
-        return None if n is None else max(n, least)
+        n = exact_places(value_mm, units)
+        own = None if n is None else max(n, least)
+        told = units.untold(value_mm, kind, where) if decimals is None else None
+        if told is not None:
+            _mixed(value_mm, units, least if own is None else own, max(told, least), True)
+        return own
     low, high = (max(n, least) for n in span)
-    seen = getattr(_WATCH, 'seen', None)
-    if low != high and decimals is None and seen is not None:
-        seen.mixed.add((places_text(from_mm(value_mm, units), low).lstrip('0') if units_of(units) == 'in' else places_text(value_mm, low), low, high))
-    return low if decimals is None else min(max(int(decimals), low), high)
+    if decimals is None:
+        _mixed(value_mm, units, low, high)
+    return low
 
 
 def inch_places(units):
@@ -315,12 +353,15 @@ def step_length_unit(path):
 
 
 def primary_decimals(value_mm, units, decimals=None, kind=None, where=None):
-    """Decimals a primary value prints with: the model's own (`model_decimals`), the dimension's, else the unit's normal ones. A
-    tolerance never lengthens the size it stands beside."""
-    own = model_decimals(value_mm, units, kind, decimals, where)
-    if own is not None:
-        return own
-    if decimals is not None:
+    """Decimals a primary value prints with: the model's own (`model_decimals`), else the unit's normal ones. decimals: the ones the
+    engineer asked for on this size. They only ever add: a digit of the model's is never taken away or rounded off (handbuilt-cad
+    DRAWING-RULES 50c, ADR-326). A tolerance never lengthens the size it stands beside."""
+    if getattr(units, 'least', None) is not None:
+        own = model_decimals(value_mm, units, kind, decimals, where)
+        if own is None:
+            own = inch_places(units) if units_of(units) == 'in' else mm_places(units)
+        return max(own, int(decimals or 0))
+    if decimals is not None:            # a drawing from before the model gave the decimals keeps its look
         return int(decimals)
     if units_of(units) == 'in':
         return inch_places(units)

@@ -12,8 +12,8 @@ from sheet2d.model import DrawingDocument
 from sheet2d.render import export_pdf as _engine_pdf
 
 
-def export_pdf(doc, path):
-    pages, missing = _engine_pdf(DrawingDocument.from_dict(doc), path)
+def export_pdf(doc, path, info=None):
+    pages, missing = _engine_pdf(DrawingDocument.from_dict(doc), path, info)
     return {'path': path, 'pages': pages, 'missing_glyphs': sorted(missing or [])}
 
 

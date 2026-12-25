@@ -36,6 +36,7 @@ SAME = 0.03          # model mm: the same position
 SNAP = re.compile(r'(?<![A-Z])(SNAPS?|CATCH(?:ES)?|LATCH(?:ES)?|BARBS?|BUMPS?)(?![A-Z])')
 OVER_BUMPS = re.compile(r'\bOVER\s+(?:THE\s+)?(?:\w+\s+)?BUMPS?\b')
 SIZE = re.compile(r'(?<![A-Z0-9])(\u2300|\u00d8|R)\s*(\d*\.?\d+)')
+SIZED = re.compile(r'[\u2300\u00d8\u21a7\u2334\u2335]|\bM\d|#\d')
 MODEL_NOTE = re.compile(r'\bMODEL\b')
 OPPOSITE = {'below': 'above', 'above': 'below', 'left': 'right', 'right': 'left'}
 WHERE = {'below': 'below', 'above': 'above', 'left': 'left of', 'right': 'right of'}
@@ -43,7 +44,7 @@ WHERE = {'below': 'below', 'above': 'above', 'left': 'left of', 'right': 'right 
 
 # ---------------------------------------------------------------- what is on a sheet
 def _is_standard(view):
-    return view.get('kind') not in ('detail', 'section', 'exploded')
+    return view.get('kind') not in ('detail', 'section', 'exploded', 'auxiliary')
 
 
 def _places(doc, sheet):
@@ -312,6 +313,32 @@ def _leaders(doc, sheet, views, name):
     return out
 
 
+def _two_leaders(doc, sheet, views, name):
+    """Rule 21d: one leader for each hole in a view. A size typed or dimensioned on a hole that has its callout is a second one."""
+    from .features import rims
+    out, said = [], []
+    items = [e for e in sheet.get('elements') or [] if e.get('type') in ('hole', 'dim', 'text_note')]
+    for el in sorted(items, key=lambda e: e['type'] != 'hole'):         # the hole's own callout comes first
+        view = (el.get('bind') or {}).get('view') or el.get('view')
+        a = (el.get('anchors') or {}).get('p1' if el['type'] == 'dim' else 'a') or {}
+        if view not in views or a.get('lost'):
+            continue
+        if el['type'] == 'text_note':
+            if 'ax' not in el or not SIZED.search(_text(doc, sheet, el).upper()):
+                continue
+            at, room = to_model(views[view][1], float(el['ax']), float(el['ay'])), 0.6 / views[view][1]['s']
+        elif 'u' not in a or el['type'] == 'dim' and el.get('measure') not in ('diameter', 'radius'):
+            continue
+        else:
+            at, room = (a['u'], a['v']), None
+        if any(v == view and (math.dist(c, at) <= r + room if room else math.dist(c, at) < 0.05 and (el['type'] == 'hole' or (a.get('r') or 0) <= r + 0.05))
+               for v, c, r in said):
+            out.append(('%s is a second leader on a hole that has its callout: take it off, or put its words on the callout' % name(el), sheet, el))
+        elif el['type'] == 'hole':
+            said.append((view, at, max(rims(el['feature'])) if el.get('feature') else a.get('r') or 0))
+    return out
+
+
 def _near_line(idx, u, v, tol):
     from .anchors import _round_distance, _seg_distance
     return any(_seg_distance(e['a'], e['b'], u, v)[0] <= tol for e in idx.edges) or any(
@@ -424,8 +451,11 @@ def _decimals(doc, sizes):
     if fine:
         out.append(('%s %s more decimals than the tolerance block has rows, so no tolerance applies: give %s one, or change it in Fusion'
                     % (_some(fine), 'has' if len(fine) == 1 else 'have', 'it' if len(fine) == 1 else 'each'), None, None))
-    for text, low, high in sorted(sizes.mixed):
-        if text in sizes:
+    for text, low, high, untyped in sorted(sizes.mixed):
+        if text in sizes and untyped:
+            out.append(('%s is typed in Fusion with %d decimals for one hole and not typed for another, and nothing tells which of them this '
+                        'one is a copy of; the drawing prints %d' % (text, high, low), None, None))
+        elif text in sizes:
             out.append(('%s is typed in Fusion with %d and with %d decimals, and nothing tells which feature this is; the drawing '
                         'prints %d' % (text, low, high, low), None, None))
     return out
@@ -437,8 +467,8 @@ def _some(texts, most=6):
 
 
 def on_3d_views(doc, name):
-    """Rule 49 (ADR-302): [(line, sheet, item)] for sizes on a view that looks along no model axis, on any drawing (one made before
-    has them), and for the notes and note flags an engineer put on one of a part or weldment. Balloons belong there."""
+    """Rule 49 (ADR-302, ADR-305): [(line, sheet, item)] for sizes on a view that looks along no model axis or on a round edge a view
+    shows at an angle, on any drawing (one made before has them), and for the notes and note flags an engineer put on one of a part or weldment. Balloons belong there."""
     from .weldment import data_of
     one = not doc.bom or data_of(doc.properties) is not None
     out = []
@@ -446,6 +476,9 @@ def on_3d_views(doc, name):
         views = {k for k, (_el, place) in _places(doc, sheet).items() if is_pictorial(place)}
         for el in sheet.get('elements') or []:
             if el.get('view') not in views:
+                rim = (el.get('anchors') or {}).get('a' if el.get('type') == 'hole' else 'p1') or {}
+                if rim.get('kind') == 'ellipse' and (el['type'] == 'hole' or el.get('measure') in ('diameter', 'radius')):
+                    out.append(('%s sizes a round edge its view shows at an angle: give it in a view that looks straight at it' % name(sheet, el), sheet, el))
                 continue
             if el['type'] in ('dim', 'hole'):
                 out.append(('%s is on a 3D view: give it in a view that looks straight at its feature' % name(sheet, el), sheet, el))
@@ -556,7 +589,7 @@ def problems(doc, name, skip=()):
         on = _on_part(doc, sheet, views, say)
         listed |= {el['id'] for _line, _sheet, el in on}
         out += on + _sides(sheet, lengths, say, skip) + _pairs(doc, sheet, lengths, say)
-        out += _mixed(sheet, lengths, say) + _leaders(doc, sheet, views, say) + _angles(doc, sheet, say)
+        out += _mixed(sheet, lengths, say) + _leaders(doc, sheet, views, say) + _two_leaders(doc, sheet, views, say) + _angles(doc, sheet, say)
     by_id = {id(el): sheet for sheet, el, _p in rows}
     out += _twice(doc, rows, lambda el: name(by_id[id(el)], el))
     with watch_sizes() as sizes:

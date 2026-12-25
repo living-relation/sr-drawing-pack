@@ -8,6 +8,9 @@
   "integration_branch": "feat/claude/drawing-pack",
   "base_branch": "main",
   "sweep_trigger": 2,
+  "keep_branches": [
+    "claude/project-thread-suylj3"
+  ],
   "branch_owners": [
     "living-relation",
     "research655"

@@ -4,8 +4,9 @@ import pytest
 import bent_parts as B
 from drawing_editor.session import Session
 from drawing_editor.sheetchecks import sheet_checks
+from sheet2d.commands import execute
 from test_part_dimensions import _drawing, _hole
-from test_unfold import _drawing as _metal
+from test_unfold import _drawing as _metal, _step
 
 
 def _plate():
@@ -64,3 +65,25 @@ def test_words_on_a_table_size_are_read_by_the_naming_check():
     ses = _open(_plate(), 'dims')
     ses.command('set_dimension_text', {'id': _size(ses, '|slot|')['id'], 'after': 'FOR WIRE'})
     assert [c for c in sheet_checks(ses) if 'WIRE' in c['text']]
+
+
+def _new_model(ses, step):
+    """The editor lays the changed model flat itself; the page can't hand it one (ADR-319)."""
+    ses.doc = execute(ses.doc, 'sheet_metal', {'step': step, 'unfold_again': True})['document']
+
+
+def test_a_bend_keeps_its_tolerance_and_words_when_the_part_gets_wider(tmp_path):
+    """They were gone when a sheet got 4 mm wider (work Fusion, 2026-12-24): a bend's place on the blank had moved."""
+    ses = _open(Session(_metal(tmp_path, B.strip([30, 90, 60, -45, 25]))), 'flat')
+    first, second = (s for s in ses.scene()['sizes'] if '|angle|' in s['id'])
+    for size, value in ((first, .5), (second, .2)):
+        ses.command('set_dimension_tol', {'id': size['id'], 'tol': {'kind': 'pm', 'value': value}})
+    ses.command('set_dimension_text', {'id': _size(ses, '|bend_radius|')['id'], 'after': 'MAX'})
+    ses.command('set_dimension_tol', {'id': _size(ses, '|allowance|')['id'], 'tol': {'kind': 'ref'}})
+    before = {s['text'] for s in ses.scene()['sizes'] if '|bend_radius|' in s['id'] or '|allowance|' in s['id'] or '|angle|' in s['id']}
+    _new_model(ses, _step(tmp_path, B.strip([32, 90, 62, -45, 25], w=44.0), 'wider.step'))
+    after = {s['text'] for s in ses.scene()['sizes'] if '|bend_radius|' in s['id'] or '|allowance|' in s['id'] or '|angle|' in s['id']}
+    assert after == before and {'90° ±0.5°', '45° ±0.2°'} <= after
+    assert not [c for c in sheet_checks(ses) if 'no longer has' in c['text']]
+    _new_model(ses, _step(tmp_path, B.strip([32, 90, 62], w=44.0), 'one.step'))
+    assert len([c for c in sheet_checks(ses) if 'no longer has' in c['text']]) == 1         # a bend went: nothing is guessed

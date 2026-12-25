@@ -26,7 +26,7 @@ AGENT_COMMANDS = ('agent_apply', 'agent_query', 'agent_render', 'agent_check')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')
 MAX_BATCH = 200
 NOT_IN_A_BATCH = ('undo', 'redo', 'save', 'save_as', 'open', 'load', 'save_to_vault', 'open_from_vault', 'sign_in', 'sign_out',
-                  'export_pdf', 'accept_limit', 'rebuild') + AGENT_COMMANDS
+                  'export_pdf', 'accept_limit', 'words_mean', 'rebuild') + AGENT_COMMANDS
 
 
 # The session's own commands an agent may batch, with what they take (the engine's command docs cover the rest of
@@ -91,7 +91,7 @@ def apply(ses, a):
         if a.get('dry_run'):
             _back_to(ses, mark, start)
             return {'dry_run': True, 'results': results, 'would_change': changed}
-        _one_step(ses, mark)
+        one_step(ses, mark)
     finally:
         ses.in_batch = False
     ses.trim_undo()
@@ -109,7 +109,7 @@ def _back_to(ses, mark, start):
     ses.doc, ses.sheet_id, ses.selected_view, ses.dirty, ses.source = start
 
 
-def _one_step(ses, mark):
+def one_step(ses, mark):
     """The batch's edits become one undo step: the drawing before the batch, and for each view's lines the oldest
     copy the batch kept."""
     n = len(ses.undo_stack) - mark

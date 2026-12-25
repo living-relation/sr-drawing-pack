@@ -12,6 +12,8 @@ Units are PDF points, origin at the bottom left of the page, the same space the 
     "date":     the DATE box right of it (sheet 1 only): the approval date, yyyy-mm-dd ("format"). A map without this
                 key comes from an older SR Drawing, whose PDF prints the day it was drawn there (ADR-306).
     "drawn":    the DRAWN BY box, never stamped: SR Drawing fills it. "blank" true means the initials are missing.
+    "part_number": the PART / DWG NO. box, never stamped: "text" is what the PDF prints there, so sparkCAD can see that the
+                drawing is this item's (ADR-319).
     "revdate":  the DATE cell of the newest rev-log row (sheet 1 only, ADR-148): New Rev's date is a draft date, so
                 the vault PDF leaves it blank and sparkCAD stamps the approval date there, as dd/mm/yy
                 ("format"). Absent when the drawing has no rev log rows.
@@ -30,7 +32,8 @@ from .model import resolved_title, size_of
 from .pdf import MM, font_pt
 
 VERSION = 1
-FIELDS = ('rev', 'approved', 'date', 'drawn')
+FIELDS = ('rev', 'approved', 'date', 'drawn', 'pn')
+NAMES = {'pn': 'part_number'}         # what the map calls a box that has another name in the format
 BOLD = ('rev',)
 PREFERRED_MM = 3.2          # formats.draw_template: the size for every box but the title
 FLOOR_MM = 0.6              # formats.value_place
@@ -65,15 +68,19 @@ def stamp_map(doc):
         fields = {}
         for box in template.get('boxes') or []:
             field = box.get('field')
-            if field not in FIELDS or field in fields:
+            name = NAMES.get(field, field)
+            if field not in FIELDS or name in fields:
                 continue
             place = _place(box, field in BOLD)
             if place is None:
                 continue
-            place['blank'] = not field_text(field, info, index, n, box.get('text') or '').strip()
+            text = field_text(field, info, index, n, box.get('text') or '').strip()
+            place['blank'] = not text
+            if field == 'pn':
+                place['text'] = text
             if field == 'date':
                 place['format'] = 'yyyy-mm-dd'
-            fields[field] = place
+            fields[name] = place
         if index == 1:
             rd = _revdate(doc, spec)
             if rd is not None:

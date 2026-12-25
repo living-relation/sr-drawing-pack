@@ -123,6 +123,8 @@ class Strip(object):
         parts = strip.others(rows, self._inside(design), number) if design is not None else None
         out = strip.card(number, known['item'], self.url, what, parts, asked=known['asked'], engineer=bool(self.engineer))
         out['busy'], out['said'] = self.doing, self.said
+        if number == top and self.lock is not None and design is not None and self.lock.seen(design.parentDocument):
+            out['lock']['save'] = strip.VIEW_ONLY
         if self.problem:
             out['stale'] = 'sparkCAD did not answer. Shown as of %s.' % known['asked']
         return out
