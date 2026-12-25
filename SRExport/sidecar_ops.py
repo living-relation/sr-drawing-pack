@@ -14,8 +14,10 @@ import adsk.fusion
 
 try:
     from . import sidecar_core as core
+    from .part_ids import ids_in
 except ImportError:  # loaded as a plain module (tests, scripts)
     import sidecar_core as core
+    from part_ids import ids_in
 
 VERSION = '1.1.0'
 
@@ -87,27 +89,29 @@ def is_assembly(comp):
     return comp.occurrences.count > 0
 
 
-def collect_components(scope_comp, warnings, fields=None, around=()):
+def collect_components(scope_comp, warnings, fields=None, around=(), part_id=None):
     """[(component, record)] counted from scope_comp.allOccurrences (ExtractBOM rule). A design with no
     occurrences (a single part) gets one row for the scope component itself. fields: {component id: (name, part
     number, description)} already read by the caller (each read asks the cloud). around: ids of components that only hold one
-    imported part; they get no row, and their part moves up into their place."""
+    imported part; they get no row, and their part moves up into their place. part_id: gives a component its id (part_ids)"""
+    part_id = part_id or ids_in(scope_comp)
     occs = scope_comp.allOccurrences
     order, comps, recs = [], {}, {}
     for i in range(occs.count):
         occ = occs.item(i)
         c = occ.component
-        order.append(c.id)
-        if c.id not in comps:
-            comps[c.id] = c
-            recs[c.id] = {'is_linked': bool(_safe(lambda: occ.isReferencedComponent, False)),
-                          'linked_source': _linked_source(occ) if _safe(lambda: occ.isReferencedComponent, False) else None,
-                          'occurrences': []}
-        recs[c.id]['occurrences'].append(_safe(lambda: occ.fullPathName, occ.name))
+        cid = part_id(c)
+        order.append(cid)
+        if cid not in comps:
+            comps[cid] = c
+            recs[cid] = {'is_linked': bool(_safe(lambda: occ.isReferencedComponent, False)),
+                         'linked_source': _linked_source(occ) if _safe(lambda: occ.isReferencedComponent, False) else None,
+                         'occurrences': []}
+        recs[cid]['occurrences'].append(_safe(lambda: occ.fullPathName, occ.name))
     if not order:
-        comps[scope_comp.id] = scope_comp
-        recs[scope_comp.id] = {'is_linked': False, 'linked_source': None, 'occurrences': []}
-        order = [scope_comp.id]
+        order = [part_id(scope_comp)]
+        comps[order[0]] = scope_comp
+        recs[order[0]] = {'is_linked': False, 'linked_source': None, 'occurrences': []}
     out = []
     core.lift_parts(recs, around)
     for cid, qty in core.count_components(order).items():
@@ -266,7 +270,7 @@ def assembly_thumbnail(app, step_path, size=256):
     return None
 
 
-def component_thumbnails(app, scope_comp, comp_pairs, step_path, warnings, size=128):
+def component_thumbnails(app, scope_comp, comp_pairs, step_path, warnings, part_id, size=128):
     """Optional: isolate the first occurrence of each component, fit, save, then restore isolation and the
     camera. Fills record['thumbnail'] with a path relative to the STEP folder."""
     vp = app.activeViewport
@@ -277,13 +281,13 @@ def component_thumbnails(app, scope_comp, comp_pairs, step_path, warnings, size=
     occs = scope_comp.allOccurrences
     for i in range(occs.count):
         o = occs.item(i)
-        first.setdefault(o.component.id, o)
+        first.setdefault(part_id(o.component), o)
     try:
         for c, rec in comp_pairs:
-            occ = first.get(c.id)
+            occ = first.get(rec['id'])
             if occ is None:
                 continue
-            p = os.path.join(d, core.safe_file_part(c.id) + '.png')
+            p = os.path.join(d, core.safe_file_part(rec['id']) + '.png')
             try:
                 occ.isIsolated = True
                 vp.fit()
@@ -429,7 +433,7 @@ def typed_sizes(design, comps, untyped=False):
     sheet metal rule), with the decimals typed and the place of the feature: a row for each hole of one feature. Fusion keeps no tolerance on them; the decimals say which row of the drawing's tolerance block counts.
     untyped: also the diameters, depths, radii and round cuts nobody typed, 'decimals' None, so another one's do not stand for them."""
     length = _safe(lambda: design.unitsManager.defaultLengthUnits, '')
-    named, found, dims = {}, [], {}
+    named, found, dims, part_id = {}, [], {}, ids_in(design.rootComponent)
 
     def unit_of(p):
         return _safe(lambda: p.unit) or length
@@ -439,7 +443,7 @@ def typed_sizes(design, comps, untyped=False):
         named[name or p.name] = (p.expression, unit_of(p))
         if size is not None:
             size = math.degrees(size) if unit_of(p) == 'deg' else size * 10.0
-        row = comp.id, kind, p.expression, size, unit_of(p)
+        row = part_id(comp), kind, p.expression, size, unit_of(p)
         spots = _safe(lambda: _placed(_places(p, size, dims, kind), comp, comps[0], design.rootComponent)) if placed and size else None
         found.extend((row, spot) for spot in spots or [{}])
     users = _safe(lambda: design.userParameters)
@@ -476,7 +480,8 @@ def build(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thu
     app = adsk.core.Application.get()
     warnings = []
     scope = comp or design.rootComponent
-    pairs = collect_components(scope, warnings, fields, around)
+    part_id = ids_in(design.rootComponent)
+    pairs = collect_components(scope, warnings, fields, around, part_id)
     if tables is None:
         tables = thread_tables()
         if not tables:
@@ -486,9 +491,9 @@ def build(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thu
     if src.get('unsaved_changes'):
         warnings.append('document has unsaved changes; the STEP reflects the open state, not the saved version')
     if thumbnails:
-        component_thumbnails(app, scope, pairs, step_path, warnings)
+        component_thumbnails(app, scope, pairs, step_path, warnings, part_id)
     asm = assembly_thumbnail(app, step_path) if assembly_thumb else None
-    scope_rec = {'component': scope.name, 'is_root': scope.id == design.rootComponent.id,
+    scope_rec = {'component': scope.name, 'is_root': part_id(scope) == design.rootComponent.id,
                  'selected_occurrence': _safe(lambda: occ.fullPathName) if occ else None}
     totals = physical_of(scope, warnings)
     own = [scope] + ([c for c, _r in pairs if c.id != scope.id] if len(pairs) == 1 else [])      # an assembly's parts have their own files
