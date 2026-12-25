@@ -491,8 +491,8 @@ class _Thing(object):
         self.__dict__.update(kw)
 
 
-def _design(parts, hidden=()):
-    return _Thing(allComponents=[_Thing(id=k, revisionId=v) for k, v in parts.items()],
+def _design(parts, hidden=(), **typed):
+    return _Thing(allComponents=[_Thing(id=k, revisionId=v, **typed.get(k, {})) for k, v in parts.items()],
                   rootComponent=_Thing(id='root', allOccurrences=[_Thing(isLightBulbOn=k not in hidden) for k in parts]))
 
 
@@ -502,6 +502,38 @@ def test_the_stamp_follows_every_part_and_what_is_hidden():
     others = [_design({'a': 'r1', 'b': 'r2'}), _design({'a': 'r1'}), _design({'a': 'r1', 'b': 'r1'}, hidden='b')]
     assert len({model_stamp.stamp(d) for d in others} | {one}) == 4
     assert model_stamp.stamp(object()) == ''
+
+
+def test_a_description_or_part_number_typed_in_fusion_changes_the_stamp():
+    """Work Fusion, 2026-12-25: another description left the revision id as it was, so Save to vault asked for no Rebuild and
+    sparkCAD got the old one."""
+    marks = {'root': 'r1', 'a': 'r1'}
+    says = [{}, {'root': {'description': 'PLATE, Y5'}}, {'root': {'description': 'PLATE, Y13'}}, {'root': {'partNumber': 'PRT-0001'}},
+            {'root': {'partNumber': 'PRT-0002'}}, {'a': {'description': 'PLATE, Y5'}}, {'a': {'partNumber': 'PRT-0001'}}]
+    stamps = [model_stamp.stamp(_design(marks, **s)) for s in says]
+    assert len(set(stamps)) == len(says) and stamps == [model_stamp.stamp(_design(marks, **s)) for s in says]
+    assert model_stamp.stamp(_design(marks, **says[1]), inside=True) == model_stamp.stamp(_design(marks), inside=True)
+
+    class Gone(_Thing):
+        """A part whose file was deleted."""
+        description = property(lambda self: 1 / 0)
+    design = _design(marks)
+    design.allComponents.append(Gone(id='g', revisionId='r1', partNumber=''))
+    assert model_stamp.stamp(design) == model_stamp.stamp(design) != ''
+
+
+def test_save_to_vault_stops_after_only_the_description_changed(tmp_path):
+    """The whole way: Fusion's own answer to the save, not a stand-in for the stamp."""
+    ses, fusion = _open(tmp_path, description='PLATE, Y5')
+    design = _design({'root': 'r1'}, root={'description': 'PLATE, Y5'})
+    fusion.stamp = model_stamp.stamp(design)
+    ses.command('rebuild')
+    assert not ses.rebuild.changed_since()
+    for field, value in (('description', 'PLATE, Y13'), ('partNumber', 'PRT-0002')):
+        design.allComponents[0].__dict__.update({'description': 'PLATE, Y5', 'partNumber': '', field: value})
+        fusion.stamp = model_stamp.stamp(design)
+        with pytest.raises(ValueError, match='the model in Fusion changed'):
+            ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
 
 
 @pytest.mark.parametrize('phase', ['prepare', 'rename', 'number', 'split', 'solids', 'list', 'capture'])
