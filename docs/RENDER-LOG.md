@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-308 · slots and cut-outs of a bent part on the flat pattern
+- Folder: `2026-12-24-cutouts-on-flat/`: `cuts-before-after.png` (a made-up bent part with two slots, a rectangle and an L-shaped cut-out; the flat pattern sheet).
+- Result: a slot was placed by both round ends and a rectangle by four edges with no callout; now each has one callout and one place. The extra sheet that gave only bend radii is gone. Cloud, not tried in Fusion.
+
 ## 2026-12-24 · ADR-313 · sheet metal and weld lines from the model
 - Folder: `2026-12-24-model-words/`: `sheet-metal.png` (the SM-101 sample as Stainless Steel) and `weldment.png` (the notes of a made-up frame), before and after; `editor.png` (the new boxes).
 - Result: MATERIAL says STAINLESS STEEL with no grade or finish, no grain arrow, no weld process or quality until typed. Drawn in the cloud, not tried in Fusion.

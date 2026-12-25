@@ -354,7 +354,6 @@ None open.
 - 2026-12-24 (Next, ADR-305): the held branch living-relation/slant-views-1224 is replaced by ADR-305, but for one thing still to bring over: the "model changed" line that comes back after Undo of Update views.
 - 2026-12-24 (Later, ADR-309): sections along holes that lie in one plane could share a sheet; the place of such a hole could be dimensioned by itself.
 - 2026-12-24 (Later, ADR-299, 300, 312): SR Fastener's hole reading, order note and closest PEM size passed in work Fusion (`dev/srfastener/fusion_hole_smoke.py`, `fusion_look.py`). Two faults found there are fixed: blind holes with a drill tip, and the far nut between stacked plates. Not tried: picks with the real mouse (the PC was locked). Kept: starting another Fusion command while the dialog has a pick inserts the part, as Fusion's own commands do.
-- 2026-12-24 (go-live thread): Flat pattern hole callouts (ADR-287, rule 81) are built on living-relation/flat-hole-words-1224, held for handbuilt-cad's final rule 81 (a bent part's holes are sized on the flat pattern only).
 - 2026-12-24 (Next, ADR-311): to look at in work Fusion, with new scratch designs.
   1. A flat plate cut square through, saved in Fusion, process note LASER CUT: the DXF goes along, and after the click Fusion does not mark the just saved design as changed. (Passed in work Fusion
      2026-12-24 with `dev/shop_files_trial.py`, in an unsaved design: right size, single lines, and the temporary sketch left the design, the timeline and Undo as they were.)
