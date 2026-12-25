@@ -95,6 +95,7 @@ class Session(object):
         self.to_place = {}       # view id -> its centre while it waits for its lines, then it goes where it fits (ADR-192)
         self.rebuild = fusion_link.Rebuild(self)     # the Rebuild button (ADR-298)
         self.join = False        # a Rebuild put the model's data in; its views belong to the same undo step
+        self.rebuild_from = None        # the drawing the last Rebuild (or new list) started from, as the undo stack holds it
         self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
@@ -243,7 +244,7 @@ class Session(object):
         said = ['BOM rows: %s.' % ', '.join(parts)] if parts else []
         if not self._same_drawing(before, self.doc):
             self._keep(before, None, made_from)
-            self.join = True
+            self.join, self.rebuild_from = True, before
             if not said:
                 said = ['The properties follow the model.']
         if self.model_changed() or self.model_unknown() or self.views_old():
@@ -511,7 +512,7 @@ class Session(object):
             return []
         return self.views.linked(doc)
 
-    def lines_landed(self, doc, el, parts=None):
+    def lines_landed(self, doc, el, parts=None, balloons=None):
         """New lines for view `el` of `doc` came in from the background (ADR-176): `doc` becomes the drawing, the view's
         frame fits its lines around the same centre, and what is tied to the view follows."""
         self._fit(doc, el)
@@ -522,8 +523,29 @@ class Session(object):
         if spot and all(abs(p - q) < 0.01 for p, q in zip(spot, links.centre(el))):     # not dragged meanwhile
             cx, cy = free_centre(self, doc, el)
             el['x'], el['y'] = round(cx - float(el['w']) / 2.0, 4), round(cy - float(el['h']) / 2.0, 4)
-        self.doc = _reanchored(doc)
+        doc = _reanchored(doc)
+        self.doc = self.balloons_back(doc, el['id'], balloons) if balloons else doc
         self.dirty = True
+
+    def balloons_back(self, doc, vid, found):
+        """Balloons whose part is elsewhere in view `vid` now, back on it. The bubble of an automatic one that moved, or that is on a
+        part now, takes a free spot beside it."""
+        from sheet2d.partpick import put_back
+        drawing = DrawingDocument.from_dict(doc)
+        put_back(drawing, vid, found)
+        return self._bubbles_clear(drawing.to_dict(), vid, found.get('', ()))
+
+    def _bubbles_clear(self, doc, vid, ids):
+        """The automatic balloons `ids` of view `vid`, each with its bubble on a free spot near its part."""
+        from sheet2d.canvas import balloon_radius
+        from sheet2d.model import item_of
+        from sheet2d.partpick import balloon_tip
+        sheet, el = links.find_view(doc, vid)
+        for b in [b for b in sheet['elements'] if b.get('type') == 'balloon' and b['id'] in ids and b.get('auto') and not b.get('off')]:
+            drawing = DrawingDocument.from_dict(doc)
+            x, y = balloon_tip(drawing, b)
+            b['x'], b['y'] = self._bubble_spot(doc, sheet['id'], el, x, y, balloon_radius(item_of(drawing, b['bom_key']) or ''), b['id'])
+        return doc
 
     @staticmethod
     def _fit(doc, el):
@@ -1007,14 +1029,14 @@ class Session(object):
             if a.get('error'):
                 return self.explode.plan_failed(a['error'])
             got = self.explode.set_plan(a.get('plan'))
-            added = first_explode.add(self)
+            added = first_explode.add(self) if self.explode.planned() else None
             return dict(got, added=added) if added else got
         if name == 'place_exploded_view':
             made = self._edit(lambda d: self.explode.place(d, a))
             self.selected_view = made['id']
             return made
         if name == 'replan_exploded':
-            return self._edit(self.explode.replan)
+            return self._replan_exploded()
         if name == 'explode_editor_data':
             # The 3D explode window (ADR-129) opens on one exploded view or a saved explode state: read-only.
             return self.explode.editor_data(self.doc, a.get('id'), a.get('state'))
@@ -1125,7 +1147,12 @@ class Session(object):
                 raise ValueError('the parts list goes by files already')
             if name == 'bom_offer':
                 return bom_change.offer(self.doc, self.new_list)
-            got = self._edit(lambda d: bom_change.take(d, self.new_list, self.step, self._bubble_spot))
+            def swap(doc):
+                doc, said = bom_change.take(doc, self.new_list, self.step, self._bubble_spot)
+                return self.explode.by_list(doc), said
+            got = self._edit(swap)
+            if not self.explode.planned():
+                self.rebuild_from = self.undo_stack[-1]     # the exploded view follows in a moment, in this same step
             if self.sheet_id not in [s['id'] for s in self.doc['sheets']]:
                 self.sheet_id = self.doc['sheets'][0]['id']     # a BOM sheet left empty is gone
             return got
@@ -1834,7 +1861,7 @@ class Session(object):
 
         def change(doc):
             out = execute(doc, 'update_views', {'step': self.step, 'features': self.model_features(wait=True)})
-            return out['document'], out['result']
+            return self._uncovered(out['document'], out['result']), out['result']
         result = self._edit(change)
         self._views_in(old, result)
         return result
@@ -1844,16 +1871,37 @@ class Session(object):
         old = view_jobs.lines_of(self.doc)
         for key, geom in lines.items():
             register_view_geometry(key, geom)
-        self._edit(lambda _doc: (doc, result))
+        self._edit(lambda _doc: (self._uncovered(doc, result), result))
         self._views_in(old, result)
+
+    def _uncovered(self, doc, result):
+        """The drawing with every automatic bubble clear of the parts and near its own."""
+        for vid, ids in result.pop('bubbles', {}).items():
+            doc = self._bubbles_clear(doc, vid, ids)
+        return doc
 
     def _views_in(self, old, result):
         """Every view is drawn from the model now. After a Rebuild the views and the model's data are one step."""
         self.geom_undo[-1] = old
         if self.join:
             del self.undo_stack[-1], self.geom_undo[-2], self.from_undo[-1]
-        self.join = False
+        self.join, self.rebuild_from = False, self.undo_stack[-1]
         self._drawn_from_model(result)
+
+    def _replan_exploded(self):
+        """The page planned the model again: the exploded views take the new plan. After a Rebuild that belongs to the last
+        step to undo, as the plan comes a moment later, by itself."""
+        after = any(doc is self.rebuild_from for doc in self.undo_stack)
+        self.old_lines = {}
+        doc, result = self.explode.replan(copy.deepcopy(self.doc))
+        lines = self.old_lines
+        if not result['updated']:
+            return result
+        self._edit(lambda _doc: (doc, result))
+        self.geom_undo[-1] = lines or None
+        if after and not self.in_batch:
+            agent.one_step(self, len(self.undo_stack) - 2)
+        return result
 
     def _drawn_from_model(self, result):
         from sheet2d.drawingfile import model_fingerprint
