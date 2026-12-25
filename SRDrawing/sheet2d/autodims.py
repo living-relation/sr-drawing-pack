@@ -258,12 +258,12 @@ def _overall(ident, view, orient, sides, dec, tol, units, blocked, bounds):
             segs.extend(_segments(geom))
         return ext_score(geom, orient, side, ends[side][0], ends[side][1], 1.0 / s, segs)
     from .font import text_width_mm
-    half = text_width_mm(num(value, units, dec) + ('()' if tol else ''), TEXT_H) / 2.0
+    text = overall_text(geom, orient, (v0, v1) if orient == 'v' else (u0, u1), units, dec)
+    half = text_width_mm(text + ('()' if tol else ''), TEXT_H) / 2.0
     side = _pick_side(box, sides, blocked, bounds, score, half)
     cx, cy = (box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0
     uc, vc = (u0 + u1) / 2.0, (v0 + v1) / 2.0
     on_sheet = [(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in ends[side]]
-    text = overall_text(geom, orient, (v0, v1) if orient == 'v' else (u0, u1), units, dec)
     return _dim_args(ident, side, box, el, text, tol, on_sheet)
 
 
