@@ -29,7 +29,8 @@ def _attr(comp, name, group=ATTR_GROUP):
 
 
 # The design's own note of the Fusion file it is and its vault number (ADR-203). Save As copies the note with the design, so
-# a copy carries another file's id. FILE_OK: the engineer said this file replaces the one sparkCAD knew.
+# a copy carries another file's id. FILE_OK: the engineer said this file replaces the one sparkCAD knew; it holds that file's id
+# (ADR-325; '1' from before that).
 FILE, NUMBER, FILE_OK = 'vault_file', 'vault_number', 'vault_file_ok'
 
 
@@ -59,7 +60,9 @@ def file_version(design):
 
 def file_note(design):
     root = design.rootComponent
-    return {'file': _attr(root, FILE), 'number': _attr(root, NUMBER), 'ok': bool(_attr(root, FILE_OK))}
+    replaced = _attr(root, FILE_OK)
+    return {'file': _attr(root, FILE), 'number': _attr(root, NUMBER), 'ok': bool(replaced),
+            'replaces': replaced if replaced.startswith('urn:') else ''}
 
 
 def is_copy(design):
@@ -69,16 +72,22 @@ def is_copy(design):
 
 
 def stamp(design, number, replaces=False, file=None):
-    """Note in the design which file it is and which vault number it has. replaces: the engineer said it takes the place of
-    the file sparkCAD has for that number. file: another file's id, for a design that is a copy of it."""
+    """Note in the design which file it is and which vault number it has. replaces: the id of the file sparkCAD has for
+    that number, when the engineer said this one takes its place (True when it is not known). file: another file's id, for a design that is a copy of it."""
     attributes = design.rootComponent.attributes
     attributes.add(ATTR_GROUP, FILE, file_id(design) if file is None else file)
     attributes.add(ATTR_GROUP, NUMBER, number)
     old = attributes.itemByName(ATTR_GROUP, FILE_OK)
     if replaces:
-        attributes.add(ATTR_GROUP, FILE_OK, '1')
+        attributes.add(ATTR_GROUP, FILE_OK, '1' if replaces is True else replaces)
     elif old:
         old.deleteMe()
+
+
+def _replaced(design):
+    """What stamp's `replaces` is for a design that keeps its note: the file it takes the place of, False for none."""
+    note = file_note(design)
+    return not is_copy(design) and note['ok'] and (note['replaces'] or True)
 
 
 def own_number(design):
@@ -111,7 +120,7 @@ def settle(design, known=None):
     if own_number(design) not in ('', number):
         return
     if is_vault_number(number) and not (is_copy(design) and number == file_note(design)['number']):
-        stamp(design, number, replaces=file_note(design)['ok'] and not is_copy(design))
+        stamp(design, number, replaces=_replaced(design))
 
 
 NUMBERED = 'numbered_in'        # on a component of a copy: the file it got a number of its own in, and that number
@@ -382,7 +391,8 @@ def component_records(design, known=None):
                 rec['from_file'] = raw_file_id(source)      # one number on two files: preflight.clashes (ADR-310)
     if is_copy(design):
         found = as_copy(found, {cid: _numbered(design, comp) for cid, comp, is_linked, _around in parts if not is_linked})
-    found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'], **built_as(design),
+    found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'],
+                    fusion_file_replaces=file_note(design)['replaces'], **built_as(design),
                     **file_version(design))
     named = file_name(design)
     if named and named != root.name and (found[0].get('part_number') or '').strip() != root.name:
@@ -722,7 +732,7 @@ def _note_refused(design, is_root, number, shared=''):
         return '%s %s' % (shared, _note_refused(design, is_root, number))
     if not is_root:
         return 'If it shares its part number with another file: ' + UNSHARE
-    stamp(design, number, replaces=file_note(design)['ok'] and not is_copy(design))
+    stamp(design, number, replaces=_replaced(design))
     return 'The drawing and sparkCAD use %s all the same. If this file shares its part number with another: %s' % (
         number, UNSHARE)
 
@@ -757,6 +767,8 @@ def write_numbers(design, numbers, known=None):
         note_numbered(design, comp, kept)
         if known is not None and cid in known:
             known[cid][0] = kept or ''
+        if kept == number and cid == design.rootComponent.id and own_number(design) not in ('', number):
+            stamp(design, number)       # its own note still has the number it had before (ADR-325)
         if kept != number:
             problems.append((comp.name, 'Fusion did not keep %s. %s' % (number, _note_refused(design, cid == design.rootComponent.id, number))))
     return problems

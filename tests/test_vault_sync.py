@@ -12,7 +12,7 @@ from test_rename_in_fusion import RenameSide, _finish
 
 def _named(tmp_path, descriptions, edits=True):
     """A design already named and numbered, and what sparkCAD says about its two items."""
-    vault = FakeVault(str(tmp_path / 'vault'))
+    vault = FakeVault(str(tmp_path / 'vault'), ('ASY-0001', 'PRT-0001'))
     os.makedirs(vault.folder)
     with open(vault._state_path(), 'w', encoding='utf-8') as f:
         json.dump({'counters': {}, 'issued': {}, 'uploads': [], 'descriptions': descriptions,

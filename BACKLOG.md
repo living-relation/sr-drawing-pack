@@ -363,6 +363,7 @@ None open.
 - 2026-12-24 (ADR-291, Later): a maker's number shaped like an old number of ours, with that name ("LRS-350 Power supply"), counts as a part Spark makes. Only the maker's full number tells them apart.
 - 2026-12-24 (ADR-292, Next): SR Fastener reads the list of all placements when it stacks a nut or washer; Fusion refuses that list in a design with a part whose file was deleted. Use the same check as SR Drawing (`lost_parts.py`) and say which parts are gone.
 - 2026-12-24 (ADR-310, Next): SR BOM still joins files that show one component id (Save As copies), and it drops a part that has a solid and a child part (2 of 4 legs on a real frame). The shared reader takes its ids from `part_ids.py`.
+- 2026-12-24 (Next, ADR-325, after vault step 0312 is on the test server): look in work Fusion with new made-up files only: a design with a number the vault never gave out gets a new one in Fusion, in its note and in its file name; the same click on a real part changes nothing; signed out, nothing is taken.
 - 2026-12-25 (Next, ADR-322): the guard and its two fixes passed in work Fusion on made-up files with a stand-in for the vault. Not tried yet: a real Save to vault with it, and SR BOM's own Update button.
 - 2026-12-24 (Next, ADR-295): in work Fusion, type 2.150 and 5.0 by hand in the dimension box and look at the finished drawing (set through the API, both keep their zeros).
 - 2026-12-24 (Later, ADR-295, ADR-326): a tolerance and added zeros on a weldment's cut list length, and the basic box round a hole's or an angle's number.
