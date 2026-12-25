@@ -412,7 +412,7 @@ def ordinates(parts):
             kept = [ext[2 * k], ext[2 * k + 1]] + [at for at, _n in rows]
             named = [at for _L, at in edges if any(abs(at - at0) < SAME * 2 for at0, _n in rows)]
             sharp = [s[1] for s in (el.get('flat') or {}).get('sizes') or [] if s[0] == k and len(s) > 2]
-            kind = lambda at: 'CORNER' if at in sharp else 'EDGE'       # where two faces of a bend would meet (ADR-318)
+            kind = lambda at: 'CORNER' if at in sharp else 'EDGE'       # where two faces of a bend would meet (ADR-320)
             rows += [(at, kind(at)) for at in named]
             for _L, at in edges:
                 if all(abs(at - o) >= NEAR for o in kept):
@@ -878,7 +878,7 @@ def draw_item(sh, doc, sheet, el):
 
 
 def _draw_corner(sh, place, corner):
-    """The outside faces of a bend run on, thin, a little past the sharp corner they would make (ADR-318)."""
+    """The outside faces of a bend run on, thin, a little past the sharp corner they would make (ADR-320)."""
     from .anchors import to_sheet
     a, q, b = (to_sheet(place, *p) for p in corner)
     for e in (a, b):
@@ -1390,7 +1390,7 @@ def shows_face(doc, axis, at):
                 rank = (sheet.get('id') in SHEETS, long)
                 if long > STEP_TOL and (best is None or rank > best[0]):
                     best = (rank, sheet, el)
-    if best is None:            # a sharp corner or the outside of a bend has no line of its own: the view that gives it (ADR-318)
+    if best is None:            # a sharp corner or the outside of a bend has no line of its own: the view that gives it (ADR-320)
         for sheet in dims_sheets(doc):
             for _el, view, place, what in _sheet_parts(doc, sheet):
                 for ax, sized in ((_model_axis(place, k), what['sized'][k]) for k in (0, 1)):

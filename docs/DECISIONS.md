@@ -5182,7 +5182,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Holes are cut before bending, so the FLAT PATTERN sheet sizes and places them. The callout there has all the hole needs: thread, counterbore, countersink (`FAR SIDE` from the side shown) and
     the engineer's own tolerance and words. A tapped hole gives the size to cut first. Slots, cutouts and corner radii of the blank are there too.
   - The formed views show the holes with no callout and no place. They give what bending makes: how far each flange reaches, where it stands, and the bend radius. The view that looks along the bend
-    comes first. Which sizes an angled flange needs: ADR-318.
+    comes first. Which sizes an angled flange needs: ADR-320.
   - Smart dimension refuses a callout or diameter on such a hole in a formed view. A length by hand to one stays, with a line in Checks. Checks also lists a bent size nothing gives.
   - Each hole is found on the blank by its place. When that is not possible (Fusion's flat pattern is of another shape, or looks alike from both sides) and it matters, the flat callout says
     `SEE SHEET 1`, the formed view keeps its callout, and Checks says why.
@@ -5270,7 +5270,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_facing_holes.py`, `tests/test_cut_along_holes.py`, `tests/test_hole_steps.py`.
 - Reopen if: handbuilt-cad changes rule 21d, or a shop asks for the place of such a hole by itself.
 
-## ADR-318: An angled flange gets the sizes that fix its length and place, and none twice (2026-12-24, handbuilt-cad 6b5f17554d2a, rule 80, its PR 242; changes ADR-304)
+## ADR-320: An angled flange gets the sizes that fix its length and place, and none twice (2026-12-24, handbuilt-cad 6b5f17554d2a, rule 80, its PR 242; changes ADR-304)
 - Context: ADR-304 gave the end of every angled flange its place along both axes. On a plain bracket the overall sizes and the bend angle already give one of them, so the drawing said a size twice.
   An angled web between two bends had no size at all when nothing else fixed it.
 - Decision:

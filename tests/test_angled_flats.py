@@ -1,4 +1,4 @@
-"""The formed views fix the length and place of every angled flat, and give no size twice (ADR-318, handbuilt-cad DRAWING-RULES 80)."""
+"""The formed views fix the length and place of every angled flat, and give no size twice (ADR-320, handbuilt-cad DRAWING-RULES 80)."""
 import math
 import random
 

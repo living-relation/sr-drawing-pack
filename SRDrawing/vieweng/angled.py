@@ -1,4 +1,4 @@
-"""The angled flats of a bent part, as equations: what a size on the formed views says about each (ADR-318).
+"""The angled flats of a bent part, as equations: what a size on the formed views says about each (ADR-320).
 
 Port of handbuilt-cad `drawing/angled.py` (read-only source, ADR-009; DRAWING-RULES 80). `sheet2d.angledflat` solves them.
 

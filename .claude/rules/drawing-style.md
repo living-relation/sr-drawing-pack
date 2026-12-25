@@ -113,7 +113,7 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Metric sizes never print as a bare whole number: `50.0`, not `50` (ADR-158).
 - Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-218), and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Its holes, slots and cutouts are sized and placed on that sheet only; the formed views give every size bending makes
-  (`sheet2d/formedpart.py`, DRAWING-RULES 80, 81, ADR-304), an angled flange only what the overall sizes and its angle leave open (ADR-318). A slot or rectangle is one callout and its centre, never its use (DRAWING-RULES 81a,
+  (`sheet2d/formedpart.py`, DRAWING-RULES 80, 81, ADR-304), an angled flange only what the overall sizes and its angle leave open (ADR-320). A slot or rectangle is one callout and its centre, never its use (DRAWING-RULES 81a,
   ADR-308). Material, thickness and cut process are asked, never assumed; a failing model is
   a marked draft or an as-modeled print, never a vault drawing.
 - Title block and strip text stays inside its own box, 0.5 mm clear each side, never over its label; it wraps or shrinks only when too long (ADR-241, ADR-258).

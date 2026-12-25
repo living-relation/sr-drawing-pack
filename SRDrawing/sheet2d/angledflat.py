@@ -1,4 +1,4 @@
-"""Which sizes fix the angled flats of a bent part, and which are still missing (handbuilt-cad DRAWING-RULES 80; ADR-318).
+"""Which sizes fix the angled flats of a bent part, and which are still missing (handbuilt-cad DRAWING-RULES 80; ADR-320).
 
 `vieweng.angled` gives every place a size can go to as one equation in the unknowns: where each angled flat stands and how far its free
 end reaches. An unknown is fixed when the sizes given say it, so a size is added only while one is open and none is there twice.
