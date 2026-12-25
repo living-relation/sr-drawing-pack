@@ -103,7 +103,7 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Part drawing's Dimensions sheet (ADR-160): named ordinates from each view's lower left 0,0, one callout per hole size,
   a hole table for 6 or more of a size, slots, OUTSIDE and INSIDE radii (always two callouts). Each distance once; nothing typed, only named.
 - A hole in an angled face is sized and placed in an auxiliary view square to that face, `VIEW A` (`sheet2d/auxview.py`, DRAWING-RULES 21c, ADR-305),
-  never on a rim a view shows at an angle.
+  never on a rim a view shows at an angle. It stays whole and its callouts clear when the model changes; 12 mm stay free under its name (ADR-328).
 - One leader per hole, and only where its open end shows (DRAWING-RULES 21d, ADR-309). Equal holes or steps on both faces: one callout, `BOTH SIDES`. No view can show it: a section along it
   (`sheet2d/cutview.py`), else Checks lists it.
 - Callout text SR Drawing places stands beside the views, not on the part; a length between two edges starts at their ends nearest
