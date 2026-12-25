@@ -5649,3 +5649,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   https://www.thefabricator.com/thefabricator/article/bending/press-brake-bending-basics-proper-measurement-of-formed-parts calls the corner of an acute bend hard to measure exactly.
 - Tests: `tests/test_angled_flats.py` (30 strips bent at random: every length fixed, no size too many; the six examples of handbuilt-cad with the same numbers).
 - Reopen if: a shop measures an angled web another way.
+
+## ADR-323: Two extension lines may cross; an overall size over another dimension line is listed (2026-12-24, handbuilt-cad 3c03243dd410, rule 62, its PR 243; adds to ADR-218, ADR-221, ADR-252)
+- Context: handbuilt-cad stopped warning when only two extension lines cross. SR Drawing never warned about that, since it counted the lines of the view alone. For the same reason it did not list an
+  overall size whose extension line runs over another dimension's line.
+- Decision:
+  - No warning when two extension lines cross.
+  - Checks lists an overall size whose extension lines cross lines of its view or another dimension's line, on both sides of the view. For the other side it looks from that side's own edges.
+  - The side of an overall size: the fewest drawn lines crossed, then the fewest extension lines crossed, then the shortest run beside the part. A tie stays below or left.
+- Sizes that are placed stay where they are; only a new drawing picks its sides this way.
+- Read for this: https://web.mae.ufl.edu/designlab/Lab%20Assignments/EML2322L%20Dimensioning%20Rules.pdf ("Extension lines may cross each other") and
+  https://www.mcgill.ca/engineeringdesign/node/639 (they should not cross dimension lines), both as cited by handbuilt-cad.
+- Tests: `tests/test_dimension_style.py`.
+- Reopen if: Checks lists a crossing nobody minds.
