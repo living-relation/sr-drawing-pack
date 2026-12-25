@@ -1632,6 +1632,7 @@ function vaultPanel() {
     li.innerHTML = '<span>' + esc(c.text) + '</span>';
     li.addEventListener('click', function () { if (c.bom_key) { showTab('bom', true); run('select_bom_row', {key: c.bom_key}); } else goTo(c); });
     // What one click can put right (ADR-248).
+    if (c.rebuild) checkButton(li, 'refresh', 'Rebuild', 'Read the model again and draw the views from it', rebuild);
     if (c.detail) checkButton(li, 'detail', 'Add detail', 'Draw this step enlarged in an empty place on the sheet', function () {
       run('add_step_detail', {id: c.id}, function (r) { say('Detail ' + esc(r.letter) + ' placed at ' + esc(r.scale) + '. Drag it where you want it.'); });
     });

@@ -1460,6 +1460,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   where it differs (the thick lines and end lines are new).
 - Reopen if: the 1/2/4 % proof renders on FH-200, AOI or RTR V2 show a needed part lost to the cutoff, or a real
   thread needs a true helix.
+- Added 2026-12-24 (test vault: ASY-0029's second sheet was blank and nothing said so): a view that prints "Out of date" stops Save to vault, by view and
+  sheet, and is first in Checks with a Rebuild button (`sheetchecks.blank_views`, the same `render.out_of_date` that prints it). Nothing is said while views are being drawn.
 
 ## ADR-118: Long outline chains are judged in numpy and thinned where they are made (2026-12-10, Daniel, 120 s render limit)
 - Status: Accepted (Daniel, 2026-12-10: renders must come in under 120 s; timings are taken on the work PC).

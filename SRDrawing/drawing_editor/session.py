@@ -1379,7 +1379,7 @@ class Session(object):
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion, then click Rebuild')
-        from .sheetchecks import on_blocks, overlap_stops, vault_stops
+        from .sheetchecks import blank_views, on_blocks, overlap_stops, vault_stops
         stops = vault_stops(DrawingDocument.from_dict(self.doc))
         if stops:       # Daniel 2026-12-23: no part goes to the vault without a number (ADR-227)
             raise ValueError('Not saved to the vault: %s.' % '; '.join(stops))
@@ -1408,6 +1408,10 @@ class Session(object):
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
             raise ValueError('Not saved to the vault: %s' % '; '.join(lost))
+        blank = [line for _sheet, _el, line in blank_views(d)]
+        if blank:
+            raise ValueError('Not saved to the vault: %s. Wait until it is drawn again. If it stays, click Rebuild, or delete the view.'
+                             % '; '.join(blank))
         over = overlap_stops(on_blocks(d))      # rev A fills the rev table's empty row, so the table stays as tall
         if over:
             raise ValueError('Not saved to the vault: %s.' % over[0])    # handbuilt-cad DRAWING-RULES 13a (ADR-289)

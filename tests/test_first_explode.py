@@ -61,6 +61,27 @@ def test_the_assembled_view_loses_the_balloons_the_exploded_view_has(boxes, tmp_
     assert len([el for el in ses.doc['sheets'][0]['elements'] if el['type'] == 'balloon']) == len(keys) + 1
 
 
+def test_a_view_that_prints_out_of_date_is_said_and_stops_save_to_vault(boxes, tmp_path, monkeypatch):
+    # ADR-114: an assembly went to the test vault with a blank second sheet, and nothing said so
+    ses = _new(boxes, tmp_path, monkeypatch)
+    _plan(ses, _variant(), dict(_variant(), id='parts'))
+    assert ses.scene()['sheet_checks'] == []
+    view = next(el for el in ses.doc['sheets'][1]['elements'] if el['type'] == 'view')
+    was, view['explode'] = view['explode'], dict(view['explode'], step='an older model', paths={})
+    line = 'Exploded view (sheet 2) prints "Out of date", not the model'
+    first = ses.scene()['sheet_checks'][0]
+    assert (first['text'], first['id'], first['rebuild']) == (line, view['id'], True)
+    ses.work = {'records': [], 'part_number': 'ASY-0001'}
+    monkeypatch.setattr(ses, '_save_client', lambda a: None)
+    monkeypatch.setattr(ses, '_not_checked_out', lambda client, item: None)
+    monkeypatch.setattr(ses, 'model_checks', lambda: [])
+    monkeypatch.setattr(ses, 'model_unknown', lambda: False)
+    with pytest.raises(ValueError, match='Not saved to the vault: Exploded view .sheet 2. prints "Out of date"'):
+        ses._save_to_vault({})
+    view['explode'] = was
+    assert 'rebuild' not in str(ses.scene()['sheet_checks'])
+
+
 def test_one_part_or_an_older_drawing_gets_none(boxes, tmp_path, monkeypatch):
     ses = _new(boxes, tmp_path, monkeypatch)
     assert 'added' not in _plan(ses, dict(_variant(), paths=[['p0', []]])) and len(ses.doc['sheets']) == 1
