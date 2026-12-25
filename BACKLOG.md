@@ -1,7 +1,7 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-None.
+None open.
 
 ## Queue
 
@@ -371,3 +371,5 @@ None.
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.
   Two parts that share one number by mistake (a copied file that kept its number) stay one row, and Checks gets a line with the number and both descriptions, also when only spelling or spacing differs.
   A placed part whose Fusion file was deleted has no part behind it (34 screws in a real sheet metal file, 2026-12-24): the shared reader must say so and stop, never leave them out. SR Drawing's stop: the RTR V2 thread.
+- 2026-12-24 [BKLG] After go-live (Daniel 2026-12-24): a read-only list of every misnamed model in the Fusion hub (no part number or no description in the file name, blank Description), including files nobody has clicked SR Drawing on. ADR-296 only checks the parts of the open design.
+- 2026-12-24 (seen in work Fusion, look 16): after a hole called out from below is made to go through, Update views leaves the sheet "Dimensions, other side" with its views but no size or callout. Offer to take an empty sheet off, or say so in Checks.

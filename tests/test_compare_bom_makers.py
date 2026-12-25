@@ -1,6 +1,7 @@
 """The script that lists where SR BOM's rows and SR Drawing's differ (Daniel 2026-12-24: one BOM maker)."""
 import importlib.util
 import os
+from types import SimpleNamespace
 
 
 def _script():
@@ -36,7 +37,7 @@ def test_it_lists_parts_with_no_description():
 
 def test_it_counts_blank_descriptions_made_and_bought_apart():
     script = _script()
-    raw = script.raw_descriptions([{'id': 'p', 'description': 'Base plate', 'children': [{'id': 'm', 'description': ' '}]}])
+    raw = script.raw_descriptions({'p': SimpleNamespace(description='Base plate'), 'm': SimpleNamespace(description=' ')})
     assert raw == {'p': 'Base plate', 'm': ''}
     records = [{'id': 'f', 'name': 'FRAME', 'is_root': True, 'has_children': True},
                {'id': 'b', 'name': 'PRT-0102 BRACKET', 'part_number': 'PRT-0102'},       # the file name does not count
