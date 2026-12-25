@@ -4,7 +4,7 @@ One view of the blank as the model's flat pattern gives it, plus `flat_item` ele
 model and the engineer's answers at every render (nothing here is stored text):
 
     marks    title, ordinates from the blank's bottom-left 0,0 (a slanted bend line by both ends), bend tags, callouts, numbered problem boxes
-    tables   bend table, clinch hardware table (rule 86b), hole table (more than MAX_CALLED_OUT holes; they then leave the ordinates), rolling
+    tables   bend table, hole table (more than MAX_CALLED_OUT holes; they then leave the ordinates), rolling
              direction arrow, and a draft's numbered problems (rule 99), stacked down the right side
     notes    flat pattern notes
 
@@ -16,7 +16,6 @@ import json
 import math
 
 from . import gauges as G
-from . import pressin as P
 from . import sheetmetal as SM
 from .canvas import DIM_GAP
 from .features import DIA, num
@@ -260,8 +259,7 @@ def hole_groups(st, el=None, props=None, keys=None):
         d = g[0]['d']
         ids.append(('hole', (d,), (('size', 'Hole', False),)))
         own = ownsize.find(el, 'hole', (d,))
-        fixed = None if own.get('tol') else next(('%s THRU, %s' % (P.hole_size(r, u), r['tag']) for r in st['hardware'] if P.takes(r, d)), None)
-        out.append((ownsize.worded(own, fixed or ownsize.sized(own, 'size', d, u, props, DIA, kind='dia') + ' THRU'), [h['c'] for h in g]))
+        out.append((ownsize.worded(own, ownsize.sized(own, 'size', d, u, props, DIA, kind='dia') + ' THRU'), [h['c'] for h in g]))
     for g in _groups(st['blank']['slots'], lambda s: (round(s['w'], 2), round(s['l'], 2))):
         w, l = g[0]['w'], g[0]['l']
         ids.append(('slot', (w, l), SLOT_PARTS))
@@ -312,7 +310,7 @@ def _callouts(st, place, occupied, bounds, apart=True, el=None, props=None):
         sizes = {h['c']: h['d'] / 2 for h in st['blank']['holes']}
         keys = []
         groups = hole_groups(st, el, props, keys)
-        for (_letter_, note, cs), key in sorted(zip(groups, keys), key=lambda g: ', H' in g[0][1]):       # the long press-in ones find room last
+        for (_letter_, note, cs), key in zip(groups, keys):
             c = max(cs, key=lambda c: (c[0] - mid[0]) + 0.6 * (c[1] - mid[1]))
             jobs.append((('%dX ' % len(cs) if len(cs) > 1 else '') + note, c, sizes.get(c), key))
         jobs = [(t, c, r if r is not None else min(s['w'] / 2 for s in st['blank']['slots'] if s['c'] == c), key)
@@ -563,20 +561,6 @@ def _cells(sh, el, x, y, cols, rows, keys):
             ownsize.hit(sh, el, k, p, row[col], cell_box(x, y, cols, r, col), numbers)
 
 
-HARDWARE_COLS = (8.5, 8.5, 21.0, 41.0, 25.5, 10.5)
-
-
-def _hardware(sh, st, x, y):
-    """The CLINCH HARDWARE table under the bend table (handbuilt-cad DRAWING-RULES 86b, ADR-266)."""
-    if not st['hardware']:
-        return y
-    y = draw_table(sh, x, y, HARDWARE_COLS, ['TAG', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'HOLE', 'SIDE'], P.table_rows(st),
-                   title='CLINCH HARDWARE')
-    sh.txt(x, y - 1.5, 'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.' if SM.side_unknown(st) else
-           'SIDE = FACE IT IS PRESSED INTO. NEAR = TOWARD VIEWER.', h=2.2, ha='left', va='top')
-    return y - 9.0
-
-
 HOLE_SIZE_W = 60.0      # the SIZE column: the table then fills the column's 115 mm
 HOLE_FLOOR = 80.0       # a one-piece table must end above this, so the grain mark and notes keep their room
 
@@ -670,7 +654,7 @@ def draw_item(sh, doc, sheet, el):
 
 
 def _column(sh, st, doc=None, el=None):
-    y = _holes(sh, st, TABLE_X, _hardware(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP, doc, el)), doc, el)
+    y = _holes(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP, doc, el), doc, el)
     axis = grain_axis(st)
     if axis:
         y = _grain(sh, TABLE_X, y, axis)
