@@ -5187,7 +5187,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Found in work Fusion (2026-12-24, 22 changes to one assembly): Undo took two presses, because the exploded views' new plan comes a moment later as an edit of its own. It now belongs to the last step
   to undo, and a plan that brings nothing makes no step. "The model changed" stayed on after some reads: SR Drawing's first read of a new part or
   sub-assembly gives it and the design a new mark (logged in work Fusion, always inside the first step), and that counted as the engineer's change. Fusion runs a step in one go, so only a change
-  between two steps is the engineer's.
+  between two steps is the engineer's. One exception: after the names window Fusion gives the design its new file name a second later, between two steps (every new assembly opened with "The model
+  changed", 2026-12-25). While SR Drawing waits for that name, the design's own mark may change; a part's mark may not.
 - Tests: `tests/test_rebuild.py`, `tests/test_rebuild_fusion.py`.
 - Reopen if: engineers want it to rebuild after each save, or the stamp misses a change in real use.
 
