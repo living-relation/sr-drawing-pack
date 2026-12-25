@@ -17,7 +17,7 @@ ORDER = ('finish', 'tolerance', 'note', 'process', 'thread', 'flat', 'weld')
 CLERICAL, UNKNOWN = 'clerical', 'unknown'
 MEANINGS = ('finish', 'note', CLERICAL)
 SAID = {'finish': 'the finish', 'tolerance': 'a tolerance', 'note': 'a note', 'process': 'how the part is made', 'thread': 'a thread',
-        'flat': 'the flat pattern', 'weld': 'a weld'}
+        'flat': 'the flat pattern or cut file', 'weld': 'a weld'}
 KEY = 'words_mean'
 _LOOSE = ('ref', None)          # a size with only the general tolerance, or none at all: adding or removing it is layout
 
@@ -124,14 +124,20 @@ def _pointer_moved(then, now):
 def _called_threads(doc):
     """The threads the callouts give. A callout's place and count are layout; the thread itself is not (it is not in the model
     file, so a drawing without it asks for a plain hole)."""
-    out = set()
+    from .sheetmetal import state
+
+    def said(own):
+        return _saved([own.get(k) for k in ('designation', 'class', 'left')] + [round(float(own.get('length') or 0), 2), bool(own.get('through'))])
+    out, metal = set(), state(doc.properties)
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
             if el.get('type') == 'hole':
                 own = (el.get('feature') or {}).get('thread')
                 if own or el.get('thread'):
-                    out.add(_saved([own.get(k) for k in ('designation', 'class', 'left')] + [round(float(own.get('length') or 0), 2),
-                                    bool(own.get('through'))] if own else _words(el['thread'])))
+                    out.add(said(own) if own else _saved(_words(el['thread'])))
+    for call in ((metal or {}).get('holes') or {}).get('calls') or []:       # a bent part's are on its flat pattern sheet (ADR-304)
+        if call and not call['see'] and call['rec'].get('thread'):
+            out.add(said(call['rec']['thread']))
     return out
 
 
@@ -181,6 +187,8 @@ def _thread_changed(then, now):
 
 
 def _flat_changed(then, now):
+    if (then.properties.get('cut_sketch') or '') != (now.properties.get('cut_sketch') or ''):
+        return True             # the engineer's own sketch of what the machine cuts: the model file does not hold it
     a, b = ((d.properties.get('sheet_metal') or {}) for d in (then, now))
     fa, fb = a.get('facts') or {}, b.get('facts') or {}
     if any(not _near(fa.get(k), fb.get(k)) for k in ('thickness', 'radius', 'radii')) or \

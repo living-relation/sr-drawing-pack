@@ -77,7 +77,7 @@ def _full(tol):
 def settle(doc):
     """What was typed over the model's numbers goes back to the model's. Two full limits become their distance from the size
     they stand on, so they follow it; a typed value on a size tied to the model goes. Returns [what changed]."""
-    from . import ownsize, weldment
+    from . import ownsize
     said = []
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
@@ -100,7 +100,6 @@ def settle(doc):
                     up, lo = tol.pop('upper'), tol.pop('lower')
                     tol.update(plus=round(up - seen[0], 4), minus=round(seen[0] - lo, 4))
                 target[key] = tol
-    weldment.follow_material(doc)
     return said
 
 

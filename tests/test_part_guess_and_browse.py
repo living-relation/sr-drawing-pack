@@ -247,16 +247,15 @@ def test_tests_never_touch_the_real_settings_folder():
 
 # ---- browsing ----
 
-def test_a_shop_file_can_be_any_type(monkeypatch):
+def test_only_a_drawing_is_browsed_for(monkeypatch):
     asked = []
     monkeypatch.setattr(filedialog, 'ask', lambda title, filters, save=False, current=None:
                         asked.append((title, [p for _l, p in filters], save, current)) or 'C:\\x\\part')
-    assert filedialog.browse('shop_file') == 'C:\\x\\part'
-    filedialog.browse('open')
-    assert asked == [('Add a shop file', [], False, None), ('Open a drawing', ['*.srdrawing', '*.json'], False, None)]
+    assert filedialog.browse('open') == 'C:\\x\\part'
+    assert asked == [('Open a drawing', ['*.srdrawing', '*.json'], False, None)]
     assert filedialog.filter_text(()) == 'All files (*.*)\0*.*\0\0'
     with pytest.raises(ValueError):
-        filedialog.browse('drawing_pdf')
+        filedialog.browse('shop_file')          # Fusion makes them (ADR-311)
 
 
 def test_save_as_adds_the_extension_and_never_replaces_unasked():
@@ -285,15 +284,15 @@ def _post(url, body):
 
 def test_the_server_answers_the_path_and_only_to_a_signed_in_engineer(monkeypatch):
     ses = Session(build_sample())
-    monkeypatch.setattr(filedialog, 'ask', lambda *a, **k: 'C:\\jobs\\lid.3mf')
+    monkeypatch.setattr(filedialog, 'ask', lambda *a, **k: 'C:\\jobs\\lid.srdrawing')
     httpd = srv.make_server(ses, 0)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     url = 'http://127.0.0.1:%d' % httpd.server_address[1]
     try:
-        assert _post(url, {'for': 'shop_file'}) == (200, {'path': 'C:\\jobs\\lid.3mf'})
+        assert _post(url, {'for': 'open'}) == (200, {'path': 'C:\\jobs\\lid.srdrawing'})
         assert _post(url, {'for': 'nonsense'})[0] == 400
         monkeypatch.setattr(ses, 'can_view', lambda: False)
-        assert _post(url, {'for': 'shop_file'})[0] == 403
+        assert _post(url, {'for': 'open'})[0] == 403
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -303,7 +302,7 @@ def test_no_place_on_the_page_asks_for_a_typed_path():
     static = os.path.join(os.path.dirname(srv.__file__), 'static')
     text = ''.join(open(os.path.join(static, n), encoding='utf-8').read() for n in ('index.html', 'editor.js'))
     assert not re.search(r'full path[,)]|window\.prompt\([^)]*(path|file)', text, re.I)
-    assert "browse('open'" in text and "browse('save_as'" in text and "browse('shop_file'" in text
+    assert "browse('open'" in text and "browse('save_as'" in text and "browse('shop_file'" not in text
 
 
 # ---- the shape, from a STEP (needs OCP) ----

@@ -8,6 +8,7 @@ import copy
 import datetime
 import json
 import os
+import shutil
 import tempfile
 
 from sheet2d.commands import execute
@@ -61,13 +62,13 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
 # What the page and the chat may say in the commands that also take facts about the model. The editor gives those facts
 # itself, from the model it has (ADR-319).
 SAID = {'sheet_metal': ('key', 'value', 'notes', 'note', 'text'),
-        'weldment': ('on', 'weld_table', 'notes', 'note', 'text', 'material'),
+        'weldment': ('on', 'weld_table', 'notes', 'note', 'text', 'process', 'quality'),
         'part_dimensions': ('id', 'axis', 'at', 'name', 'hidden', 'added')}
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while a Rebuild draws every view again (ADR-176): looking, not changing.
 LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
-                     'open_vault_window', 'vault_items')
+                     'open_vault_window', 'vault_items', 'model_opening')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
@@ -123,6 +124,7 @@ class Session(object):
         if self.misplaced:              # never this design's model with another part's drawing (ADR-319)
             self.work = self.step = None
         self.metal_unread = None        # why the sheet metal facts of this drawing are not the model's now (ADR-270)
+        self.looks = []             # the folders of what was opened view only (drop_looks)
         self._open_doc(doc)
         self._follow_model()
 
@@ -135,6 +137,7 @@ class Session(object):
 
     # ---- state ----
     def _open_doc(self, doc):
+        self.from_vault = None      # a part number, or '': the page starts on Open from vault (server.py, ADR-303)
         doc = links.ensure_links(doc)
         self.doc = doc
         if self.step is not None:
@@ -184,6 +187,17 @@ class Session(object):
 
     def can_undo(self):
         return bool(self.undo_stack)
+
+    # ---- opened view only (ADR-303) ----
+    def view_only(self):
+        """{} for a drawing the engineer may save to the vault, else what was opened without a check-out: {'number',
+        'which', 'rev', 'held_by', 'change_open'}. It is in the drawing itself, so a copy made with Save as has it too."""
+        from srdp_lifecycle.flow import VIEW_ONLY
+        return (self.doc.get('properties') or {}).get(VIEW_ONLY) or {}
+
+    def _look_only(self):
+        from srdp_lifecycle.checkout import look_only
+        return look_only(self.view_only()) if self.view_only() else ''
 
     # ---- BOM tied to the part files (ADR-134) ----
     def _follow_model(self):
@@ -245,7 +259,7 @@ class Session(object):
         """Fusion read the design again for this drawing: take the properties, the BOM and the views from it, as one undo
         step. Returns {'said': what changed}, or {'problem'} when another drawing is open by now."""
         from generate_sheet import _belongs, start_step_copy
-        if (self.path or '') != drawing:
+        if (self.path or '') != drawing or self.view_only():
             return {'problem': 'Another drawing was opened meanwhile. Click Rebuild again.'}
         before, made_from = copy.deepcopy(self.doc), copy.deepcopy(self._made_from())
         if self.path:
@@ -348,7 +362,7 @@ class Session(object):
         """Where this design's drawing is now, for the next click on SR Drawing (ADR-173)."""
         from generate_sheet import design_id
         from srdp_lifecycle import existing
-        if not self.path or not docio.is_srdrawing(self.path):
+        if not self.path or not docio.is_srdrawing(self.path) or self.view_only():
             return
         design = design_id(self.model_read) if self.model_read and self._own_read() else ''
         existing.remember((self.doc.get('properties') or {}).get('pn'), design, path=os.path.abspath(self.path), **changes)
@@ -410,6 +424,11 @@ class Session(object):
         if studs is not None and as_saved(props.get('studs')) != as_saved(studs):      # no view shows them (ADR-319)
             props['studs'] = studs
             self.dirty = True
+        from srdp_lifecycle.shopfiles import own_sketch
+        cut = own_sketch((self.read_work or {}).get('shop'))
+        if cut is not None and cut != (props.get('cut_sketch') or ''):     # not in the STEP either (ADR-319)
+            props['cut_sketch'] = cut
+            self.dirty = True
         if found is None or as_saved(props.get('tapped') or []) == as_saved(found['holes']):
             return
         props['tapped'] = found['holes']
@@ -417,9 +436,12 @@ class Session(object):
         self.dirty = True
 
     def _own_read(self):
-        """True when the Fusion read beside the editor is this drawing's: made in it, or the same part number."""
+        """True when the Fusion read beside the editor is this drawing's: made in it, or the same part number. Never for one
+        opened view only: it shows what the vault holds, not the model as it is now (ADR-303)."""
         from generate_sheet import design_id, drawing_number
         from srdp_lifecycle.existing import other_part
+        if self.view_only():
+            return False
         read = self.model_read
         if other_part(self.doc.get('properties'), drawing_number(read), design_id(read)):
             return False            # in this design's folder, but another part's drawing (ADR-319)
@@ -1328,6 +1350,8 @@ class Session(object):
         if name in READ_ONLY:
             return execute(copy.deepcopy(self.doc), name, self._engine_args(name, a))['result']
         if name == 'rebuild':
+            if self.view_only():
+                raise ValueError(self._look_only())
             return self.rebuild.start()
         if name in ('bom_offer', 'take_bom'):
             if not self._list_waits():
@@ -1414,6 +1438,8 @@ class Session(object):
             return self._save_to_vault(a)
         if name == 'open_from_vault':
             return self._open_from_vault(a)
+        if name == 'model_opening':
+            return self._model_opening(a)
         if name == 'vault_items':
             return self._vault_items(a)
         if name == 'open_vault_window':
@@ -1506,7 +1532,10 @@ class Session(object):
         Fusion had not read it before, so the window showed whatever this PC had kept."""
         from srdp_lifecycle import flow, vault_client
         client = self.access.client if self.access is not None else self.vault_client
-        if client is not None and getattr(client, 'live', lambda: True)():
+        if self.view_only():
+            url = client.item_url(self.view_only()['number']) if hasattr(client, 'item_url') else ''
+            self._checkout = {'text': self._look_only(), 'url': url}
+        elif client is not None and getattr(client, 'live', lambda: True)():
             self._refresh_part_types(client)
             self._vault_note = self._newer_in_vault(client)
             self._checkout = self._checkout_note(client)
@@ -1601,7 +1630,9 @@ class Session(object):
             raise ValueError('Not saved to the vault: DRAWN BY is blank. Put your first and last name in your sparkCAD account, then save again.')
 
     def _save_to_vault(self, a):
-        from srdp_lifecycle import flow, package, vault_client
+        from srdp_lifecycle import flow, package, shopfiles, vault_client
+        if self.view_only():        # Daniel 2026-12-24: checked out first, then opened from the vault (ADR-303)
+            return {'vault': self._refused_item(self._save_client(a), self.view_only()['number'], self._look_only())}
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion, then click Rebuild')
@@ -1667,6 +1698,9 @@ class Session(object):
             raise ValueError('Not saved to the vault: no rev marker for rev %s. Click Rev marker and put one '
                              'beside each thing that changed.' % ', '.join(gaps))
         d = DrawingDocument.from_dict(self.doc)
+        shop = self._shop(prove=True)            # before anything is written, and before the released STEP takes this one's place
+        for line in shopfiles.blockers(shop):
+            raise ValueError('Not saved to the vault: %s.' % line)
         work, wrong, letter = self.work, self.rev_problem(), self._letter_says()
         if wrong:
             raise ValueError('Not saved to the vault: %s, then save again.' % wrong)
@@ -1678,15 +1712,10 @@ class Session(object):
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
-        shop = [p for p in a.get('shop_files') or [] if p] if self._kind() == 'PRT' else []
-        try:
-            package.check_attached(shop)         # one file of a kind (ADR-261), before anything is written
-        except package.PackageError as e:
-            raise ValueError('Not saved to the vault: %s.' % e)
-        wanted = [r for r in wanted if r not in package.OUTSIDE_ROLES]
+        wanted = [r for r in wanted if r not in package.SHOP_ROLES]
         if self._kind() in ('ASY', 'SUB') and 'parts_list' not in wanted:
             wanted.append('parts_list')          # an assembly never goes without its parts list (ADR-202)
-        attachments = package.by_role(shop)
+        attachments = {shop['role']: shop['path']} if shop and shop['path'] else {}
         wanted += attachments
         files = {}
         if 'drawing_source' in wanted:
@@ -1716,7 +1745,7 @@ class Session(object):
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
             res = flow.save_to_vault(work, files, wanted, attachments, out_root, client,
-                                     part_type=self._part_type(), shop_files=self._shop_files(), stamp_map=stampmap.stamp_map(
+                                     part_type=self._part_type(), shop_files=shop and shop['answer'], stamp_map=stampmap.stamp_map(
                                          DrawingDocument.from_dict(vault_doc)), typed_numbers=typed_mfr(d),
                                      typed_beside=typed_beside(d), letter=letter)
         except vault_client.VaultUnavailable as e:
@@ -1796,14 +1825,20 @@ class Session(object):
         return ''
 
     def _open_from_vault(self, a):
-        """Open from vault (T4a, ADR-112): for an item checked out to the engineer (ADR-202), its .srdrawing and STEP
-        come down into a work folder and open here with the model, so views can be redrawn."""
+        """Open from vault (T4a, ADR-112). what: 'drawing' (its .srdrawing and STEP come down and open here), 'model' (Fusion
+        opens the engineers' own file) or 'both'. An item that is not checked out to the engineer opens view only; which:
+        'released' or 'working', '' = released when there is one (ADR-303)."""
         from sr_fusion_common import settings
         from srdp_lifecycle import flow, package, vault_client
         try:
             client = self._vault(a)
-            res = flow.open_from_vault(client, a.get('part_number'),
-                                       os.path.join(settings.settings_dir(), flow.OPEN_ROOT))
+            what = a.get('what') or 'drawing'
+            answer = flow.ask_vault(client, a.get('part_number'), a.get('which') or '')
+            if what == 'model':
+                return {'vault': dict({'message': flow.model_wanted(answer)['view_only'], 'opened': False},
+                                      **self._open_model(answer))}
+            res = flow.open_from_vault(client, answer['number'], os.path.join(settings.settings_dir(), flow.OPEN_ROOT),
+                                       answer=answer)
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not opened from the vault: %s' % e)
@@ -1813,7 +1848,13 @@ class Session(object):
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not opened from the vault: %s' % e)
         opened = docio.open_file(res['drawing'])
-        if (opened['document'].get('properties') or {}).get(flow.NOT_DRAWN):
+        if res['view_only']:
+            if (opened['document'].get('properties') or {}).get(flow.NOT_DRAWN):
+                raise ValueError('Not opened from the vault: %s has no drawing yet. Open its Fusion model.' % answer['number'])
+            self.looks.append(res['work'])
+            opened['document']['properties'][flow.VIEW_ONLY] = res['view_only']       # before it is shown, and in the file
+            docio.save(opened['document'], res['drawing'], source=opened['source'])
+        elif (opened['document'].get('properties') or {}).get(flow.NOT_DRAWN):
             # Saved from inside an assembly's file (ADR-184): this is its first drawing.
             from generate_sheet import build_drawing
             from sheet2d.drawingfile import write_drawing_file
@@ -1843,7 +1884,44 @@ class Session(object):
             message += ' Note: this drawing file records another STEP than the one saved with it.'
         if getattr(self, 'version_note', ''):
             message += ' Note: %s' % self.version_note
-        return {'path': self.path, 'vault': {'message': message, 'opened': True}}
+        out = {'path': self.path, 'vault': {'message': message, 'opened': True}}
+        if what == 'both':
+            out['vault'].update(self._open_model(answer))
+        return out
+
+    def drop_looks(self):
+        """The editor closes: what was only looked at leaves nothing on the PC (ADR-303). A copy saved with Save as is elsewhere."""
+        for folder in self.looks:
+            shutil.rmtree(folder, ignore_errors=True)
+        self.looks = []
+
+    def _open_model(self, answer):
+        """Have Fusion open the item's model (ADR-303, SRDrawing/vault_open.py): {'model': the id to ask how it goes with}, or
+        {'model_problem'}. Never waits for the model to be there."""
+        import secrets
+        from srdp_lifecycle import flow, vault_client
+        try:
+            wanted = flow.model_wanted(answer)
+            this = secrets.token_hex(8)
+            got = fusion_link.ask('open_model', dict(wanted, id=this))
+        except vault_client.VaultError as e:
+            return {'model_problem': str(e)}
+        except fusion_link.Closed:
+            return {'model_problem': 'The model was not opened: Fusion is not open, or SR Tools is not running in it. Start '
+                                     'Fusion, then open it from the vault again'}
+        if got.get('started'):
+            return {'model': this}
+        return {'model_problem': got.get('problem') or
+                'The model was not opened: Fusion is busy or shows a window. Finish it there, then open it from the vault again'}
+
+    @staticmethod
+    def _model_opening(a):
+        """How opening the model goes: {'state': 'reading' | 'done' | 'failed' | '' (nobody knows), 'text'}."""
+        try:
+            stands = fusion_link.ask('status', {'id': a.get('id')}, timeout=3.0)
+        except fusion_link.Closed:
+            stands = {}
+        return {'state': stands.get('state') or '', 'text': stands.get('text') or ''}
 
     def _set_part_type(self, a):
         """Save to vault's Part type (ADR-092, list from sparkCAD ADR-109): kept in the drawing
@@ -1857,18 +1935,34 @@ class Session(object):
         return self._edit(change, drawn=False)
 
     def _set_shop_files(self, a):
-        """The one question before Submit (E8a, ADR-166): the part's shop files are attached, coming later or not
-        needed. Kept in the drawing (properties.shop_files), one undo step."""
-        from srdp_lifecycle import package
-        value = package.check_shop_files(a.get('answer'))
+        """The engineer's own answer about the shop file, made with this save or not needed (ADR-311), kept in the drawing
+        (properties.shop_files), one undo step. Until then the process note answers."""
+        from srdp_lifecycle import shopfiles
+        value = shopfiles.check_answer(a.get('answer'))
 
         def change(doc):
             doc.setdefault('properties', {})['shop_files'] = value
             return doc, {'shop_files': value}
         return self._edit(change, drawn=False)
 
-    def _shop_files(self):
-        return (self.doc.get('properties') or {}).get('shop_files') if self._kind() == 'PRT' else None
+    def _shop(self, process=None, prove=False):
+        """The part's shop file for this save (shopfiles.state), None when the item is no part. Only the engineer's own
+        process note counts: the suggestion is a guess, and it may not be read yet when Save to vault is pressed."""
+        if self._kind() != 'PRT':
+            return None
+        from srdp_lifecycle import shopfiles
+        props, process = self.doc.get('properties') or {}, process or self._process() or {}
+        return shopfiles.state(self.work, process.get('text') or '', bool(props.get('sheet_metal')),
+                               props.get('shop_files') or '', prove)
+
+    def _shop_panel(self, process):
+        from srdp_lifecycle import shopfiles
+        shop = self._shop(process)
+        if not shop:
+            return None
+        return {'answer': shop['answer'], 'choices': [list(c) for c in shopfiles.CHOICES] if shop['role'] else [],
+                'file': os.path.basename(shop['path']), 'label': shopfiles.LABELS.get(shop['role'], ''), 'from': shop['from'],
+                'kept': shop['kept'], 'skipped': shop['skipped'], 'problem': (shopfiles.blockers(shop) or [''])[0]}
 
     def _part_type(self):
         """The item's part type key: the engineer's pick kept in the drawing when sparkCAD still offers it for this kind,
@@ -1931,12 +2025,10 @@ class Session(object):
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work, listed_parts(doc, self.work.get('records') or [])) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
-                                                          if r not in package.OUTSIDE_ROLES + ('drawing_source', 'parts_list')],
+                                                          if r not in package.SHOP_ROLES + ('drawing_source', 'parts_list')],
                 'checkout': getattr(self, '_checkout', {'text': '', 'url': ''}),
                 'bought': part_numbers.counted_as_bought(self.work.get('records') or []),
-                'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES],
-                               'one_each': package.shop_kinds()}
-                if self._kind() == 'PRT' else None,
+                'shop_files': self._shop_panel(process),
                 'ticked': package.default_outputs(ptype, types),
 
                 'part_type': ptype,
@@ -1947,6 +2039,9 @@ class Session(object):
         <part number>.srdrawing and the draft file goes (ADR-075); another drawing's file is never overwritten."""
         if not path:
             raise ValueError('choose where to save the drawing (Save as)')
+        vaults = (self.work or {}).get('folder') if self.view_only() else ''
+        if vaults and os.path.normcase(os.path.dirname(os.path.abspath(path))) == os.path.normcase(os.path.abspath(vaults)):
+            raise ValueError('This drawing is open view only. Save as keeps a copy of your own.')
         target = numbered_path(path, self.doc)
         if target != path and os.path.exists(target):
             raise ValueError('not saved: %s is already there (another drawing with this part number); '
@@ -2228,7 +2323,9 @@ class Session(object):
         scene['model'] = self.step is not None
         scene['rebuild'] = self.rebuild.summary()
         scene['model_changed'] = self.model_changed() or self.left_behind() or scene['rebuild']['changed']
-        scene['views_old'] = self.step is not None and not scene['model_changed'] and self.views_old()
+        scene['view_only'] = dict(self.view_only(), text=self._look_only()) if self.view_only() else None
+        scene['from_vault'] = self.from_vault
+        scene['views_old'] = self.step is not None and not scene['model_changed'] and not self.view_only() and self.views_old()
         # the editor says a changed model and old views in its own bar, with the button (ADR-197, ADR-264)
         in_bar = (MODEL_CHANGED, OLD_VIEWS % UPDATE_THEM)
         scene['model_checks'] = [c for c in self.model_checks() if c not in in_bar] + self.part_checks()

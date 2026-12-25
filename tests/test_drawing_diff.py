@@ -9,6 +9,7 @@ from sheet2d.model import DrawingDocument
 from sheet2d.partdims import readouts
 from sheet_metal_sample import drawing, facts
 from test_model_rule import _editor, _views_done, _width
+from test_weldment import _weldment
 
 
 def _says(then, now, same=True):
@@ -243,6 +244,53 @@ def test_sheet_metal():
     bend = now['properties']['sheet_metal']['facts']['flat']['bends'][0]
     bend['up'] = not bend['up']
     assert 'flat' in _says(then, now)
+    assert 'process' in _says(then, execute(then, 'sheet_metal', {'key': 'grain', 'value': 'x'})['document'])
+
+
+DXF = '0\nSECTION\n2\nENTITIES\n%s0\nENDSEC\n0\nEOF\n'
+LINE = '0\nLINE\n5\n%s\n8\n0\n10\n%s\n20\n0.0\n11\n%s\n21\n5.0\n'
+
+
+def test_the_engineers_own_cut_file_sketch(tmp_path, monkeypatch):
+    """The STEP holds no sketch: a changed one is what the machine cuts, on the same solid (ADR-311)."""
+    from srdp_lifecycle.shopfiles import FROM_SKETCH, own_sketch
+
+    def read(*lines, **kw):
+        path = tmp_path / 'a.dxf'
+        path.write_text(DXF % ''.join(LINE % row for row in lines))
+        return {'dxf': {'path': str(path), 'from': kw.get('of', FROM_SKETCH % 'Cut file')}}
+    one = own_sketch(read(('A1', '0.0', '10.0'), ('A2', '3.0', '4.0')))
+    assert one and one == own_sketch(read(('F7', '3.0000001', '4.0'), ('F8', '-0.0', '10.0')))         # other handles, another order
+    other = own_sketch(read(('A1', '0.0', '10.0'), ('A2', '3.0', '4.5')))
+    assert other != one and own_sketch(read(of="the plate's outline in Fusion")) == '' and own_sketch({'dxf': {'why': 'no'}}) is None
+    ses = _editor(tmp_path, monkeypatch)
+    then = copy.deepcopy(ses.doc)
+    for was, now, says in (('', one, 'flat'), (one, one, 'clerical'), (one, other, 'flat'), (one, '', 'flat'), ('', '', 'clerical')):
+        ses.read_work['shop'] = {'dxf': {}}
+        monkeypatch.setattr('srdp_lifecycle.shopfiles.own_sketch', lambda shop, now=now: now)
+        then['properties']['cut_sketch'] = was
+        ses._refresh_tapped()
+        assert (ses.doc['properties'].get('cut_sketch') or '') == now and _says(then, ses.doc) == says
+
+
+def test_a_typed_weld_process_or_quality_is_a_letter():
+    then = execute(_weldment(), 'weldment', {'process': '135', 'quality': 'ISO 5817-C'})['document']
+    assert _says(then, copy.deepcopy(then)) == 'clerical'
+    for change in ({'process': '141'}, {'process': ''}, {'quality': 'ISO 5817-B'}, {'quality': ''}):
+        assert _says(then, execute(then, 'weldment', change)['document']) == 'note'
+
+
+def test_a_thread_that_moves_to_the_flat_pattern_sheet_is_the_same_thread():
+    """ADR-304: a bent part's hole callouts left the formed views."""
+    thread = {'designation': 'M6x1', 'class': '6H', 'length': 3.0, 'through': True}
+    then, now = drawing(), drawing()
+    then['sheets'][0]['elements'].append({'id': 'h1', 'type': 'hole', 'view': 'none', 'feature': {'dia': 5.0, 'through': True, 'thread': thread}})
+    docs = [DrawingDocument.from_dict(d) for d in (then, now)]
+    before = drawingdiff._called_threads(docs[0])
+    assert before and not drawingdiff._called_threads(docs[1])
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr('sheet2d.sheetmetal.state', lambda props: {'holes': {'calls': [None, {'see': False, 'rec': {'thread': dict(thread)}}]}})
+        assert drawingdiff._called_threads(docs[1]) == before
 
 
 def test_the_answer_is_for_exactly_these_words(plate):

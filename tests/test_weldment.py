@@ -55,7 +55,6 @@ def test_marking_places_notes_and_key_on_free_paper_and_unmarking_takes_them_bac
     from sheet2d.layoutcheck import layout_warnings
     doc = _weldment()
     assert sorted(t for _s, t in _types(doc)) == ['notes', 'weld_key']
-    assert [s for s, t in _types(doc) if t == 'notes'] != ['s1']      # no room for them under these views
     assert layout_warnings(DrawingDocument.from_dict(doc)) == []
     roomy = _weldment(views=False)
     assert [s for s, _t in _types(roomy)] == ['s1', 's1'] and len(roomy['sheets']) == 1
@@ -65,20 +64,18 @@ def test_marking_places_notes_and_key_on_free_paper_and_unmarking_takes_them_bac
     assert _types(off) == [] and len(off['sheets']) == 1 and 'weldment' not in off['properties']
 
 
-def test_notes_follow_the_material_and_keep_the_engineers_words():
+def test_notes_name_a_process_and_quality_only_when_given_and_keep_the_engineers_words():
     doc = _weldment()
     text = ' '.join(n['text'] for n in notes_with_auto(DrawingDocument.from_dict(doc)))
-    assert '135 = MAG' in text and 'ISO 5817-C' in text
-    with pytest.raises(ValueError, match='comes from the model'):         # never typed (ADR-319)
-        execute(doc, 'weldment', {'material': 'aluminum'})
-    doc = _weldment(material='Aluminum 6061-T6')
+    assert not [t for t in ('4063', 'QUALITY', 'PIECE DRAWING', 'BOLTED') if t in text]          # handbuilt-cad rules 89, 91, 96
+    doc = execute(doc, 'weldment', {'process': '141 TIG', 'quality': 'iso 10042-c'})['document']
     text = ' '.join(W.notes(doc['properties']))
-    assert '141 = TIG' in text and 'ISO 10042-C' in text
-    doc = execute(doc, 'weldment', {'notes': True, 'note': 'bolted', 'text': ''})['document']
+    assert 'PROCESS NUMBERS PER ISO 4063 (141 = TIG). WELD QUALITY ISO 10042-C.' in text
+    doc = execute(doc, 'weldment', {'notes': True, 'note': 'cut', 'text': ''})['document']
     doc = execute(doc, 'weldment', {'notes': True, 'note': None, 'text': 'GRIND FLUSH'})['document']
-    assert 'BOLTED' not in ' '.join(W.notes(doc['properties'])) and W.notes(doc['properties'])[-1] == 'GRIND FLUSH'
-    doc['properties']['weldment']['material'] = 'steel'          # an older drawing file: right again with the next change
-    assert '141 = TIG' in ' '.join(W.notes(execute(doc, 'weldment', {})['document']['properties']))
+    assert 'CUT LIST' not in ' '.join(W.notes(doc['properties'])) and W.notes(doc['properties'])[-1] == 'GRIND FLUSH'
+    doc = execute(doc, 'weldment', {'process': '', 'quality': ''})['document']
+    assert '4063' not in ' '.join(W.notes(doc['properties'])) and 'QUALITY' not in ' '.join(W.notes(doc['properties']))
 
 
 SYMBOL = {'sheet': 's1', 'x': 90.0, 'y': 140.0, 'ax': 60.0, 'ay': 90.0}
@@ -89,7 +86,10 @@ def test_a_weld_symbol_prints_its_size_letter_length_and_process():
     wid, doc = doc['result']['id'], doc['document']
     el = next(e for s in doc['sheets'] for e in s['elements'] if e['id'] == wid)
     assert el['size'] == pytest.approx(0.125 * IN)
-    assert W.texts(el, doc['properties']) == ('z.125', 'z.125', '3 x 1.00 (2.00)', '135 2 PL')
+    assert W.texts(el, doc['properties']) == ('z.125', 'z.125', '3 x 1.00 (2.00)', '2 PL')
+    given = execute(doc, 'weldment', {'process': '135'})['document']['properties']
+    assert W.texts(el, given)[3] == '135 2 PL' and W.texts(dict(el, process='141'), given)[3] == '141 2 PL'
+    assert W.texts(dict(el, places=None), doc['properties'])[3] == ''
     doc = execute(doc, 'move_weld', {'id': wid, 'kind': 'V', 'x': 100.0, 'letter': 's'})['document']
     el = next(e for s in doc['sheets'] for e in s['elements'] if e['id'] == wid)
     assert el['x'] == 100.0 and el['ax'] == 60.0 and W.texts(el, doc['properties'])[0] == 's.125'
@@ -226,12 +226,13 @@ def test_the_weld_table_numbers_the_welds_and_equal_welds_share_a_row():
     d = DrawingDocument.from_dict(doc)
     assert W.weld_numbers(d) == {} and W.summary(d)['weld_table'] is False          # off until asked for
     el = next(e for s in doc['sheets'] for e in s['elements'] if e['id'] == ids[0])
-    assert W.texts(el, W.props_of(d))[3] == '135 2 PL'
+    assert W.texts(el, W.props_of(d))[3] == '2 PL'
     doc = execute(doc, 'weldment', {'weld_table': True})['document']
     d = DrawingDocument.from_dict(doc)
     assert W.weld_numbers(d) == {ids[0]: 'W1', ids[1]: 'W1', ids[2]: 'W2'}
-    assert W.weld_rows(d) == [['W1', 'FILLET', 'ARROW SIDE', 'z.125', 'FULL', '3', '135', '-', '-'],
-                              ['W2', 'FILLET', 'BOTH SIDES', 'z.250', '3 x 1.00 (2.00)', '1', '135', '-', '-']]
+    assert W.weld_rows(d) == [['W1', 'FILLET', 'ARROW SIDE', 'z.125', 'FULL', '3', '-', '-', '-'],
+                              ['W2', 'FILLET', 'BOTH SIDES', 'z.250', '3 x 1.00 (2.00)', '1', '-', '-', '-']]
+    assert W.weld_rows(DrawingDocument.from_dict(execute(doc, 'weldment', {'process': '135'})['document']))[0][6] == '135'
     assert W.texts(el, W.props_of(d))[3] == 'W1'                  # the number stands for the process in the tail
     tables = [(s['id'], e) for s in doc['sheets'] for e in s['elements'] if e['type'] == 'weld_table']
     assert len(tables) == 1 and W.summary(d)['weld_table'] is True
@@ -241,7 +242,7 @@ def test_the_weld_table_numbers_the_welds_and_equal_welds_share_a_row():
     doc = execute(doc, 'weldment', {'weld_table': False})['document']
     d = DrawingDocument.from_dict(doc)
     assert not [e for s in doc['sheets'] for e in s['elements'] if e['type'] == 'weld_table']
-    assert W.texts(el, W.props_of(d))[3] == '135 2 PL'
+    assert W.texts(el, W.props_of(d))[3] == '2 PL'
     doc = execute(execute(doc, 'weldment', {'weld_table': True})['document'], 'weldment', {'on': False})['document']
     assert not [e for s in doc['sheets'] for e in s['elements'] if e['type'] in ('weld', 'weld_table')]
 

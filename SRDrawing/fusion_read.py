@@ -381,7 +381,7 @@ def sheet_metal_facts(design):
     flat = _flat_pattern(root)
     return {'component': str(root.name or ''), 'material': str(body.material.name if body.material else ''),
             'rule': str(rule.name or ''), 'k': round(float(rule.kFactor), 5), 'thickness': round(t * 10.0, 5),
-            'radii': radii, 'radius': radii[0] if radii else round(float(rule.bendRadius.value) * 10.0, 5),
+            'radii': radii, 'radius': radii[0] if radii else None,     # the rule's radius is not a bend's (ADR-313)
             'flat': _flat_facts(flat, t) if flat else None}
 
 

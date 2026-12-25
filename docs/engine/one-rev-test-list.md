@@ -14,7 +14,7 @@ sparkCAD's own side (what the vault refuses, whoever sends it) is in the IAP rep
 | 1.4 | A size in the name of an ordinate; made-up model facts sent to a command | Refused, or left out | `test_model_rule.py::test_no_command_takes_facts_about_the_model` |
 | 1.5 | Fewer decimals than the model's size needs | Allowed, Checks says it is rounded; as a change it takes a letter | `test_model_rule.py::test_fewer_decimals_than_the_model_needs_are_said` |
 | 1.6 | Another sheet metal material, or another number in a note SR Drawing wrote | Refused: material comes from Fusion | `test_sheet_metal.py::test_an_unknown_material_is_set_in_fusion_and_an_odd_thickness_is_asked`, `test_sheet_metal.py::test_a_reworded_note_gives_no_other_number_than_the_model` |
-| 1.7 | Another weld material | Refused; follows the pieces' material | `test_weldment.py::test_notes_follow_the_material_and_keep_the_engineers_words` |
+| 1.7 | Another weld process or weld quality | Typed by the engineer; after release the next letter | `test_drawing_diff.py::test_a_typed_weld_process_or_quality_is_a_letter` |
 | 1.8 | Type another title | The model's comes back with Rebuild | `test_rebuild.py::test_a_typed_title_goes_and_a_note_stays` |
 | 1.9 | Change the drawing file outside SR Drawing | Checks says so until Rebuild, which writes everything from the model again | `test_model_rule.py::test_a_file_changed_outside_sr_drawing_is_made_right_by_rebuild` |
 | 1.10 | Another part's drawing file in this part's place | Not taken | `test_model_rule.py::test_another_parts_drawing_in_this_parts_place_is_not_taken` |
@@ -45,6 +45,8 @@ sparkCAD's own side (what the vault refuses, whoever sends it) is in the IAP rep
 | 3.9 | Two threads that change places | Full letter | `test_drawing_diff.py::test_two_threads_that_change_places_are_a_change_and_another_order_is_not` |
 | 3.10 | The callout of a threaded hole taken off | Full letter | `test_drawing_diff.py::test_a_callout_that_goes_is_layout_unless_it_gives_a_thread` |
 | 3.11 | K factor, bend or flat outline changed, the bent shape the same | Full letter | `test_drawing_diff.py::test_sheet_metal` |
+| 3.16 | The engineer's own "Cut file" sketch changed, the solid the same (the STEP file has no sketches) | Full letter | `test_drawing_diff.py::test_the_engineers_own_cut_file_sketch` |
+| 3.17 | The grain direction | Full letter | `test_drawing_diff.py::test_sheet_metal` |
 | 3.12 | A note with another number or sign, called spelling | It can't be: full letter | `test_rev_letter_rule.py::test_another_number_or_sign_in_a_note_is_never_spelling` |
 | 3.13 | Other words in a note | The engineer says what they mean; the approver sees the old and new words | `test_rev_letter_rule.py::test_only_the_engineer_knows_what_changed_words_mean`, `test_rev_letter_rule.py::test_a_spelling_fix_goes_out_as_a_decimal_and_the_approver_sees_it` |
 | 3.14 | Answer "spelling", then change the words again | Asked again | `test_drawing_diff.py::test_the_answer_is_for_exactly_these_words` |
