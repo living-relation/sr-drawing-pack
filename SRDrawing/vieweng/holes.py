@@ -277,7 +277,7 @@ def analyze(solid, tilted=False):
             _mouths(h, inward)
         holes.append(h)
     if any(any(h.get('square') or ()) for h in holes):
-        flats = _angled_faces(solid)
+        flats = [_whole(face, holes) for face in _angled_faces(solid)]
         for h in holes:
             h['face'] = [_face_of(h, end, flats) if ok else None for end, ok in zip(('lo', 'hi'), h['square'])]
     return holes
@@ -335,6 +335,44 @@ def _angled_faces(solid):
     return out
 
 
+def _whole(face, holes):
+    """One of `_angled_faces` with its outline as it was before a hole's mouth, square to it, cut through its edge (ADR-328)."""
+    n, at, pts = face
+    for h in holes:
+        for k, end in enumerate(('lo', 'hi')):
+            sign = 2.0 * k - 1.0
+            if not h['square'][k] or sign * _dot(n, h['d']) < 1 - 1e-6 or abs(at - sign * h[end]) > 0.02:
+                continue
+            c, r = h['rims'][k]['c'], math.sqrt(_dot(h['rims'][k]['x'], h['rims'][k]['x']))
+            on, after = [abs(math.dist(p, c) - r) < 0.01 for p in pts], pts[1:] + pts[:1]
+            arc = [p and q and math.dist(u, v) < r / 2 for p, q, u, v in zip(on, on[1:] + on[:1], pts, after)]     # the mouth's own edge, in short lines
+            if not any(arc) or all(arc):
+                continue
+            first = next(i for i in range(len(pts)) if arc[i - 1] and not arc[i])
+            runs = []           # what is left of the outline, in order: points with an edge between each two
+            for i in list(range(first, len(pts))) + list(range(first)):
+                if not arc[i]:
+                    if arc[i - 1]:
+                        runs.append([pts[i]])
+                    runs[-1].append(after[i])
+            pts = []
+            for run, then in zip(runs, runs[1:] + runs[:1]):
+                q = _crossing(run[-2], run[-1], then[1], then[0])
+                pts += run + ([q] if q and math.dist(q, c) < r else [])         # the face's corner, when the mouth took that too
+    return n, at, pts
+
+
+def _crossing(a, b, p, q):
+    """Where the lines a-b and p-q of one plane cross, or None when they run the same way."""
+    u, v, w = ([y - x for x, y in zip(*row)] for row in ((a, b), (p, q), (a, p)))
+    uu, vv, uv = _dot(u, u), _dot(v, v), _dot(u, v)
+    det = uu * vv - uv * uv
+    if det < 1e-9 * uu * vv:
+        return None
+    t = (_dot(w, u) * vv - _dot(w, v) * uv) / det
+    return tuple(x + t * y for x, y in zip(a, u))
+
+
 def _face_of(h, end, flats):
     """The outline (`_angled_faces`) of the flat face this end of a hole goes square into, or None."""
     sign = 1.0 if end == 'hi' else -1.0
@@ -376,7 +414,8 @@ def _mouths(h, faces):
     for end, sign in (('lo', -1.0), ('hi', 1.0)):
         far = max((sign * e['t'] for e in edges), default=None)
         last = [e for e in edges if sign * e['t'] > far - 0.01]
-        rim = max(last, key=size) if last and h['open_' + end] else None
+        here = [e for e in edges if e['square'] and abs(e['t'] - h[end]) < 0.01]      # the mouth, when it goes through the edge of its face too
+        rim = max(here or last, key=size) if edges and h['open_' + end] else None
         half = (h['lo'] + h['hi']) / 2.0
         if h['open_' + end] and (rim is None or sign * (rim['t'] - half) < 0):
             here = [p for p in spans if sign * (sum(p) / 2.0 - half) > 0]
