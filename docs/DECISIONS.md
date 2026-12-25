@@ -1916,6 +1916,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Out of date (ADR-114): a new plan, direction or display draws the view again; a changed model (another STEP
     fingerprint) leaves it blank with "Out of date: model or explode plan changed" until the editor's planner runs
     on the new copy, then `replan_exploded` gives every such view the new plan of its variant (hand lines stay).
+    Since 2026-12-25 it is blank only when the other views show another model than it does. After one Undo of a Rebuild every
+    view shows the earlier model again, this one too (it came back empty in work Fusion); Checks still says that the model changed.
   - Phase 2 (later) edits the same plan the drawing keeps and also writes sparkCAD's explode file. ADR-108 said Phase
     3 reads that file. It is made by the same planner from the same kind of copy, so it holds the same steps by
     construction, but a drawing made from Fusion has no vault copy yet and its part ids are the server's, not the
@@ -2070,7 +2072,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Since 2026-12-25 (found in work Fusion on ASY-0029 and ASY-0052: one block moved 25 mm, Rebuild, and its balloon's arrow stayed where the block had been): a balloon goes by its part, not by
   a spot. Its record keeps the part's place in the file and a point on it, and both can change with the model. So each time a view gets new lines, in an exploded view when its new plan is
   drawn, `partpick.rejoin` looks which part is under each arrow. One that is not on its own BOM item goes to that item's best spot. Its bubble, when the program placed it, goes
-  along to a free spot, and so does one that a part now covers; a bubble the engineer placed stays. All in the Rebuild's one undo step. A part that does not show in the view any more: a line in Checks, never a silent arrow.
+  along to a free spot, and so does one that a part now covers; a bubble the engineer placed or dragged keeps its distance from its arrow, and takes a free spot only when a part or the
+  edge of the paper is there. The picture of the parts is centred on what shows: before, one end of an exploded view could be cut off it and count as free paper. All in the Rebuild's one undo step. A part that does not show in the view any more: a line in Checks, never a silent arrow.
   Tests: `tests/test_balloons_follow_parts.py`.
 
 ## ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD (2026-12-12, Daniel; replaces ADR-130 and ADR-128's view-only mode)
@@ -5498,6 +5501,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_one_number_two_parts.py`, `tests/test_same_id_two_files.py`.
 - Reopen if: a good assembly is stopped.
 
+## ADR-311: A shop file is made from the model in the same save; nothing sliced or nested goes to the vault (2026-12-24, Daniel; replaces the shop file parts of ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-166, ADR-261; follows ADR-127, ADR-151)
+- Context: engineers attached cut and print files by hand, any kind, also after the save, so nothing proved a file was of this model. Daniel: "A shop file is generated from the model
+  at the same time. It has to be. We won't save sliced files or nested files in the vault because those can change every run. We can't control files that change per batch".
+- Decision:
+  - Fusion writes the part's shop file in the same read as the STEP and the F3D: the DXF of a sheet metal flat pattern, the DXF of a plate cut square through, or the unsliced 3MF of a
+    printed part. Our engine still writes no DXF (ADR-127).
+  - The process note picks which one, once the engineer has filled it in or accepted the suggestion. Save to vault shows "Made with this save" or "Not needed"; the engineer can always change it. "Coming later" and "Add file" are gone.
+  - A part that is bent, cut or printed never goes without its file silently: the window says so in red, and so it does when the process note is empty.
+  - A needed file that is missing stops the save with the reason and what to do. So does a file changed after Fusion wrote it, or one from another model than the STEP.
+  - A plate with a countersink, a pocket or an engraving has no single outline. The engineer draws a sketch named "Cut file" in the model and Fusion writes that one. It goes before
+    every other source, also a flat pattern. A sketch that lost its link to the model is refused.
+  - A plate's outline needs a sketch, which Fusion takes back at once inside a transaction (tried in work Fusion 2026-12-24: design, timeline and Undo unchanged). It is always the side seen from
+    the top, the front or the right. DXF and 3MF are in the design's own units, and say so.
+  - G-code, sliced 3MF, nests, laser jobs and NC programs stay at the machine (ADR-151).
+  - The vault keeps a shop file as long as the shape stays the same, but goes by the exact STEP file for the rev letter: a part swapped for another number of the same shape changes what is
+    built, not what is cut. SR Drawing sends the released STEP again when shape and names are the same (ADR-191), so a drawing-only change keeps its letter.
+  - An apostrophe in a comment of a STEP file no longer hides the geometry behind it from the fingerprint. sparkCAD reads it the same way.
+  - The hand-over record keeps its words (`attached`, `none`), so today's sparkCAD reads it.
+- Rejected: attaching by hand with a check (a DXF does not say which model it came from); guessing an outline for a plate with a pocket (it would leave something out); a window to
+  pick a sketch (a name does it without a new button, ADR-072).
+- Tests: `tests/test_shop_files.py`, `tests/test_same_model_keeps_letter.py`.
+- Reopen if: a machine needs another file Fusion can write from the model.
+
 ## ADR-322: An SR tool never writes to a record that another file uses (2026-12-24, Claude Code; found linking copies of large assemblies; continues ADR-210, ADR-310)
 - Context: Fusion's cloud keeps a component's part number and description in a record. A file made with Save As, or copied in the hub, uses the
   record of the file it came from until it has a part number of its own. Tried on made-up files in work Fusion: a description written on the copy
@@ -5522,29 +5548,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: Fusion's own "Remove from shared part number" by script, which can act on the first file instead of the copy.
 - Tests: `tests/test_own_record.py`.
 - Reopen if: Autodesk gives every copied file a record of its own.
-
-## ADR-311: A shop file is made from the model in the same save; nothing sliced or nested goes to the vault (2026-12-24, Daniel; replaces the shop file parts of ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-166, ADR-261; follows ADR-127, ADR-151)
-- Context: engineers attached cut and print files by hand, any kind, also after the save, so nothing proved a file was of this model. Daniel: "A shop file is generated from the model
-  at the same time. It has to be. We won't save sliced files or nested files in the vault because those can change every run. We can't control files that change per batch".
-- Decision:
-  - Fusion writes the part's shop file in the same read as the STEP and the F3D: the DXF of a sheet metal flat pattern, the DXF of a plate cut square through, or the unsliced 3MF of a
-    printed part. Our engine still writes no DXF (ADR-127).
-  - The process note picks which one, once the engineer has filled it in or accepted the suggestion. Save to vault shows "Made with this save" or "Not needed"; the engineer can always change it. "Coming later" and "Add file" are gone.
-  - A part that is bent, cut or printed never goes without its file silently: the window says so in red, and so it does when the process note is empty.
-  - A needed file that is missing stops the save with the reason and what to do. So does a file changed after Fusion wrote it, or one from another model than the STEP.
-  - A plate with a countersink, a pocket or an engraving has no single outline. The engineer draws a sketch named "Cut file" in the model and Fusion writes that one. It goes before
-    every other source, also a flat pattern. A sketch that lost its link to the model is refused.
-  - A plate's outline needs a sketch, which Fusion takes back at once inside a transaction (tried in work Fusion 2026-12-24: design, timeline and Undo unchanged). It is always the side seen from
-    the top, the front or the right. DXF and 3MF are in the design's own units, and say so.
-  - G-code, sliced 3MF, nests, laser jobs and NC programs stay at the machine (ADR-151).
-  - The vault keeps a shop file as long as the shape stays the same, but goes by the exact STEP file for the rev letter: a part swapped for another number of the same shape changes what is
-    built, not what is cut. SR Drawing sends the released STEP again when shape and names are the same (ADR-191), so a drawing-only change keeps its letter.
-  - An apostrophe in a comment of a STEP file no longer hides the geometry behind it from the fingerprint. sparkCAD reads it the same way.
-  - The hand-over record keeps its words (`attached`, `none`), so today's sparkCAD reads it.
-- Rejected: attaching by hand with a check (a DXF does not say which model it came from); guessing an outline for a plate with a pocket (it would leave something out); a window to
-  pick a sketch (a name does it without a new button, ADR-072).
-- Tests: `tests/test_shop_files.py`, `tests/test_same_model_keeps_letter.py`.
-- Reopen if: a machine needs another file Fusion can write from the model.
 
 ## ADR-316: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
 - Context: Daniel, on the welded frame of a real machine: "Parts of each tube leg and member need own part files". A leg there had a

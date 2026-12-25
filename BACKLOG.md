@@ -359,7 +359,7 @@ None open.
   2. A sheet metal part with a flat pattern: the DXF is the flat pattern. Without one: the window says to make it.
   3. A plate with a countersink or a pocket: Save to vault stops and says to draw a sketch named "Cut file". With that sketch, after Rebuild: its DXF goes along. Try one with an engraved text too.
   4. A printed part (MJF): the 3MF opens, is not sliced and holds the one body. Several bodies with one hidden: the reason shows.
-  5. Not needed on a cut part, and an empty process note: the red line shows. A milled part: "None: this part is made from the STEP".
+  5. Not needed on a cut part, and an empty process note (which also stops the save, ADR-301): the red line shows. A milled part: "None: this part is made from the STEP".
   6. Save to vault to the test server: the DXF or 3MF arrives, with the STEP it was made from.
   7. Change the DXF in the work folder by hand before Save to vault: the save is refused and says the file was changed after Fusion wrote it.
   8. Several steps (ADR-314): a plate ticked LASER CUT and CNC MILLED gets its DXF, a print that is also milled its 3MF, and a bent part with CNC MILLED added keeps its flat pattern.
