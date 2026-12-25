@@ -5775,3 +5775,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - A view already on a drawing does not move for the free paper; its callouts are looked at when its face or its holes change.
 - Tests: `tests/test_angled_face_changes.py`.
 - Reopen if: a hole that reaches past its face should be drawn cut off at the edge.
+
+## ADR-329: On the flat pattern, leaders keep off bend lines and each bend has its own radius (2026-12-25, coordinator; handbuilt-cad rules 78, 81, 83; adds to ADR-304, ADR-327)
+- Context, a look in work Fusion at bent parts: hole leaders crossed bend line B2, and a slot's leader ran through `BLANK 222.8 X 100.0`. A part with two bend radii had both in the note, and its bend table said
+  `SEE MODEL` with no allowances, because Fusion gives the part's radii but not which bend has which.
+- Decision:
+  - A leader over a bend line or over words counts four times as bad as one over an edge of the blank. The words may stand outside the blank, and up to three holes of one size are tried for the leader.
+  - Which bend has which radius is read from the bent model, unfolded by our own engine, when its blank is the same as Fusion's. The bend table then gives each bend's `INSIDE R`, allowance and deduction, and the
+    note says `INSIDE RADII PER BEND TABLE.` The `R INSIDE` callouts on the formed views stay (rule 78).
+  - When the two blanks differ, nobody can tell, so the table keeps `SEE MODEL` and Checks says so. Nothing is assumed (ADR-301).
+- An older drawing keeps its leaders until its next issue (`cut_words`).
+- Tests: `tests/test_flat_leaders.py`, `tests/test_bend_radius_once.py`.
+- Reopen if: a crowded blank leaves no place clear of its bend lines often.
