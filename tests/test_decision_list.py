@@ -40,6 +40,7 @@ def repo(tmp_path):
         (tmp_path / folder).mkdir(parents=True)
     (tmp_path / 'docs/DECISIONS.md').write_text(TEXT, encoding='utf-8')
     (tmp_path / 'tests/test_lines.py').write_text('')
+    (tmp_path / 'AGENTS.md').write_text('| Role | Location | Read when |\n' + d.ARCHIVE_ROW + '\n', encoding='utf-8')
     _sort(tmp_path, SORT)
     return tmp_path
 
@@ -94,6 +95,17 @@ def test_the_check_finds_a_lost_a_doubled_and_an_untested_entry(repo):
     archive.write_text(text, encoding='utf-8')
     (repo / 'tests/test_lines.py').unlink()
     assert any('ADR-003' in e and 'test is gone' in e for e in d.check(str(repo)))
+
+
+def test_the_role_table_must_say_the_archive_is_read_by_entry(repo):
+    guide = repo / 'AGENTS.md'
+    right = guide.read_text(encoding='utf-8')
+    guide.write_text(right.replace('only the entries your work touches', 'every session'), encoding='utf-8')
+    assert d.check(str(repo)) == []         # nothing moved yet, so there is no archive to name
+    d.move(str(repo))
+    assert any('role table' in e for e in d.check(str(repo)))
+    guide.write_text(right, encoding='utf-8')
+    assert d.check(str(repo)) == []
 
 
 def test_this_repos_own_decisions_split_without_a_loss(tmp_path):

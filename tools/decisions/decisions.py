@@ -21,6 +21,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SHORT = os.path.join('docs', 'DECISIONS.md')
 ARCHIVE = os.path.join('docs', 'DECISIONS-ARCHIVE.md')
 SORT = os.path.join('tools', 'decisions', 'sort.json')
+GUIDE = 'AGENTS.md'
+# The role table's row of the archive, word for word: the session start reads from it that the archive is opened by entry.
+# "every session" in it would make every agent read the whole archive again.
+ARCHIVE_ROW = ('| Decisions archive | `docs/DECISIONS-ARCHIVE.md` (full text of decisions moved out of the log, word for word, '
+               'still binding; the log keeps a line with each one\'s ID) | only the entries your work touches: open each before '
+               'changing what it covers, never the whole file |')
 BEGIN = '<!-- short list: written by tools/decisions/decisions.py, never by hand -->'
 END = '<!-- end of the short list -->'
 
@@ -182,6 +188,8 @@ def check(root):
                                   'why the entry stays' % (n, ', '.join(missing) or 'none named', SORT))
             if kind == 'replaced' and [b for b in value if b <= n or b not in have]:
                 errors.append('ADR-%03d: replaced by an entry that is not a later one' % n)
+        if archived and ARCHIVE_ROW not in read(root, GUIDE).splitlines():
+            errors.append('%s: the role table needs this row, word for word: %s' % (GUIDE, ARCHIVE_ROW))
         listed = {int(n) for n in LINE.findall(head)}
         if listed != {n for n, _ in archived}:
             errors.append('%s: on the short list or in %s, not in both' % (names(listed ^ {n for n, _ in archived}), ARCHIVE))
