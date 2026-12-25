@@ -968,7 +968,13 @@ def _cmd_auto_balloons(doc, args):
 def _cmd_move_balloon(doc, args):
     if not args.get('id'):
         raise ValueError('id is required')
-    return _cmd_place_balloon(doc, args)
+    _sheet, el = find_element(doc, args['id'])
+    at = el and (el.get('x'), el.get('y'))
+    out = _cmd_place_balloon(doc, args)
+    _sheet, el = find_element(doc, args['id'])
+    if at and at != (el.get('x'), el.get('y')):
+        el['by_hand'] = True            # the engineer chose this spot: the bubble stays with its part (partpick.rejoin)
+    return out
 
 
 def _cmd_delete_balloon(doc, args):

@@ -1916,6 +1916,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Out of date (ADR-114): a new plan, direction or display draws the view again; a changed model (another STEP
     fingerprint) leaves it blank with "Out of date: model or explode plan changed" until the editor's planner runs
     on the new copy, then `replan_exploded` gives every such view the new plan of its variant (hand lines stay).
+    Since 2026-12-25 it is blank only when the other views show another model than it does. After one Undo of a Rebuild every
+    view shows the earlier model again, this one too (it came back empty in work Fusion); Checks still says that the model changed.
   - Phase 2 (later) edits the same plan the drawing keeps and also writes sparkCAD's explode file. ADR-108 said Phase
     3 reads that file. It is made by the same planner from the same kind of copy, so it holds the same steps by
     construction, but a drawing made from Fusion has no vault copy yet and its part ids are the server's, not the
@@ -2070,7 +2072,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Since 2026-12-25 (found in work Fusion on ASY-0029 and ASY-0052: one block moved 25 mm, Rebuild, and its balloon's arrow stayed where the block had been): a balloon goes by its part, not by
   a spot. Its record keeps the part's place in the file and a point on it, and both can change with the model. So each time a view gets new lines, in an exploded view when its new plan is
   drawn, `partpick.rejoin` looks which part is under each arrow. One that is not on its own BOM item goes to that item's best spot. Its bubble, when the program placed it, goes
-  along to a free spot, and so does one that a part now covers; a bubble the engineer placed stays. All in the Rebuild's one undo step. A part that does not show in the view any more: a line in Checks, never a silent arrow.
+  along to a free spot, and so does one that a part now covers; a bubble the engineer placed or dragged keeps its distance from its arrow, and takes a free spot only when a part or the
+  edge of the paper is there. The picture of the parts is centred on what shows: before, one end of an exploded view could be cut off it and count as free paper. All in the Rebuild's one undo step. A part that does not show in the view any more: a line in Checks, never a silent arrow.
   Tests: `tests/test_balloons_follow_parts.py`.
 
 ## ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD (2026-12-12, Daniel; replaces ADR-130 and ADR-128's view-only mode)

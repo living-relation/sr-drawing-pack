@@ -38,12 +38,17 @@ def update_views(doc, step, workers=None, features=None):
     from .engines import display_of, get_engine, small_part_pct
     from .project import is_view_name
     from .section import project_section, section_plane
+    from .partpick import balloon_tip, put_back, rejoin
     from .viewsheet import mark_view_stale, register_view_geometry, view_geometry
     pct = small_part_pct(doc.properties.get('small_part_pct'))
     frames = _frames(doc)
     old_sizes, old_idx = {}, {}
     # Every annotation and child mark is up to date with the old lines before they change.
     A.reanchor(doc)
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            if el.get('type') == 'balloon' and el.get('link'):
+                el['ax'], el['ay'] = (round(c, 4) for c in balloon_tip(doc, el))      # its bubble keeps this distance (partpick.rejoin)
     todo = {}
     for vid, (sheet, el) in frames.items():
         geom = view_geometry(el.get('geom'))
@@ -106,7 +111,6 @@ def update_views(doc, step, workers=None, features=None):
         for k in ('kept', 'moved', 'lost'):
             report[k].extend(got[k])
     A.reanchor(doc)
-    from .partpick import put_back, rejoin
     found = {vid: rejoin(step, doc, vid) for vid in frames if vid not in waiting}
     off = [i for vid, got in found.items() for i in put_back(doc, vid, got)]
     report['bubbles'] = {vid: got[''] for vid, got in found.items() if got.get('')}      # the session finds these bubbles a free spot
