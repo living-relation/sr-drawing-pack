@@ -223,6 +223,13 @@
   #vault-bought-list { max-height: 9rem; overflow-y: auto; margin: 4px 0; padding-left: 20px; }
   .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   #sm-dialog { max-width: 30rem; }
+  #bom-dialog { width: 640px; }
+  #bom-dialog-lists { max-height: 52vh; overflow-y: auto; }
+  #bom-dialog h3 { font-size: 13px; margin: 8px 0 4px; }
+  #bom-dialog table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  #bom-dialog th, #bom-dialog td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  #bom-dialog tr.sub td { font-weight: 600; }
+  #bom-dialog details { margin-top: 10px; }
   body.proc-first #sheet { visibility: hidden; }
   #sm-dialog label { display: block; margin: 6px 0; }
   .step-other input { width: 70%; }
@@ -619,6 +626,7 @@
         <ul id="bom-review"></ul>
         <div class="actions"><button id="bom-review-all" type="button"><svg class="ic"><use href="#i-ok"/></svg><span>Mark all checked</span></button></div>
       </div>
+      <p id="bom-waits" class="muted" title="This list shows the parts inside the sub-assemblies. Rebuild shows the new list first, one row for each sub-assembly" hidden>Old list of every part: click Rebuild</p>
       <details class="sec" id="s-bom-item" open>
         <summary title="Grey cells come from the part file: change them in the model, then click Rebuild">Item</summary>
         <div class="bom-item"><img id="thumb" alt=""><p id="part" class="muted"></p></div>
@@ -854,6 +862,23 @@
     <div class="actions">
       <button id="sm-ok" type="button" class="primary">Use this</button>
       <button value="cancel">Later</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="bom-dialog">
+  <form method="dialog">
+    <h2>New parts list</h2>
+    <p id="bom-dialog-text"></p>
+    <div id="bom-dialog-lists">
+      <h3>New list</h3>
+      <table><thead><tr><th>Item</th><th>Qty</th><th>Number</th><th>Description</th></tr></thead><tbody id="bom-dialog-new"></tbody></table>
+      <details><summary id="bom-dialog-gone-head"></summary>
+      <table><thead><tr><th>Was item</th><th>Qty</th><th>Number</th><th>Description</th></tr></thead><tbody id="bom-dialog-gone"></tbody></table></details>
+    </div>
+    <p id="bom-dialog-typed" class="bad" hidden></p>
+    <div class="actions">
+      <button id="bom-dialog-ok" type="button" class="primary">Use the new list</button>
+      <button value="cancel">Keep the old list</button>
     </div>
   </form>
 </dialog>

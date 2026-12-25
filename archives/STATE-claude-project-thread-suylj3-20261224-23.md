@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
-Last_Verified_SHA: cbea5b9
+Last_Verified_SHA: 61f4548
 Updated: 2026-12-24 -- Claude Code: a tolerance and the engineer's own words on every kind of size, in the editor (ADR-295)
 
 ## Current Goal

@@ -115,6 +115,15 @@ def vault_stops(doc):
             % ('' if len(items) == 1 else 's', _some(items))]
 
 
+def blank_views(doc):
+    """[(sheet, view, line)]: views that print "Out of date" in place of their lines (ADR-114). They stop Save to vault."""
+    from sheet2d.render import out_of_date
+    many = len(doc.sheets) > 1
+    return [(sheet, el, '%s%s prints "Out of date", not the model' % (_name(doc, sheet, el), ' (sheet %d)' % (n + 1) if many else ''))
+            for n, sheet in enumerate(doc.sheets) for el in sheet.get('elements') or []
+            if el.get('type') == 'view' and out_of_date(doc, el)]
+
+
 def _typed_fasteners(doc):
     """One line for the screws, nuts and washers whose number is not SR Fastener's (ADR-201)."""
     from srdp_lifecycle.hardware import typed_fastener
@@ -270,7 +279,9 @@ def sheet_checks(ses, printed=()):
     drawing; each is listed, once."""
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
-    out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc) + _not_stainless(doc)
+    blank = [] if ses.views.busy() else blank_views(doc)       # while views are being drawn that is no news
+    out = [{'text': line, 'sheet': sheet.get('id'), 'id': el['id'], 'kind': 'view', 'rebuild': True} for sheet, el, line in blank]
+    out += no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc) + _not_stainless(doc)
     from sheet2d.partdims import SHEET, face_checks
     from sheet2d.smallsteps import step_checks
     for text, sheet, view, size in face_checks(doc):    # one click adds the size where the sheet can hold it (ADR-248)
