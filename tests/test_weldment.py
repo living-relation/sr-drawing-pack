@@ -125,6 +125,16 @@ def test_the_drawing_check_asks_for_weld_symbols():
     doc = execute(doc, 'place_weld', dict(SYMBOL, size=0.125))['document']
     assert not any('weld symbol' in w for w in document_warnings(DrawingDocument.from_dict(doc)))
 
+def test_the_checks_tab_lists_what_the_weldment_leaves_open():
+    """The engineer sees them in the editor, not only in the `check` command (go-live's look, 2026-12-25)."""
+    from drawing_editor.session import Session
+
+    def said(doc):
+        return [t for t in Session(doc).scene()['model_checks'] if 'weld' in t]
+    assert said(_weldment()) == ['This weldment has no weld symbol yet']
+    assert said(execute(_weldment(), 'place_weld', dict(SYMBOL, size=0.125))['document']) == []
+    assert said(_assembly()) == []
+
 
 # ---- the pieces, measured on solids ----
 def _solids():

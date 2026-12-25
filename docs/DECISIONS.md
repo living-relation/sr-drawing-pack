@@ -2859,7 +2859,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - **Weld symbols** ISO 2553 system B: fillet, square, V, bevel; arrow, other or both sides; size letter z, a (mm
     drawings only) or s; intermittent, all around, field, flat, places, process number. The arrow is tied to the model
     (ADR-135). They go only on a weldment drawing.
-  - **Drawing check:** no weld symbol, a fillet without a size, a piece without a material.
+  - **Drawing check:** no weld symbol, a fillet without a size, a piece without a material. The Checks tab lists them too, since 2026-12-25; they stop no save.
 - Addendum 2026-12-22 (a tube frame from live Fusion: every length, angle and profile right): pieces of the same material as
   the whole design had no material in the cut list and were flagged with no way out, since Fusion cannot tell a chosen
   material from the default. The cut list prints it and the drawing check asks for a look; the BOM keeps its rule.
@@ -5339,10 +5339,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - The question has tick boxes and a box for any other step. They print in the order ticked, in one PROCESS note. **Pick steps…** beside the note opens it again.
   - Each step is saved on its own with the note, so a second tolerance column can be added later. Typed words are read into steps; words that name no process stay with the step before ("MJF, PA12").
-  - The tolerance block stays as it is: one set of rows, the looser value on each row.
+  - The tolerance block stays as it is: one set of rows, the looser value on each row. A cut from plate over .13 in thick keeps its looser rows when a second step such as milling is ticked (2026-12-25: the
+    thickness was dropped, so a 10 mm plate cut and milled printed 0.3 where the cut alone prints 0.8). A cut tube still counts as no plate.
+  - The question can open before the model's shape is read. The suggestion gets its star once it is, unless the engineer has already ticked or typed something (2026-12-25).
   - A sheet metal part, whose cut and bends are answered elsewhere, can now add a step such as milling. It is not asked.
 - Rejected for now: a column per process and a drawing per process. handbuilt-cad decides both first (the template changes there first).
-- Tests: `tests/test_part_guess_and_browse.py`.
+- Tests: `tests/test_part_guess_and_browse.py`, `tests/test_cut_only_block.py`, `tests/test_process_blocks.py`.
 - Reopen if: handbuilt-cad's layout for two sets of tolerances is in.
 
 ## ADR-315: A part drawing says nothing about what goes into a hole (2026-12-24, Daniel in words; replaces ADR-266's press-in parts and ADR-270; changes ADR-272, ADR-274)
@@ -5364,7 +5366,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - The standing rule: SR Drawing shows what is in the model. It never assumes a tolerance, a size, a hole's use or anything else the engineer decides. What isn't in the model isn't drawn, or the engineer types it.
   - The process stays a suggestion in the picker, marked as one (E8a), but nothing prints until the engineer presses Use these. Until then the tolerance block has no rows: it prints
-    TOLERANCES: NOT SET, PROCESS NOT PICKED, on a PDF too. Checks says so, and Save to vault stops. The general rows would be a tolerance nobody chose. A process written in the part's description counts as chosen: the engineer wrote it.
+    TOLERANCES: NOT SET, PROCESS NOT PICKED, on a PDF too. Checks says so, and Save to vault stops. The general rows would be a tolerance nobody chose.
+    This is about a part. An assembly is made by no one process, so it keeps handbuilt-cad's general block (DRAWING-RULES 58, ADR-208). A process written in the part's description counts as chosen: the engineer wrote it.
   - SR Export's hole callout for a tapped hole gives the size the hole is modeled at, not the thread table's drill. The table's drill stays in the data file under its own field, with its source.
   - Words on screen: a part has a part number and a description; "name" only for a file name. Code names and saved data keep theirs.
 - Rejected: dropping the suggestion (the owner chose it, E8a); treating a process in the file name or the material as chosen.

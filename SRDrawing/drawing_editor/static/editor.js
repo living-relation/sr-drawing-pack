@@ -1774,6 +1774,25 @@ function procAsk() {
   $('sm-ok').textContent = 'Use these';
   $('sm-dialog').returnValue = '';
   if (!$('sm-dialog').open) $('sm-dialog').showModal();
+  clearTimeout(procTimer);
+  if (p.reading) procTimer = setTimeout(procRead, 700);
+}
+
+// The question opens while the model's shape is still being read: the suggestion gets its star once it is there, unless
+// the engineer has already ticked or typed something (ADR-314).
+var procTimer = null;
+
+function procRead() {
+  queue = queue.then(function () {
+    return fetch('/api/scene').then(function (r) { return r.json(); }).then(function (next) {
+      if (!next.process || !scene.process || scene.process.text) return;
+      scene.process = next.process;
+      processRows();
+      if (next.process.reading) { procTimer = setTimeout(procRead, 1500); return; }
+      if (next.process.suggested && $('sm-dialog').open && $('sm-ok').getAttribute('data-key') === PROC_KEY && !procPicked.length &&
+          !$('sm-step-other').value) procAsk();
+    });
+  }).catch(function () { procTimer = setTimeout(procRead, 2000); });
 }
 
 $('sm-choices').addEventListener('change', function (e) {
