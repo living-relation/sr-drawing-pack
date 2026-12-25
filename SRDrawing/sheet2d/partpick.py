@@ -212,11 +212,13 @@ def picture(step, doc, el, geom):
 
 
 def parts_shown(step, doc, el, geom):
-    """[{'index', 'name', 'px', 'u', 'v', 'edge'}] for every part that shows in the view as it is drawn (an exploded view's
+    """[{'index', 'name', 'px', 'u', 'v', 'edge', 'clear'}] for every part that shows in the view as it is drawn (an exploded view's
     parts where they were moved to), the one that shows most first: what leader_tips needs."""
     from vieweng.owners import MIN_PX, _tips
     ids, extent, names = picture(step, doc, el, geom)
-    return tell_apart(step, doc, _tips(ids, extent, names, MIN_PX))
+    keys = [bom_key_of(doc, name) or i for i, name in enumerate(names_apart(step, doc, names))]
+    rows = {key: i for i, key in enumerate(dict.fromkeys(keys))}
+    return tell_apart(step, doc, _tips(ids, extent, names, MIN_PX, [rows[key] for key in keys]))
 
 
 def leader_tips(doc, el, geom, parts, only=None, outer=False):
@@ -225,7 +227,8 @@ def leader_tips(doc, el, geom, parts, only=None, outer=False):
     spread at least 4 mm from the other tips where the part allows (`autodraft.choose_anchors`); a part with no such line
     keeps a point well inside its colour. A part placed more than once takes the copy that shows most. only: just these
     names. outer: the point of each part nearest the view's frame instead, so in an exploded view a leader comes in from
-    outside and does not cross the part next to it (never from below, where the caption is)."""
+    outside and does not cross the part next to it (never from below, where the caption is); the parts and copies with an
+    outline clear of every other part come first."""
     from .annotate import scale_value
     from .autodraft import BAL_MIN_PTS, PointGrid, choose_anchors, line_points, on_line_candidates, view_transform
     from .model import find_element, resolved_view, sheet_scale
@@ -238,7 +241,7 @@ def leader_tips(doc, el, geom, parts, only=None, outer=False):
         pts = line_points(geom, s)
         grid = PointGrid([to_sheet(u, v) for u, v in pts], 1.0) if len(pts) else None
     tips, cands = {}, {}
-    for part in parts or []:
+    for part in sorted(parts or [], key=lambda p: outer and not p.get('clear')):
         name = (part.get('name') or '').strip()
         if not name or name in tips or (only is not None and name not in only):
             continue

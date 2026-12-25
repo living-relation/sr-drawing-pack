@@ -3329,6 +3329,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision: before drawing, the engine reads the free memory, keeps 2 GB of it for Fusion and the editor, and draws as many
   views at once as fit (always at least one). A small model is drawn as fast as before where memory allows.
 - Checked: AOI previews, all eight in 60 s, 10.1 GB at the most for everything running (before: over 12.8 GB, then ended).
+- Added 2026-12-24 (a real machine, 0.97 million triangles, 3.7 GB for its front view): the depth window is closed once its picture is
+  copied, and line samples are tested a million at a time. The front view takes 2.7 GB, with every line the same.
 - Not covered: two runs that start at the same moment both count the same free memory.
 - Tests: `tests/test_view_memory.py`.
 - Reopen if: a PC still runs out of memory while previews are drawn.
@@ -3627,8 +3629,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     twice. A part under 3 % of the size of the largest one beside it gets a view of its own; views of up to 3 items share half a sheet.
   - An item gets its balloon once, in the first of these views that can show it. All views are one Undo.
   - A caption that would sit under balloons or their lines moves below them. Its width is now measured, not estimated.
+- Update 2026-12-25 (a real machine and its enclosure, 6 and 7 rows by ADR-317): on an exploded view a leader ends on an edge with
+  no other item within about 1 mm, on the part or copy of the row that has one. Before, two leaders of seven ended in the gap
+  between two parts. A view title wider than 110 mm goes over more lines; a long sub-assembly name ran over the border.
 - Limits: 40 and 20 are our picks for what stays readable on an 11x17 sheet. A subassembly inside a subassembly has no view of its own.
-- Tests: `tests/test_first_explode.py`. Pictures: `renders/2026-12-22-aoi-exploded-sheets/`.
+- Tests: `tests/test_first_explode.py`, `tests/test_balloon_tips_clear.py`. Pictures: `renders/2026-12-22-aoi-exploded-sheets/`.
 - Reopen if: engineers want the sheets in build order, or find 40 balloons too many.
 
 ## ADR-206: A dimension goes where its feature can clearly be seen (2026-12-22, Daniel in words; continues ADR-160, ADR-190)
