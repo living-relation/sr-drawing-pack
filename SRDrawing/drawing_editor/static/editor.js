@@ -376,6 +376,8 @@ function onDown(e) {
   if (!revTool && notesDown(svg, e)) { e.preventDefault(); return; }
   var ordHit = e.target.closest('[data-ord]');
   if (ordHit && !revTool) { drag = {mode: 'ord', i: +ordHit.getAttribute('data-ord'), start: point(svg, e)}; e.preventDefault(); return; }
+  var sizeHit = e.target.closest('[data-size]');
+  if (sizeHit && !revTool) { sizeOpen(sizeHit.getAttribute('data-size')); e.preventDefault(); return; }
   var dimHit = e.target.closest('[data-dim]');
   var noteHit = e.target.closest('[data-note]');
   var weldHit = e.target.closest('[data-weld-id]');
@@ -2355,20 +2357,43 @@ function dimOverlay(svg) {
     r.appendChild(t);
     g.appendChild(r);
   });
+  // the sizes the drawing writes by itself: tables, slots, radii, the flat pattern (ADR-295). An ordinate has its own menu.
+  var named = {};
+  (scene.ordinates || []).forEach(function (o) { named[o.size] = true; });
+  (scene.sizes || []).forEach(function (d) {
+    if (named[d.id]) return;
+    var r = document.createElementNS(NS, 'rect');
+    r.setAttribute('class', 'dimhit fixed' + (d.id === selDim ? ' sel' : ''));
+    r.setAttribute('x', d.box[0]);
+    r.setAttribute('y', H - d.box[3]);
+    r.setAttribute('width', Math.max(0.5, d.box[2] - d.box[0]));
+    r.setAttribute('height', Math.max(0.5, d.box[3] - d.box[1]));
+    r.setAttribute('data-size', d.id);
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = d.text + ': click for tolerance and text';
+    r.appendChild(t);
+    g.appendChild(r);
+  });
   (scene.ordinates || []).forEach(function (o, i) {
     if (!o.box) return;
     var r = document.createElementNS(NS, 'rect');
-    r.setAttribute('class', 'dimhit');
+    r.setAttribute('class', 'dimhit fixed' + (o.size === selDim ? ' sel' : ''));
     r.setAttribute('x', o.box[0]);
     r.setAttribute('y', H - o.box[3]);
     r.setAttribute('width', Math.max(0.5, o.box[2] - o.box[0]));
     r.setAttribute('height', Math.max(0.5, o.box[3] - o.box[1]));
     r.setAttribute('data-ord', i);
     var t = document.createElementNS(NS, 'title');
-    t.textContent = o.name + ' ' + o.text + ': click to rename or hide';
+    t.textContent = o.name + ' ' + o.text + ': click for its name, tolerance and text';
     r.appendChild(t);
     g.appendChild(r);
   });
+}
+
+function sizeOpen(id) {
+  selDim = id;
+  draw();
+  showTab('props', true);
 }
 
 // One named dimension of the Dimensions sheet (ADR-160): its name typed in place, ours back, or hidden. The distance
@@ -2379,6 +2404,7 @@ function ordMenu(o, x, y) {
     '<label class="ctx-field">Name <input id="ord-name" type="text" maxlength="24" value="' + esc(o.name) + '"></label>' +
     '<button type="button" data-act="ok">Rename</button>' +
     '<button type="button" data-act="auto"' + (o.name === o.auto ? ' disabled' : '') + '>Back to ' + esc(o.auto || 'no name') + '</button>' +
+    '<button type="button" data-act="tol">Tolerance and text…</button>' +
     '<button type="button" data-act="hide">Hide this dimension</button>';
   menu.hidden = false;
   menu.style.left = Math.min(x, window.innerWidth - 230) + 'px';
@@ -2401,6 +2427,7 @@ function ordMenu(o, x, y) {
     var act = ev.target.getAttribute('data-act');
     if (!act) { ev.stopPropagation(); return; }
     if (ev.target.disabled) return;
+    if (act === 'tol') { menu.hidden = true; sizeOpen(o.size); return; }
     done(act === 'ok' ? {name: input.value} : act === 'auto' ? {name: null} : {hidden: true});
   };
 }
@@ -2417,16 +2444,19 @@ function dimPanel() {
     : 'Drawn by an older version: an overall size or a hole callout can be wrong';
   var dim = (scene.dimensions || []).filter(function (d) { return d.id === selDim; })[0];
   var hole = (scene.callouts || []).filter(function (d) { return d.id === selDim; })[0];
-  if (!dim && !hole) { selDim = null; $('dim-tools').hidden = true; return; }
+  var size = (scene.sizes || []).filter(function (d) { return d.id === selDim; })[0];
+  if (!dim && !hole && !size) { selDim = null; $('dim-tools').hidden = true; return; }
+  $('dim-delete').hidden = !!size;      // it comes from the model
   // a hole callout's decimals follow the drawing; an angle has no second unit
   ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).parentNode.hidden = !dim || (dim.measure === 'angle' && id !== 'dim-dec'); });
   $('s-dim').hidden = !dim;
   $('dim-tools').hidden = false;
-  $('dim-text').textContent = (dim || hole).text + ((dim || hole).lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
+  var item = dim || hole || size;
+  $('dim-text').textContent = item.text + (item.lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
   dimArcEnds(dim);
-  dimTolShow(dim || hole, !dim);
+  dimTolShow(item, !dim || dim.measure === 'chamfer');
   ['before', 'after', 'below'].forEach(function (k) {
-    if (document.activeElement !== $('dim-' + k)) $('dim-' + k).value = (dim || hole)[k] || '';
+    if (document.activeElement !== $('dim-' + k)) $('dim-' + k).value = item[k] || '';
   });
   if (dim) {
     $('dim-alt').value = dim.alt_units || '';
@@ -2437,6 +2467,7 @@ function dimPanel() {
 }
 
 function dimDelete() {
+  if ((scene.sizes || []).some(function (d) { return d.id === selDim; })) return;
   var hole = (scene.callouts || []).some(function (c) { return c.id === selDim; });
   var id = selDim;
   selDim = null;
@@ -3815,6 +3846,8 @@ $('bolt-circle').addEventListener('click', function () { if (bc) { bcStop(); say
 function sheetMenu(svg, e) {
   var ordHit = e.target.closest('[data-ord]');
   if (ordHit) { ordMenu(scene.ordinates[+ordHit.getAttribute('data-ord')], e.clientX, e.clientY); return; }
+  var sizeHit = e.target.closest('[data-size]');
+  if (sizeHit) { sizeOpen(sizeHit.getAttribute('data-size')); return; }
   var dimHit = e.target.closest('[data-dim]');
   var noteHit = e.target.closest('[data-note]');
   var weldHit = e.target.closest('[data-weld-id]');
@@ -3900,15 +3933,25 @@ function dimTolFields(kind) {
   $('dim-tol-b-t').textContent = fit ? 'Lower' : '−';
 }
 
-function dimTolShow(dim, hole) {
-  var row = $('dim-tol-row');
-  row.hidden = dim.measure === 'chamfer' || !!dim.threaded;     // a thread's fit is its class
-  if (row.hidden) return;
-  var angle = dim.measure === 'angle';
+// A callout has more than one number (a hole and its depth): the engineer picks which one the tolerance is for (ADR-295).
+var dimPart = {id: null, part: null};
+
+function dimTolShow(dim, noBox) {
+  var parts = dim.parts || [];
+  $('dim-tol-row').hidden = !parts.length;
+  if (!parts.length) return;
+  if (dimPart.id !== dim.id || !parts.some(function (p) { return p.id === dimPart.part; })) dimPart = {id: dim.id, part: parts[0].id};
+  var part = parts.filter(function (p) { return p.id === dimPart.part; })[0];
+  $('dim-tol-part-l').hidden = parts.length < 2;
+  $('dim-tol-part').innerHTML = parts.map(function (p) {
+    return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>';
+  }).join('');
+  $('dim-tol-part').value = part.id;
+  var angle = part.angle;
   Array.prototype.forEach.call($('dim-tol-kind').options, function (o) {
-    o.hidden = o.disabled = (o.value === 'basic' && (hole || angle)) || (angle && /^(fit|fit_tol|tol_only)$/.test(o.value));
+    o.hidden = o.disabled = (o.value === 'basic' && (noBox || angle)) || (angle && /^(fit|fit_tol|tol_only)$/.test(o.value));
   });
-  var t = dim.tol || null, kind = dimTolKind(t);
+  var t = part.tol || null, kind = dimTolKind(t);
   if (document.activeElement !== $('dim-tol-kind')) $('dim-tol-kind').value = kind;
   dimTolFields(kind);
   var a = '', b = '';
@@ -3933,11 +3976,16 @@ function dimTolApply() {
     tol = {kind: 'fit', cls: cls, show: kind};
     if (kind !== 'fit') { if (a === '' || b === '') return; tol.upper = +a; tol.lower = +b; }
   }
-  run('set_dimension_tol', {id: selDim, tol: tol}, function (r) {
+  run('set_dimension_tol', {id: selDim, part: dimPart.part, tol: tol}, function (r) {
     if (r.same_as_block) say('Same as the title block, so it is not printed twice.');
   });
 }
 
+$('dim-tol-part').addEventListener('change', function (e) {
+  dimPart.part = e.target.value;
+  e.target.blur();
+  dimPanel();
+});
 ['dim-tol-kind', 'dim-tol-a', 'dim-tol-b', 'dim-tol-cls'].forEach(function (id) {
   $(id).addEventListener('change', dimTolApply);
 });
