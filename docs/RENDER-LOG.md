@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-25 · ADR-327 · a bend's radius once, in the note
+- Folder: `2026-12-25-bend-radius-once/`: `dimensions-sheet.png` (before and after, a made-up bent plate with one flange at 45 degrees and one at 90).
+- Result: `2X R2.0 INSIDE` and `2X R3.5 OUTSIDE` are gone from the Dimensions sheet; the bend note gives R2.0 INSIDE. Cloud, not tried in Fusion.
+
 ## 2026-12-24 · ADR-308 · slots and cut-outs of a bent part on the flat pattern
 - Folder: `2026-12-24-cutouts-on-flat/`: `cuts-before-after.png` (a made-up bent part with two slots, a rectangle and an L-shaped cut-out; the flat pattern sheet).
 - Result: a slot was placed by both round ends and a rectangle by four edges with no callout; now each has one callout and one place. The extra sheet that gave only bend radii is gone. Cloud, not tried in Fusion.
