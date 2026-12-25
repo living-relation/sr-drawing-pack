@@ -534,7 +534,7 @@ def rejoin(step, doc, vid, reach_px=6):
             by = [round(tip['x'] - float(b['ax']), 4), round(tip['y'] - float(b['ay']), 4)]
             if b['id'] not in bubbles and (ours or covered(b, *by)):
                 bubbles.append(b['id'])
-        elif not b.get('off') and (link['solid'] == solid if link else not any(a.get('lost') for a in (b.get('anchors') or {}).values())):
+        elif not b.get('off') and (link is None or link['solid'] == solid) and not any(a.get('lost') for a in (b.get('anchors') or {}).values()):
             continue
         out[b['id']] = {'link': link_for(doc, el, geom, solid, u, v), 'by': by}
     if bubbles:
@@ -544,6 +544,7 @@ def rejoin(step, doc, vid, reach_px=6):
 
 def put_back(doc, vid, found):
     """What rejoin found, on the balloons of view `vid` of `doc`. Returns the ids whose part does not show."""
+    from .anchors import _snapshot, view_place
     from .model import find_element
     off = []
     for b in find_element(doc, vid)[0].get('elements') or []:
@@ -551,16 +552,19 @@ def put_back(doc, vid, found):
         if not got:
             continue
         b.pop('off', None)
+        b.pop('anchors', None)                  # tied to the part from now on, no more to a line of the view
         if got.get('off'):
             b['off'] = True
             off.append(b['id'])
             continue
         b['link'] = got['link']
-        if got['by']:
-            b['x'], b['y'] = round(float(b['x']) + got['by'][0], 4), round(float(b['y']) + got['by'][1], 4)
-        for key in ('bind', 'anchors'):         # tied to the part from now on, no more to a line of the view
-            b.pop(key, None)
         tip = tip_of(doc, b['link'])
         if tip is not None:
+            if got['by']:                       # from where its arrow is now: new lines may have moved both since rejoin looked
+                b['x'], b['y'] = (round(float(b[k]) + t - float(b['a' + k]), 4) for k, t in zip('xy', tip))
             b['ax'], b['ay'] = (round(c, 4) for c in tip)
+        b.pop('bind', None)
+        place = view_place(doc, *find_element(doc, vid))
+        if place is not None:
+            b['bind'] = _snapshot(place)        # and its bubble goes along when the engineer moves the view
     return off

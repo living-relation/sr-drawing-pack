@@ -20,7 +20,7 @@ from sheet2d.formats import template_for
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
-from . import agent, arrange, bom_change, docio, explode_panel, exports, first_explode, fusion_link, links, palette_panel, view_jobs
+from . import agent, arrange, bom_change, docio, explode_panel, exports, first_explode, fusion_link, grown, links, palette_panel, view_jobs
 from .freeplace import free_centre
 
 UNDO_DEPTH = 50
@@ -70,6 +70,7 @@ READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
                      'open_vault_window', 'vault_items', 'model_opening')
 NOTHING_NEW = 'Nothing changed in the model.'
+NOT_SHOWN = 'The model changed, but nothing that this drawing shows.'
 TITLE_WORDS = {'pn': 'part number', 'title': 'description', 'material': 'material'}      # the title block's, from the model
 SKETCH_NEW = 'The "Cut file" sketch changed.'       # the shape did not (ADR-319)
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
@@ -111,6 +112,7 @@ class Session(object):
         self.rebuild = fusion_link.Rebuild(self)     # the Rebuild button (ADR-298)
         self.join = False        # a Rebuild put the model's data in; its views belong to the same undo step
         self.rebuild_from = None        # the drawing the last Rebuild (or new list) started from, as the undo stack holds it
+        self.refit = set()              # exploded views planned again that may take another scale when they outgrew their sheet
         self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
@@ -301,15 +303,19 @@ class Session(object):
         from generate_sheet import _belongs, start_step_copy
         if (self.path or '') != drawing or self.view_only():
             return {'problem': 'Another drawing was opened meanwhile. Click Rebuild again.'}
-        before, made_from, shop = copy.deepcopy(self.doc), copy.deepcopy(self._made_from()), self._shop()
+        from srdp_lifecycle.part_numbers import shared_notes
+        before, made_from, shop, stamp = copy.deepcopy(self.doc), copy.deepcopy(self._made_from()), self._shop(), self.read_stamp()
         if self.path:
             _belongs(folder, self.path)
         if not self.new_read(folder, self.path):
             return {'problem': 'The model from Fusion could not be read. Click Rebuild again.'}
         start_step_copy(folder)
-        said = [self._rebuild_step(before, made_from), self._shop_news(shop)]
+        said = [self._rebuild_step(before, made_from), self._shop_news(shop)] + \
+            [text for _name, text in shared_notes((self.read_work or {}).get('records') or [])[:1]]        # a number that is not taken
         self._look_at_rev()
-        return {'said': ' '.join(t for t in said if t and not (t in (NOTHING_NEW, SKETCH_NEW) and said[1]))}
+        if said[0] == NOTHING_NEW and stamp and self.read_stamp() not in ('', stamp):
+            said[0] = NOT_SHOWN
+        return {'said': ' '.join(t for t in said if t and not (t in (NOTHING_NEW, NOT_SHOWN, SKETCH_NEW) and any(said[1:])))}
 
     def _shop_news(self, was):
         """What this read did for the part's shop file, when that is news (ADR-311): a sketch named "Cut file" changes nothing
@@ -660,7 +666,16 @@ class Session(object):
             el['x'], el['y'] = round(cx - float(el['w']) / 2.0, 4), round(cy - float(el['h']) / 2.0, 4)
         doc = _reanchored(doc)
         self.doc = self.balloons_back(doc, el['id'], balloons) if balloons else doc
+        if el.get('kind') == 'exploded':
+            self.doc = self._exploded_in(self.doc, el['id'])
         self.dirty = True
+
+    def _exploded_in(self, doc, vid):
+        """Exploded view `vid` shows the changed model now: it fits its sheet again, and what is new has its balloon."""
+        if vid in self.refit:
+            self.refit.discard(vid)
+            doc = grown.fit_again(self, doc, vid)
+        return grown.new_balloons(self, doc)
 
     def balloons_back(self, doc, vid, found):
         """Balloons whose part is elsewhere in view `vid` now, back on it, those partpick.rejoin says with their bubble on a free spot."""
@@ -1244,18 +1259,18 @@ class Session(object):
             # The agent helpers (ADR-144): a batch of these same commands, and read-only questions about the sheet.
             return agent.run(self, name, a)
         if name == 'drag_view':
-            result = self._edit(lambda d: links.drag_view(d, a['id'], a['dx'], a['dy']))
+            result = self._edit(lambda d: self._by_hand(*links.drag_view(d, a['id'], a['dx'], a['dy']), ids=[a['id']]))
             self.selected_view = a['id']
             return result
         if name == 'move_items':
-            return self._edit(lambda d: arrange.move_items(d, a['ids'], a['dx'], a['dy']))
+            return self._edit(lambda d: self._by_hand(*arrange.move_items(d, a['ids'], a['dx'], a['dy']), ids=a['ids']))
         if name == 'delete_items':
             result = self._edit(lambda d: arrange.delete_items(d, a['ids']))
             if self.selected_view in result['removed']:
                 self.selected_view = None
             return result
         if name == 'line_up':
-            return self._edit(lambda d: arrange.line_up(d, a['ids'], a['how']))
+            return self._edit(lambda d: self._by_hand(*arrange.line_up(d, a['ids'], a['how']), ids=a['ids']))
         if name == 'views_to_sheet':
             to = a['sheet']
             result = self._edit(lambda d: arrange.views_to_sheet(d, a['ids'], to, lambda now: (
@@ -1277,7 +1292,10 @@ class Session(object):
         if name == 'explode_plan':
             # The explode planner's answer from the page (ADR-123): kept for the panel, not a drawing edit.
             if a.get('error'):
-                return self.explode.plan_failed(a['error'])
+                failed = self.explode.plan_failed(a['error'])
+                if not self.views.updating:             # what waited for the exploded view goes on another one
+                    self.doc = grown.new_balloons(self, copy.deepcopy(self.doc))
+                return failed
             got = self.explode.set_plan(a.get('plan'))
             added = first_explode.add(self) if self.explode.planned() else None
             return dict(got, added=added) if added else got
@@ -2285,10 +2303,22 @@ class Session(object):
         self._views_in(old, result)
 
     def _uncovered(self, doc, result):
-        """The drawing with every automatic bubble clear of the parts and near its own."""
-        for vid, ids in result.pop('bubbles', {}).items():
-            doc = self._bubbles_clear(doc, vid, ids)
-        return doc
+        """The drawing with its generated views clear of each other, every automatic bubble clear of the parts and near its own, and a
+        balloon on what is new."""
+        bubbles = result.pop('bubbles', {})
+        far = grown.distances(doc)
+        doc, moved = grown.lay_out(doc)
+        doc = grown.sizes_clear(self, _reanchored(doc))
+        for vid in moved:
+            doc = grown.balloons_round(self, doc, vid, far)
+        for vid, ids in bubbles.items():
+            if vid not in moved:
+                doc = self._bubbles_clear(doc, vid, ids)
+        return grown.new_balloons(self, doc)
+
+    @staticmethod
+    def _by_hand(doc, result, ids):
+        return grown.by_hand(doc, ids), result
 
     def _views_in(self, old, result):
         """Every view is drawn from the model now. After a Rebuild the views and the model's data are one step."""
@@ -2309,6 +2339,11 @@ class Session(object):
         lines = self.old_lines
         if not result['updated']:
             return result
+        self.refit = grown.clear(self.doc, result['updated'])
+        if not self.views.on():
+            for vid in result['updated']:
+                self._fit(doc, links.find_view(doc, vid)[1])
+                doc = self._exploded_in(_reanchored(doc), vid)
         self._edit(lambda _doc: (doc, result))
         self.geom_undo[-1] = lines or None
         if after and not self.in_batch:

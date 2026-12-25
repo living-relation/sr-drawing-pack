@@ -27,8 +27,9 @@ import os
 import time
 
 import sheet_job
-from srdp_lifecycle import flow, materials, naming, part_numbers, preflight, shopfiles, vault_sync
+from srdp_lifecycle import existing, flow, materials, naming, part_numbers, preflight, shopfiles, vault_sync
 from srdp_lifecycle.own_record import WAIT
+from srdp_lifecycle.vault_client import VaultError
 
 ORDER = ('prepare', 'approve', 'rename', 'number', 'split', 'split_ask', 'list', 'capture', 'shop', 'done')
 
@@ -126,6 +127,17 @@ def _written(state, done, problems):
             return dict(state, cloud_since=since)
         late = True
     return dict(done, problems=list(state.get('problems') or []) + list(problems), cloud_since=None, cloud_late=late)
+
+
+def _records(side, data):
+    """The parts as they stand in Fusion now; a number this vault never gave out still counts as none (ADR-325)."""
+    return part_numbers.with_name_fields(part_numbers.without(side.records(), data.get('not_given') or ()))
+
+
+def _renumbered(records, numbers):
+    """What the drawing checks say about a part that gets a new number in place of one from another vault (ADR-325)."""
+    return [(r.get('name') or '', flow.NOT_GIVEN % r['not_given'] + 'it gets %s now' % numbers[r['id']])
+            for r in records if r.get('not_given') and numbers.get(r['id'])]
 
 
 def split_parts(records):
@@ -296,8 +308,8 @@ def _split(state, work, side):
         if waiting is not None:
             return waiting
         problems += not_saved
-    records = part_numbers.with_name_fields(side.records())
     data = flow.load_work(work)
+    records = _records(side, data)
     data.pop('folder', None)
     flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
                                number_problems=data['number_problems'] + problems))
@@ -313,9 +325,13 @@ def step(state, work, side, render_mode='Exact Lines'):
             read, parts = side.read_some()
             if read < parts:
                 return dict(state, start=read, of=parts)
+        design_id = side.file()
+        if design_id and not design_id.startswith('urn:'):      # a path: the first save is still on its way to the cloud
+            since = state.get('upload_since') or time.monotonic()
+            if time.monotonic() - since < CLOUD_WAIT_S:
+                return dict(state, upload_since=since)
         read = side.records()
         client, user, note = side.vault()
-        design_id = side.file()
         locked = side.locked() if hasattr(side, 'locked') else ''     # not checked out by this engineer (ADR-203)
         if locked:
             client, note = None, 'Nothing was changed in Fusion. ' + locked
@@ -326,9 +342,16 @@ def step(state, work, side, render_mode='Exact Lines'):
             return {'phase': 'solids_ask', 'start': 0,          # before a number is taken for it
                     'parts': [{'id': r['id'], 'name': r.get('name') or r.get('fusion_name') or '', 'solids': r['solids'],
                                'holds': r['holds_parts']} for r in ours]}
+        foreign = set()
+        if client is not None:
+            try:
+                foreign = part_numbers.never_given(read, client, existing.numbers(design_id).values())
+            except VaultError as e:         # no clear answer: a part of ours must not get a second number (ADR-325)
+                client, design_id, note = None, '', 'No part numbers were taken: %s.' % str(e).rstrip('.')
+        read = part_numbers.without(read, foreign)
         # number + description from the file name where Fusion's fields are blank
         numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user, design_id=design_id,
-                                          used=getattr(side, 'number_used', None))
+                                          used=getattr(side, 'number_used', None), foreign=foreign)
         # written once, with the new name (a write takes Fusion seconds)
         numbers = {} if locked else dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))
@@ -341,8 +364,8 @@ def step(state, work, side, render_mode='Exact Lines'):
         flow.write_work(work, {
             'records': records,
             'checks': preflight.check(records),
-            'numbers': numbers,
-            'number_problems': (state.get('solids') or []) + numbered['problems'] + part_numbers.shared_notes(read),
+            'numbers': numbers, 'not_given': sorted(foreign),
+            'number_problems': (state.get('solids') or []) + numbered['problems'] + _renumbered(read, numbers) + part_numbers.shared_notes(read),
             'vault_note': note or numbered['vault_note'],
             'vault_descriptions': vault_sync.kept(records, said), 'vault_drives': drives, 'vault_materials': changes,
             'render_mode': render_mode,
@@ -387,7 +410,7 @@ def step(state, work, side, render_mode='Exact Lines'):
         if hasattr(side, 'settle'):
             side.settle()
         data = flow.load_work(work)
-        records = vault_sync.mark(part_numbers.with_name_fields(side.records()), data.get('vault_descriptions'),
+        records = vault_sync.mark(_records(side, data), data.get('vault_descriptions'),
                                   data.get('vault_drives', False))
         records = vault_sync.mark_materials(records, data.get('vault_materials'))
         data.pop('folder', None)

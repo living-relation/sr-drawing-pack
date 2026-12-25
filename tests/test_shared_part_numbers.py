@@ -70,6 +70,22 @@ def test_a_copy_in_the_same_group_does_not_change_the_first_part():
     assert group.number == 'PRT-0050'
 
 
+@pytest.mark.parametrize('state, typed', [(('own', 'm1', '', ''), True), (('first', 'm1', '', ''), False), (('copy', 'm1', '', ''), False),
+                                          (('own', '', '', ''), False), (None, False)])
+def test_a_number_typed_over_in_fusion_is_called_that_and_not_shared(monkeypatch, state, typed):
+    """Work Fusion, 2026-12-25: PRT-0413 typed over to PRT-9413, and Checks blamed another file."""
+    from srdp_lifecycle import own_record
+
+    def look(_comp, _design):
+        if state is None:
+            raise RuntimeError('the cloud does not answer')
+        return state
+    monkeypatch.setattr(own_record, 'look', look)
+    records = lf.component_records(design('PLATE', Group('PRT-9413'), 'urn:one', vault_file='urn:one', vault_number='PRT-0413'))
+    (_name, text), = part_numbers.shared_notes(records)
+    assert 'stays PRT-0413' in text and ('changed by hand' in text and 'Put PRT-0413 back' in text) == typed == ('another file' not in text)
+
+
 def test_a_part_taken_out_of_the_group_gets_its_number_back_in_fusion():
     d = design('PLATE', Group(STAMP), 'urn:one', vault_file='urn:one', vault_number='PRT-0034')
     records = lf.component_records(d)
@@ -100,7 +116,7 @@ def test_a_linked_part_keeps_its_own_number_in_the_parts_list():
 
 
 def test_the_click_goes_on_and_the_editor_says_which_number_counts(tmp_path):
-    side = Side(tmp_path, FakeVault(tmp_path))
+    side = Side(tmp_path, FakeVault(tmp_path, ('ASY-0001', 'PRT-0034', 'PRT-0050')))
     side.pn = {'r': 'ASY-0001', 'b': 'PRT-0034'}
     records = side.records
     side.records = lambda: [dict(r, fusion_number='PRT-0050') if r['id'] == 'b' else r for r in records()]
