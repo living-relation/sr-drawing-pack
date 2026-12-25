@@ -5316,6 +5316,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/addins/srfastener/test_hole_pick.py`, `test_dialog_holes.py`; live: `dev/srfastener/fusion_hole_smoke.py`.
 - Reopen if: a real hole is read wrong, or Fusion makes a modeled thread's faces another way.
 
+## ADR-313: Sheet metal and weldment lines say only what the model or the engineer says (2026-12-24; follows handbuilt-cad's template rules 75, 76, 78, 79, 83, 85, 89, 91, 94, 96, 103 of that day; changes ADR-158, ADR-161, ADR-239)
+- Context: the rule of ADR-301. MATERIAL named a standard, a finish and a stock tolerance the model never gave; a radius Fusion did not give came from a table; every weldment named a weld process and a quality.
+- Decision:
+  - MATERIAL prints the model's own words with the gauge and the stock thickness. A standard only when the words, or the engineer's pick, name the grade. A stock tolerance only when every table of that metal agrees:
+    plain Steel prints its gauge and the model's own thickness with no tolerance, and Checks says why; 2xxx and 7xxx aluminum print none. No finish, temper, type or coating weight is added.
+  - An inside radius nobody read prints INSIDE RADIUS NOT READ FROM THE MODEL in the note, NOT READ in the bend table, and a dash for the allowance and deduction. The radius of the design's sheet metal rule is not a bend's radius, so it no longer stands in.
+  - K is the one of the design's sheet metal rule in Fusion and prints alone. With none, the usual one of the metal prints as ASSUMED, NOT FROM THE MODEL; copper has no usual one, so a dash prints.
+  - The grain arrow is drawn only when the engineer picks a direction (Sheet tab, Sheet metal). Before, the program picked one from the bends.
+  - The weld process and weld quality are two boxes on the Sheet tab, empty at first; each prints only when filled. The weld symbol key names no process, and the weld table prints a dash.
+  - Gone: SHOP MAY USE ITS OWN BEND DEDUCTION, EACH ITEM HAS ITS OWN PIECE DRAWING, and the note about parts bolted on after welding.
+- Rejected: keeping the old values as suggestions; asking a new question for each. The engineer can type over any note and size.
+- Tests: `tests/test_sheet_metal.py`, `tests/test_weldment.py`.
+- Reopen if: handbuilt-cad changes these rules.
+
 ## ADR-314: A part can be made in several steps, each saved on its own (2026-12-24, Daniel in words; changes ADR-166, ADR-221)
 - Context, the owner's words: "The how is this part made selector doesn't allow for parts that are more than one type." And: separate tolerances would mean separate drawings, but "I would only fall back to this
   if there's no way to fit both tolerance blocks into one."
@@ -5352,7 +5366,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Words on screen: a part has a part number and a description; "name" only for a file name. Code names and saved data keep theirs.
 - Rejected: dropping the suggestion (the owner chose it, E8a); treating a process in the file name or the material as chosen.
 - Tests: `tests/test_part_guess_and_browse.py`, `tests/addins/srexport/test_sidecar.py`.
-- Reopen if: the owner asks for it. Waiting on handbuilt-cad's rules: BACKLOG 2026-12-24 (ADR-301).
+- Reopen if: the owner asks for it. handbuilt-cad's own rules of the same day are copied by ADR-313.
 
 ## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
 - Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
