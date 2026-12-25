@@ -97,7 +97,7 @@ def _made(props):
         return ', '.join(w for w in ('weldment', note) if w), props.get('material'), None, None
     if P.kind(note) == 'harness':
         return None
-    return note, props.get('material'), props.get('thin_mm') if P.cut_process(note) else None, None
+    return note, props.get('material'), props.get('thin_mm') if P.is_plate_cut(note) else None, None
 
 
 def block_tiers(props):
