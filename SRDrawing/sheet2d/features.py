@@ -336,5 +336,5 @@ def is_fillet(idx, arc):
 
 def default_tol(doc):
     """handbuilt-cad rule (ADR-006, ADR-121): an assembly drawing's dimensions are reference sizes; a part's are
-    full dimensions under the general tolerance. An assembly is a drawing whose BOM has more than one row."""
-    return ({'kind': 'ref'}, 1) if len(doc.bom) > 1 else (None, None)
+    full dimensions under the general tolerance. An assembly is a drawing whose BOM has more than one row, or a sub-assembly on it."""
+    return ({'kind': 'ref'}, 1) if len(doc.bom) > 1 or any(row.get('sub') for row in doc.bom) else (None, None)

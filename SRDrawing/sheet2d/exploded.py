@@ -319,6 +319,40 @@ def step_sha(step):
     return _SHA[key]
 
 
+def same_model_again(doc, states, was, now):
+    """Fusion wrote the same model again (another time in the file, a linked file with a new name): the plans made for STEP
+    `was` are as good for STEP `now`, solid for solid, and so are the lines drawn from them. `states`: the drawing's saved
+    explode states. In place; True when something moved over (ADR-123)."""
+    from .detailview import detail_signature, detail_out_of_date, source_of
+    from .viewsheet import view_geometry, view_is_right
+    views = [el for sheet in doc.sheets for el in sheet.get('elements') or [] if el.get('type') == 'view']
+    mine = [el for el in views if el.get('kind') == 'exploded' and (el.get('explode') or {}).get('step') == was]
+    ids = {el['id'] for el in mine}
+    details = [el for el in views if el.get('kind') == 'detail' and (source_of(doc, el)[1] or {}).get('id') in ids
+               and view_geometry(el.get('geom')) is not None and not detail_out_of_date(doc, el)]
+    for el in mine:
+        geom, before = view_geometry(el.get('geom')), explode_signature(doc, el)
+        el['explode']['step'] = now
+        after = explode_signature(doc, el)
+        if geom is not None and geom.get('explode_sig') in (before, after):     # after: an undo to before the new file
+            geom['explode_sig'] = after
+            view_is_right(el['geom'])
+    for el in details:
+        view_geometry(el['geom'])['detail_sig'] = detail_signature(doc, el)
+        view_is_right(el['geom'])
+    states = [st['explode'] for st in states if (st.get('explode') or {}).get('step') == was]
+    for ex in states:
+        ex['step'] = now
+    return bool(mine or states)
+
+
+def names_now(ex, names):
+    """The names an engineer's edits go by, as the model calls those solids now: a renamed part keeps its edits when the
+    model changes next (carry_edits finds them by name)."""
+    for field in ('edited', 'pick_names', 'hidden_names'):
+        ex[field] = {k: names[int(k)] or v if v and int(k) < len(names) else v for k, v in (ex.get(field) or {}).items()}
+
+
 def planned_for(el, step_sha):
     """True when the view's plan was made for this STEP (same fingerprint)."""
     ex = el.get('explode') or {}

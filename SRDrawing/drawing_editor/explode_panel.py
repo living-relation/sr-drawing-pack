@@ -64,7 +64,7 @@ class ExplodeViews(object):
         self._run += 1
         run = self._run
         self._stop_process()
-        self.error = self.seconds = self.copy = self.plan = None
+        self.error = self.seconds = self.copy = self.plan = self.sha = None
         self.version += 1
         if self.session.step is None:
             self.state = NO_MODEL
@@ -155,6 +155,11 @@ class ExplodeViews(object):
         plan.pop('file', None)
         self.plan = plan
         self.version += 1
+        from sheet2d.exploded import names_now
+        for ex in [st['explode'] for st in states_of(self.session.doc)] + \
+                [el['explode'] for sheet in self.session.doc.get('sheets') or [] for el in links.views(sheet) if el.get('explode')]:
+            if ex.get('step') == self.sha:
+                names_now(ex, (self.copy or {}).get('names') or [])
         return self.summary(self.session.doc)
 
     def plan_failed(self, error):
@@ -251,6 +256,28 @@ class ExplodeViews(object):
         el['y'] = round(cy - float(el['h']) / 2.0, 4)
         return doc, {'id': el['id'], 'label': el.get('label')}
 
+    def _again(self, old):
+        """The new plan for a view planned before. A sub-assembly's view is found by its id, then its name, then the most parts
+        in common; the whole model's view is there with and without sub-assemblies. ValueError when the plan has none."""
+        from sheet2d.exploded import _clean_label
+        vid, variants = old.get('variant'), (self.plan or {}).get('variants') or []
+        if any(v.get('id') == vid for v in variants):
+            return self._explode(vid)
+        if not str(vid).startswith('g:'):
+            return self._explode('all')
+        own = [self._explode(v['id']) for v in variants if str(v['id']).startswith('g:')]
+        same = [ex for ex in own if ex['label'] == _clean_label(old.get('label') or '')]
+        if len(same) == 1:
+            return same[0]
+        had = set(old.get('shown') or [])
+
+        def common(ex):
+            return len(had & set(ex['shown'] or [])) / float(len(had | set(ex['shown'] or [])) or 1)
+        best = max(own, key=common, default=None)
+        if best is None or common(best) < 0.5:
+            raise ValueError('no exploded view of this sub-assembly in the new plan')
+        return best
+
     def replan(self, doc):
         """Exploded views planned for another version of the model or by another planner version take this plan's
         moves and lines for the same variant and are drawn again; hand-drawn sketch lines stay, and so do the steps
@@ -265,7 +292,7 @@ class ExplodeViews(object):
             if not self._behind(st['explode']):
                 continue
             try:
-                new = self._explode(st['explode'].get('variant'))
+                new = self._again(st['explode'])
             except ValueError:
                 missing.append(st['id'])
                 continue
@@ -282,7 +309,7 @@ class ExplodeViews(object):
                 if el.get('kind') != 'exploded' or not self._behind(ex) or ex.get('state') in redo:
                     continue
                 try:
-                    new = self._explode(ex.get('variant'))
+                    new = self._again(ex)
                 except ValueError:
                     missing.append(el['id'])
                     continue
