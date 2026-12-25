@@ -112,6 +112,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   (`sheet2d/formedpart.py`, DRAWING-RULES 80, 81, ADR-304). A slot or rectangle is one callout and its centre, never its use (DRAWING-RULES 81a,
   ADR-308). Material, thickness and cut process are asked, never assumed; a failing model is
   a marked draft or an as-modeled print, never a vault drawing.
+- Sheet metal and weld lines (ADR-313): MATERIAL is the model's own words with the gauge; a standard only for a named grade, a stock tolerance only when every table of the metal agrees. An unread radius prints
+  NOT READ, a K the model did not give prints as ASSUMED. Grain arrow, weld process and weld quality print only when the engineer gives them.
 - Title block and strip text stays inside its own box, 0.5 mm clear each side, never over its label; it wraps or shrinks only when too long (ADR-241, ADR-258).
 - Flat bar (ADR-239): MATERIAL is thickness x width and metal, then `FLAT BAR` and the bar's own standard, never its sheet one;
   no gauge or stock tolerance. Copper takes its radius and K from the model.
@@ -146,6 +148,10 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   never with a rev, version, copy word or date; blank Fusion fields are filled from the name; a bad name blocks Save
   to vault (ADR-090). SR Drawing works out the new name and the engineer approves it (ADR-169). An old number such as
   `FH-201` gets a vault number, and a part of an imported STEP counts once (ADR-174).
+- SR Drawing shows what is in the model. It never assumes a tolerance, a size, a hole's use or anything else the engineer
+  decides. What isn't in the model isn't drawn, or the engineer types it (ADR-301).
+- Words on screen, in messages and in replies: a part has a part number and a description; "name" only for a file name (ADR-301).
+- A process is only suggested, and prints nothing, until the engineer picks it or the description says it (ADR-301).
 - Every part is one Part; how it is made is a PROCESS note (ADR-166): the engineer ticks every step or types it, each step is saved on its own (ADR-314).
 - The sheet-1 BOM stops 25 mm under the rev log (ADR-221); rows that do not fit continue on added sheets, every row once (ADR-089).
 - Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part's own

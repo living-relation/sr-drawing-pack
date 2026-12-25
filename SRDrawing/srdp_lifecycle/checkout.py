@@ -30,12 +30,44 @@ def status(why):
     return 'PROTECTED: %s You can edit it, but not save over it.' % why
 
 
+def look_status(why):
+    """The line while a model opened view only is in front."""
+    return 'VIEW ONLY: %s' % why
+
+
 def refusal(why, other=''):
     """The words after a stopped save. other: what the No button does, '' when there are only Yes and No."""
     return ('This was not saved. Your changes are still here.\n\n%s\n\n'
             'Yes: keep them as a new file of your own (Save As).\n%s'
             'To drop the changes, close the file without saving.' % (
                 why, 'No: %s\nCancel: keep working.\n' % other if other else 'No: keep working.\n'))
+
+
+def version_words(seen):
+    """'Rev B, released' or 'saved work, not released': which version someone who only looks has open (ADR-303)."""
+    if seen.get('which') == 'working':
+        return 'saved work, not released'
+    return 'Rev %s, released' % seen['rev'] if seen.get('rev') else 'released'
+
+
+def look_only(seen):
+    """Why nothing done to an item opened view only goes to the vault, and what to do (ADR-303, Daniel 2026-12-24).
+    seen: {'number', 'which', 'rev', 'held_by', 'change_open'}."""
+    number = seen.get('number') or 'This item'
+    if seen.get('held_by'):
+        todo = '%s has it checked out. To change it, wait until it is checked in, check it out in sparkCAD, then open it ' \
+               'from the vault again.' % seen['held_by']
+    elif seen.get('change_open'):
+        todo = 'To change it, check it out in sparkCAD, then open it from the vault again.'
+    else:
+        todo = 'To change it, start a change in sparkCAD (that checks it out to you), then open it from the vault again.'
+    return '%s is open view only (%s). %s' % (number, version_words(seen), todo)
+
+
+def older(number, version, newest):
+    """A vault model open at an older version of its Fusion file: a save would put it over the newer one (ADR-303)."""
+    return ('This is version %d of the Fusion file of %s, and version %d is the newest. A save would put the older model over '
+            'it. Open the newest version, then make the change there.' % (version, number, newest))
 
 
 def alone(why, parts):
