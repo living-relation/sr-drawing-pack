@@ -2074,6 +2074,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   drawn, `partpick.rejoin` looks which part is under each arrow. One that is not on its own BOM item goes to that item's best spot. Its bubble, when the program placed it, goes
   along to a free spot, and so does one that a part now covers; a bubble the engineer placed or dragged keeps its distance from its arrow, and takes a free spot only when a part or the
   edge of the paper is there. The picture of the parts is centred on what shows: before, one end of an exploded view could be cut off it and count as free paper. All in the Rebuild's one undo step. A part that does not show in the view any more: a line in Checks, never a silent arrow.
+  Fixed the same day: when the exploded view's own middle moved with the parts, a bubble the engineer had placed ended up that much off its spot (12 mm in the test). And Checks asked to pick a balloon again that was on its part.
   Tests: `tests/test_balloons_follow_parts.py`.
 
 ## ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD (2026-12-12, Daniel; replaces ADR-130 and ADR-128's view-only mode)

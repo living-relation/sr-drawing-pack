@@ -63,6 +63,7 @@ def _drawing(models, tmp_path, monkeypatch, background):
     ses, lock = _session(models['was'], tmp_path, monkeypatch), threading.Lock()
     ses.panel.start(wait=True)
     ses.explode.start(wait=True)
+    ses.doc['properties']['scale'] = '1:1'       # as every drawing SR Drawing makes has one
     top = ses.command('place_model_view', {'view': 'top', 'x': 90.0, 'y': 190.0})['id']
     _plan(ses, {'Plate': 0, 'Block': 40, 'Pin': 80})
     ex = ses.command('place_exploded_view', {'variant': 'all', 'x': 270.0, 'y': 170.0})['id']
@@ -216,7 +217,7 @@ def test_a_part_that_no_longer_shows_is_a_line_in_checks_until_its_balloon_point
     try:
         _new_model(ses, lock, models['inside'], {'Plate': 0, 'Block': 40, 'Pin': 80})
         with lock:
-            pin = made[top, 'pn:PRT-0102']
+            pin = made[top, 'pn:PRT-0102']         # the other two are on their parts, so Checks says nothing about them
             assert [w for w in ses.model_checks() if 'alloon' in w] == [
                 'The balloon for BOM item 3 points at a part that does not show in its view: put one on another view or delete it']
             assert _balloon(ses, pin)['off'] and _on(ses, made[ex, 'pn:PRT-0102']) == 'pn:PRT-0102'       # pulled apart it does show
