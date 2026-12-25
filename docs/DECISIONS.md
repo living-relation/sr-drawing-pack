@@ -5807,6 +5807,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - When the view follows its changed face, a callout that now lies on a text, a line or the face goes to the nearest clear place. The others stay where the engineer or the program put them.
   - Checks judges turned words too: `HOLE 45.0` beside a turned view counts like any other text (rule 13a). Before, only level and upright words were looked at.
   - A new view keeps 12 mm free under its name, unless the sheet has no room for that.
+  - Found in the next look (2026-12-25, after release 2):
+    - A hole whose middle is on the edge of its face, or just past it, still goes into that face. At 30 degrees rounding put it outside: a new drawing had a scrap of the outline, no hole places, no angle and nothing in Checks.
+    - An edge drawn up to 0.03 mm off level counts as level. At 30 and at 33 degrees the angle had nothing to be measured from and was left off, on a new drawing too.
+    - After a change the name of the view goes below its hole places again.
+    - Checks says when the angle of such a face, or the places of its holes, are nowhere on the drawing.
 - A view already on a drawing does not move for the free paper; its callouts are looked at when its face or its holes change.
 - Tests: `tests/test_angled_face_changes.py`.
 - Reopen if: a hole that reaches past its face should be drawn cut off at the edge.
