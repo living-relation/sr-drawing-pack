@@ -10,10 +10,10 @@ Updated: 2026-12-24 -- Claude Code: PR 375 is open; the vault's call is built (I
 
 ## Active Blocker
 - Status: BLOCKED
-- Detail: goes out in the release after the one with Rebuild (377); until then a release freeze. The Fusion look needs sparkCAD step 0297 on the test server.
+- Detail: waits for go-live to say release 1 (with Rebuild, 377) is out; this one is in release 2. The Fusion look needs sparkCAD step 0297 on the test server.
 
 ## Next Single Step
-- [NEXT] When the freeze lifts, bring in the integration branch; give "Prepare sparkCAD go-live" the 8 points in BACKLOG (ADR-303) for its shared Fusion look; merge after it.
+- [NEXT] When release 1 is out, bring in the integration branch; give "Prepare sparkCAD go-live" the 8 points in BACKLOG (ADR-303) for its shared Fusion look; merge after it.
 
 ## Pointers
 - Backlog: BACKLOG.md
