@@ -2744,7 +2744,7 @@ function rebuildTells(html, bad) {
 function rebuildEnded(report, drawing) {
   if (report.problem) rebuildTells(esc(report.problem), true);
   else if (drawing) { rb.said = report.said ? esc(report.said) + ' ' : ''; rebuildTells(rb.said + 'Drawing the views again…'); }
-  else rebuildTells(esc(report.said));
+  else rebuildTells(esc(report.said || 'The views are drawn again.'));      // never empty: say('') asks for the kept words again
 }
 
 function viewsUpdated(r) {

@@ -120,7 +120,7 @@ def test_save_to_vault_sends_the_answer_and_one_shop_file_of_a_kind_and_never_ma
     ses = _session(monkeypatch)
     ses.path = str(tmp_path / 'p.srdrawing')
     sent = []
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: {'path': path})
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, info=None: {'path': path})
     monkeypatch.setattr(flow, 'save_to_vault',
                         lambda *a, **k: sent.append((k['part_type'], k['shop_files'], sorted(a[1]), sorted(a[2]), a[3])) or
                         {'folder': 'f', 'message': 'ok', 'upload': None})
@@ -148,7 +148,7 @@ def test_an_assembly_sends_its_parts_list_made_from_the_drawing_bom(monkeypatch,
     assert ses.doc.get('bom'), 'the sample drawing has a BOM'
     ses.path = str(tmp_path / 'ASY-0001.srdrawing')
     sent = {}
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: {'path': path})
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, info=None: {'path': path})
     monkeypatch.setattr(flow, 'save_to_vault',
                         lambda *a, **k: sent.update(files=dict(a[1]), wanted=list(a[2])) or
                         {'folder': 'f', 'message': 'ok', 'upload': None})
@@ -181,7 +181,7 @@ def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keep
     ses.path = str(tmp_path / 'p.srdrawing')
     ses.doc['draft'] = 1
     seen = {'pdf': []}
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: seen['pdf'].append(doc.get('draft')) or {'path': path})
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, info=None: seen['pdf'].append(doc.get('draft')) or {'path': path})
     monkeypatch.setattr(flow, 'save_to_vault',
                         lambda *a, **k: seen.update(map=k.get('stamp_map')) or
                         {'folder': 'f', 'message': 'ok', 'upload': None})
@@ -193,7 +193,7 @@ def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keep
     assert ses.doc['draft'] == 1                      # the drawing itself still says draft
     # a plain Export PDF keeps the mark
     got = []
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: got.append(doc.get('draft')) or {'path': path})
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, info=None: got.append(doc.get('draft')) or {'path': path})
     ses.command('export_pdf', {'path': str(tmp_path / 'x.pdf')})
     assert got == [1]
 
@@ -205,7 +205,7 @@ def test_the_editor_export_pdf_is_always_a_draft_check_print_even_with_no_draft_
     ses = _session(monkeypatch)
     ses.doc['draft'] = None
     got = []
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: got.append(doc.get('draft')) or {'path': path})
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, info=None: got.append(doc.get('draft')) or {'path': path})
     ses.command('export_pdf', {'path': str(tmp_path / 'x.pdf')})
     assert got == [1]
     assert ses.doc['draft'] is None

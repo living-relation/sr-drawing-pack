@@ -26,9 +26,58 @@ def clean_name(text):
     return re.sub(r'\s*:\d+$', '', str(text or '')).strip()
 
 
+APART = '\x1f'       # between a part's description and its BOM row, where several rows share the description
+NEAR = 0.5            # mm: how far outside its placement's box a solid may read
+
+
+def told_apart(name, key):
+    return '%s%s%s' % (name, APART, key or '')
+
+
+def _shared(doc):
+    """{description: [(BOM row key, boxes)]} for each description that stands on more than one BOM row."""
+    rows = {}
+    for row in doc.bom:
+        for name in {clean_name(n).lower() for n in list(row.get('names') or []) + [row.get('name')] if n}:
+            rows.setdefault(name, []).append((row.get('key'), row.get('boxes') or []))
+    return {name: found for name, found in rows.items() if len(found) > 1}
+
+
+def _row_at(found, box):
+    """The row whose part sits where the solid's box is: the smallest placement round it. None when two rows fit alike."""
+    fits = []
+    for key, boxes in found:
+        for b in boxes:
+            if all(b[k] - NEAR <= box[0][k] and box[1][k] <= b[k + 3] + NEAR for k in range(3)):
+                fits.append((sum(b[k + 3] - b[k] for k in range(3)), key))
+    fits.sort(key=lambda fit: fit[0])
+    other = next((size for size, key in fits if key != fits[0][1]), None)
+    return fits[0][1] if fits and (other is None or other - fits[0][0] > NEAR) else None
+
+
+def names_apart(step, doc, names):
+    """The solids' descriptions, each that several BOM rows share told apart by where the solid sits (ADR-292). One that
+    cannot be told apart belongs to no row, so a balloon never points at the wrong part."""
+    shared = _shared(doc)
+    if not any(clean_name(n).lower() in shared for n in names):
+        return list(names)
+    boxes = _owned(step)[4]
+    return [told_apart(clean_name(n), _row_at(shared[clean_name(n).lower()], boxes[i]))
+            if clean_name(n).lower() in shared else n for i, n in enumerate(names)]
+
+
+def tell_apart(step, doc, parts):
+    """The parts of a view's picture with `names_apart`'s descriptions."""
+    shared = _shared(doc)
+    if not any(clean_name(p.get('name')).lower() in shared for p in parts or []):
+        return parts
+    names = names_apart(step, doc, _owned(step)[0])
+    return [dict(p, name=names[p['index']]) for p in parts]
+
+
 def _owned(step):
-    """(names, triangle corners (n, 3, 3), solid index per triangle, largest box side per solid) for a STEP, kept while
-    the file is unchanged."""
+    """(names, triangle corners (n, 3, 3), solid index per triangle, largest box side per solid, box per solid) for a
+    STEP, kept while the file is unchanged."""
     from .exploded import step_sha
     from vieweng.owners import _owned_mesh
     from vieweng.xq import _bbox, _mesh, _solid_list, _solids, load_shape
@@ -42,7 +91,8 @@ def _owned(step):
             raise ValueError('the model\'s parts could not be told apart in its mesh')
         names = list(names or []) + [''] * max(0, len(solids) - len(names or []))
         _MESH.clear()
-        _MESH[sha] = (names[:len(solids)], verts, owner, [float(max(b - a for a, b in zip(*_bbox(solid)))) for solid in solids])
+        boxes = [_bbox(solid) for solid in solids]
+        _MESH[sha] = (names[:len(solids)], verts, owner, [float(max(b - a for a, b in zip(*box))) for box in boxes], boxes)
     return _MESH[sha]
 
 
@@ -141,7 +191,7 @@ def picture(step, doc, el, geom):
     from .exploded import step_sha
     toward, right, up = view_basis(doc, el, geom)
     src, sgeom = _source(doc, el, geom)
-    names, verts, owner, sizes = _owned(step)
+    names, verts, owner, sizes = _owned(step)[:4]
     moves, shown, cut = _moves(src), _shown(src, len(names)), _cut(doc, src, sgeom)
     window = tuple(float(c) for c in geom['extent']) if el.get('kind') == 'detail' else None
     key = json.dumps([step_sha(step), toward, right, up, {str(k): list(v) for k, v in sorted(moves.items())},
@@ -166,7 +216,7 @@ def parts_shown(step, doc, el, geom):
     parts where they were moved to), the one that shows most first: what leader_tips needs."""
     from vieweng.owners import MIN_PX, _tips
     ids, extent, names = picture(step, doc, el, geom)
-    return _tips(ids, extent, names, MIN_PX)
+    return tell_apart(step, doc, _tips(ids, extent, names, MIN_PX))
 
 
 def leader_tips(doc, el, geom, parts, only=None, outer=False):
@@ -350,13 +400,15 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
 
 def bom_key_of(doc, name):
     """The BOM row key of a part name: the row made from that component (its 'names'), else a row whose
-    description or name key is the part name. None when the BOM has no row for it."""
+    description or name key is the part name. None when the BOM has no row for it, or several and nothing tells which."""
+    if APART in (name or ''):
+        return name.split(APART, 1)[1] or None
     want = clean_name(name).lower()
     if not want:
         return None
-    for row in doc.bom:
-        if want in [clean_name(n).lower() for n in row.get('names') or []]:
-            return row.get('key')
+    own = [row.get('key') for row in doc.bom if want in [clean_name(n).lower() for n in row.get('names') or []]]
+    if own:
+        return own[0] if len(own) == 1 else None
     for row in doc.bom:
         key = str(row.get('key') or '')
         if (key.lower() == 'name:' + want or clean_name(row.get('name')).lower() == want
@@ -373,7 +425,8 @@ def part_at(step, doc, el, x, y):
         return {'solid': None, 'name': '', 'bom_key': None, 'u': u, 'v': v}
     names = _owned(step)[0]
     name = names[solid] if solid < len(names) else ''
-    return {'solid': solid, 'name': clean_name(name), 'bom_key': bom_key_of(doc, name), 'u': u, 'v': v}
+    return {'solid': solid, 'name': clean_name(name), 'bom_key': bom_key_of(doc, names_apart(step, doc, names)[solid] if name else ''),
+            'u': u, 'v': v}
 
 
 def _move_uv(doc, el, geom, solid):

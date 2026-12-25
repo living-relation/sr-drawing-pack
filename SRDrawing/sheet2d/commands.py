@@ -49,8 +49,9 @@ from .detail import next_letter, normalize_detail
 from .suggest import CLUSTER_MM, MIN_CLUSTER, SMALL_MM, find_candidates, status_bar
 from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, props_with_process, resolved_view
 
-# names: the model's part names on the row (ADR-131); mat_default: the design's default material, where the part shows it
-ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'mat_default')
+# names: the model's part names on the row (ADR-131); boxes: where its parts sit, for a name on more than one row (ADR-292);
+# mat_default: the design's default material, where the part shows it
+ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'boxes', 'mat_default')
 from .formats import owner_of
 from .render import dimension_text, export_pdf as write_document_pdf
 
@@ -574,6 +575,7 @@ def _take_rows(doc, rows, replace):
             'component': rec.get('component'),
             'name': rec.get('name'),
             'names': list(rec.get('names') or []) or None,
+            'boxes': rec.get('boxes') or None,
             'mat_default': rec.get('mat_default') or None,
         })
         made.append(result)
@@ -751,6 +753,8 @@ def _cmd_bom_from_components(doc, args):
         room = _room_below_views(doc, sheet_id, anchor)
         if room is not None:
             place['max_height'] = room
+        if args.get('max_height') is not None:
+            place['max_height'] = float(args['max_height'])
     placed = _cmd_place_bom(doc, place)
     loaded['id'] = placed['id']
     loaded['anchor'] = anchor
@@ -829,16 +833,14 @@ def _trimetric_view(sheet):
 
 def _balloon_blockers(doc, sheet, view):
     """Rectangles balloons must stay clear of, including every view frame."""
-    from .canvas import BOM_COLS, BOM_COLS_COMPACT
-    from .layoutcheck import keepouts
+    from .layoutcheck import bom_rect, keepouts
     spec = size_of(doc, sheet.get('size') or 'B')
     index = next((i for i, s in enumerate(doc.sheets) if s is sheet), 0)
     rects = [rect for _name, rect in keepouts(doc, sheet, index, float(spec['width']), float(spec['height']))]
     for seg in bom_layout(doc)['segments']:
         if seg.get('sheet') != sheet.get('id') or not seg.get('rows'):
             continue
-        table_w = sum(BOM_COLS_COMPACT if seg.get('anchor') == 'bottom_left' else BOM_COLS)
-        rects.append((seg['x1'] - table_w, seg['bottom'], seg['x1'], seg['ytop']))
+        rects.append(bom_rect(seg))
     for el in sheet.get('elements') or []:
         if el.get('type') == 'view':
             rects.append((float(el['x']), float(el['y']),
@@ -848,13 +850,16 @@ def _balloon_blockers(doc, sheet, view):
             cap = caption_box(doc, sheet, el)
             if cap:
                 rects.append(cap)
+        elif el.get('type') == 'balloon' and view is not None and not (el.get('auto') and el.get('view') == view.get('id')):
+            # the ones on other views, and the engineer's own (ADR-292); a single bubble looks at them itself (view None)
+            from .layoutcheck import element_box
+            rects.append(element_box(doc, el))
         elif el.get('type') in ('dim', 'hole'):
             # dimensions and hole callouts placed first keep their place (ADR-121)
             from .layoutcheck import element_box
             box = element_box(doc, el)
             if box:
                 rects.append(box)
-    del view
     return rects
 
 

@@ -259,19 +259,55 @@ def no_number_blockers(bare):
     vault, or onto a parts list, without one."""
     if not bare:
         return []
-    names = list(dict.fromkeys(r.get('name') or r.get('fusion_name') or 'a part with no name' for r in bare))
+    names = list(dict.fromkeys((r.get('name') or r.get('fusion_name') or 'a part with no name') + _same_as_name(r) for r in bare))
     return ['%d part%s no part number: %s. %s' % (len(names), ' has' if len(names) == 1 else 's have', ', '.join(names),
                                                  NO_NUMBER)]
+
+
+def _same_as_name(rec):
+    """Why a part with something typed in Part Number is still on the list: it is the file's name again (ADR-291)."""
+    number = (rec.get('part_number') or '').strip()
+    return ' (its Part Number only repeats its name; if that is the maker\'s number, add what the part is to the name)' \
+        if re.search(r'\d', number) and part_numbers.same_as_name(number, rec.get('fusion_name') or rec.get('name')) else ''
 
 
 HYBRID = 2                      # Fusion's DesignIntentTypes: 0 Part, 1 Assembly, 2 Hybrid
 NAMED = 5                       # parts named in one line; the count says the rest
 
 
+def mixed(records):
+    """The parts that have a solid of their own and also hold other parts (ADR-316): neither a part nor an assembly, so a
+    parts list leaves out one or the other. SR Fastener hardware in a plate is fine, and so is a bought part."""
+    out = []
+    for rec in records or []:
+        if not (rec.get('solids') and rec.get('holds_parts')) or rec.get('fastener_pn'):
+            continue
+        source = part_numbers.classify(part_numbers.with_name_fields([rec])[0])
+        if rec.get('is_root') or source['source'] == 'made' or source['blank']:
+            out.append(rec)
+    return out
+
+
+def named(names):
+    """The first few names in one line, and how many more there are."""
+    return ', '.join(names[:NAMED]) + (' and %d more' % (len(names) - NAMED) if len(names) > NAMED else '')
+
+
+def _mixed_line(rec):
+    many = rec['solids'] > 1
+    return ('%s: it has %s of its own and also holds other parts (%s), so a parts list would count it wrong. Put %s in a '
+            'component of %s own%s' % (
+                rec.get('name') or rec.get('fusion_name') or 'This design', '%d solids' % rec['solids'] if many else 'a solid',
+                named(rec['holds_parts']), 'those solids' if many else 'that solid', 'their' if many else 'its',
+                ': click SR Drawing and answer Yes' if rec.get('is_root') or rec.get('in_file')
+                else ', in its own Fusion file, and save that file'))
+
+
 def built_blockers(records):
     """What in the way the Fusion file is built stops Save to vault (ADR-213, Daniel 2026-12-22), one line each: every
     part and sub-assembly is a Fusion file of its own, linked in (SR Fastener hardware excepted); a Hybrid design holds
-    one part only; no configurations; the Fusion preferences sparkCAD needs are in place."""
+    one part only; no configurations; no part with a solid of its own beside the parts in it (ADR-316); the Fusion
+    preferences sparkCAD needs are in place."""
     if not records:
         return []
     root, out = records[0], []
@@ -286,17 +322,16 @@ def built_blockers(records):
     inside = [r for r in records[1:] if r.get('in_file') and not r.get('fastener_pn')]
     if inside:
         names = [r.get('name') or r.get('fusion_name') or '' for r in inside]
-        out.append('%d part%s only inside this file: %s%s. Every part and sub-assembly must be a Fusion file of its '
+        out.append('%d part%s only inside this file: %s. Every part and sub-assembly must be a Fusion file of its '
                    'own, linked into this one (SR Fastener hardware excepted)'
-                   % (len(inside), ' lives' if len(inside) == 1 else 's live', ', '.join(names[:NAMED]),
-                      ' and %d more' % (len(names) - NAMED) if len(names) > NAMED else ''))
-    return out
+                   % (len(inside), ' lives' if len(inside) == 1 else 's live', named(names)))
+    return out + [_mixed_line(r) for r in mixed(records)]
 
 
 def vault_blockers(work):
     """What in the Fusion model stops Save to vault, one line each; [] when it can go: how the file is built
     (built_blockers, ADR-213), file names (ADR-090), made parts with no material (ADR-201), a part number Fusion would
-    not take (ADR-216) and a model without its F3D (ADR-260). What was typed on sparkCAD's Data Card never stops it: the
+    not take (ADR-216), one of our numbers on two parts (ADR-310) and a model without its F3D (ADR-260). What was typed on sparkCAD's Data Card never stops it: the
     file's own values win."""
     records = part_numbers.with_name_fields(work.get('records') or [])
     bare = part_numbers.unnumbered(records)
@@ -305,7 +340,9 @@ def vault_blockers(work):
         ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records) if p['id'] not in listed] + \
         ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
          for r in materials.missing(records)] + \
-        ['%s: %s' % note for note in part_numbers.shared_notes(records)] + f3d_blockers(work)
+        ['%s: %s' % note for note in part_numbers.shared_notes(records)] + \
+        ['%s: %s' % (number, text) for number, text, level in preflight.clashes(records) if level == preflight.BLOCK] + \
+        f3d_blockers(work)
 
 
 def f3d_blockers(work):

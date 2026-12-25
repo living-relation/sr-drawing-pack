@@ -38,7 +38,7 @@ def compare(bom, drawing):
 
 
 def rows_of_sr_bom(rows):
-    return [{'name': r['name'], 'qty': r['qty'], 'pn': r.get('part_number') or '', 'mfr': '',
+    return [{'name': r['name'], 'qty': r['qty'], 'pn': r.get('part_number') or '', 'mfr': r.get('mfr_pn') or '',
              'desc': r.get('description') or '', 'mat': r.get('material') or ''} for r in rows]
 
 
@@ -47,14 +47,10 @@ def rows_of_sr_drawing(rows):
              'desc': r.get('description') or '', 'mat': r.get('material') or ''} for r in rows]
 
 
-def raw_descriptions(tree):
-    """{component id: Fusion's Description property as it stands}. SR BOM's read has it; SR Drawing's records may borrow
-    the text of a component that only holds the part."""
-    out = {}
-    for node in tree:
-        out[node['id']] = (node.get('description') or '').strip()
-        out.update(raw_descriptions(node.get('children') or []))
-    return out
+def raw_descriptions(components):
+    """{part id: Fusion's Description property as it stands}. SR Drawing's records may borrow the text of a component that
+    only holds the part."""
+    return {cid: (comp.description or '').strip() for cid, comp in components.items()}
 
 
 def no_description(records, drawing, raw):
@@ -97,14 +93,15 @@ def run(_context):
     name = re.sub(r'[^\w.-]+', '_', app.activeDocument.name)
     work = os.path.join(out, name)
     os.makedirs(work, exist_ok=True)
-    tree = ops.collect_tree(design)
-    styles = {style: core.build_rows(tree, style) for style, _label in core.STYLES}
+    found = ops.read(design)
+    tree = found['tree']
+    styles = {style: ops.rules().build_rows(tree, style) for style, _label in core.STYLES}
     fusion_read.list_step(work)
     records = lifecycle_fusion.component_records(design)
     flow.write_work(work, {'records': records, 'checks': [], 'step': None, 'bom_json': None, 'f3d': None})
     drawing = rows_of_sr_drawing(generate_sheet.model_bom_rows(work))
     lines = compare(rows_of_sr_bom(styles['parts']), drawing)
-    raw = raw_descriptions(tree)
+    raw = raw_descriptions(lifecycle_fusion.components_by_id(design))
     blank = no_description([r for r in records if not r.get('is_root')], drawing, raw)
     lines += ['no description in Fusion: %s shows "%s"' % row for row in blank]
     counts = {style: len(rows) for style, rows in styles.items()}
@@ -112,6 +109,7 @@ def run(_context):
             % (name, counts, len(drawing), len(lines) - len(blank), len(blank), blank_counts(records, raw)))
     with open(os.path.join(out, name + '.compare.json'), 'w', encoding='utf-8') as f:
         json.dump({'sr_bom': styles, 'sr_drawing': drawing, 'tree': tree, 'records': records, 'differences': lines,
+                   'checks': found['checks'],
                    'blank_descriptions': blank_counts(records, raw)}, f,
                   indent=1, default=str)
     with open(os.path.join(out, name + '.compare.txt'), 'w', encoding='utf-8') as f:

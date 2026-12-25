@@ -1652,8 +1652,9 @@ class Session(object):
         vault_doc = vault_copy(dict(self.doc, draft=None))
         # Every save has its own PDF, which says what it was made from: a change no view shows would give the same file for two
         # models, and sparkCAD refuses a PDF it has for another one (ADR-319).
+        step = work.get('step')         # without one flow.save_to_vault says so and sends nothing
         files['drawing_pdf'] = exports.export_pdf(vault_doc, self._beside('.pdf'), {
-            'Title': item, 'Subject': 'Made from STEP SHA-256 %s' % vault_client.sha256_file(work['step']),
+            'Title': item, 'Subject': 'Made from STEP SHA-256 %s' % vault_client.sha256_file(step) if step else '',
             'Keywords': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%fZ')})['path']
         self.exports['pdf'] = files['drawing_pdf']
         if 'parts_list' in wanted:

@@ -6,7 +6,7 @@ from the design as it stands now, without exporting it.
 """
 import hashlib
 
-WRITES = ('rename', 'number', 'split')      # the steps of SR Drawing that write into the design themselves
+WRITES = ('rename', 'number', 'split', 'solids')      # the steps of SR Drawing that write into the design themselves
 
 
 def stamp(design):

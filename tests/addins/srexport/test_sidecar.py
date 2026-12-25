@@ -322,12 +322,39 @@ def test_an_imported_part_counts_where_its_outer_component_stood():
         'f': ['Arm:1+Lid:1', 'Lid:1'], 'c': ['COMPOUND:1'], 'a': ['Arm:1']}
 
 
+def test_a_plus_in_a_name_is_part_of_the_name():
+    recs = {'o': {'occurrences': ['L + R:1+Lid (1):1', 'A + B (1):1']},
+            'p': {'occurrences': ['L + R:1+Lid (1):1+Lid:1', 'A + B (1):1+A + B:1']}}
+    core.lift_parts(recs, ['o'])
+    assert recs == {'p': {'occurrences': ['L + R:1+Lid:1', 'A + B:1']}}
+
+
+def test_two_files_that_show_one_id_are_two_rows(monkeypatch, tmp_path):
+    """ADR-310: a Save As copy keeps the component ids of the file it came from."""
+    ops = _install_fake_adsk(monkeypatch)
+    design = _fake_design()
+    occs = design.rootComponent.allOccurrences
+    screw = occs.item(1).component
+    copy = Obj(id=screw.id, name='SHCS M4x12', partNumber='91290A144', description='', material=None, occurrences=Coll([]),
+               bRepBodies=Coll([1]), features=Obj(holeFeatures=Coll([])), getPhysicalProperties=_pp(0.003, 0.3, (0, 0, 0.6)))
+    for comp, urn in ((screw, 'urn:l:S'), (copy, 'urn:l:C')):
+        comp.parentDesign = Obj(parentDocument=Obj(dataFile=Obj(id=urn)))
+    occs.item(2).component = copy
+    doc = ops.build(design, str(tmp_path / 'Box.step'), tables={})
+    rows = {c['id']: (c['part_number'], c['quantity']) for c in doc['components']}
+    assert rows == {'plate-id': ('CPDM-1', 1), 'screw-id@S': ('91290A140', 1), 'screw-id@C': ('91290A144', 1)}
+
+
 # ---- the decimals the engineer typed (SR Drawing's ADR-295) ----
 def test_a_typed_number_keeps_its_end_zeros_and_a_formula_is_not_one():
     assert core.typed_number('2.150 mm', 'mm') == (2.15, 'mm', 3)
     assert core.typed_number('.250', 'in') == (6.35, 'in', 3) and core.typed_number('1/4 in', 'in') is None
     assert core.typed_number('10', 'mm') == (10.0, 'mm', 0) and core.typed_number('22.5 deg', 'deg') == (22.5, 'deg', 1)
     assert [core.typed_number(t, 'mm') for t in ('', None, 'width / 2', '2 * 5 mm', '.')] == [None] * 5
+    # what Fusion fills in by itself in an inch design: hole and thread depth, countersink, extrude, a dragged size (ADR-295)
+    for text in ('0.3937007874 in', '.3937008000 in', '0.1968503937', '3.937007874 in', '39.37007874 in', '12.3456789 mm', '81.9999999998 deg'):
+        assert core.typed_number(text, 'in') is None, text
+    assert core.typed_number('.015625', 'in') == (.396875, 'in', 6)         # 1/64, typed
     assert [core.typed_kind(*a) for a in (('SketchDiameterDimension', ''), ('SketchRadialDimension', ''), ('HoleFeature', 'HoleDepth'),
                                           ('SketchAngularDimension', ''), ('ExtrudeFeature', 'AlongDistance'))] == [
         'diameter', 'radius', 'depth', 'angle', 'distance']
