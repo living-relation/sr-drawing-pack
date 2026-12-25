@@ -1898,7 +1898,7 @@ def _cmd_update_views(doc, args):
 
 def _cmd_sheet_metal(doc, args):
     """Answer a sheet metal question (key, value), or just report the state (ADR-158)."""
-    from . import flatsheet, sheetmetal
+    from . import flatsheet, formedpart, sheetmetal
     before = sheetmetal.state(doc.properties)
     if args.get('facts'):
         sheetmetal.set_facts(doc, args['facts'])
@@ -1915,6 +1915,7 @@ def _cmd_sheet_metal(doc, args):
         sheetmetal.set_note(doc, args['notes'], args.get('note'), args.get('text'))
     if doc.sheets:
         flatsheet.build(doc)
+        formedpart.follow(doc)
     return sheetmetal.summary(doc.properties, doc)
 
 
@@ -2010,7 +2011,7 @@ def _cmd_part_dimensions(doc, args):
     mark_open(doc.properties, features)
     features = with_threads(features, doc.properties)
     behind = partdims.views_behind(doc, args['step'], features, rounds) if args.get('step') else None
-    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind, flat=bool(args.get('flat')))
+    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind)
     return {'sheet': partdims.SHEET if made else None}
 
 

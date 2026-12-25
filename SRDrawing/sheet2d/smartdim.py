@@ -23,6 +23,7 @@ alternate unit. `smart_preview` draws what a click would place, changing nothing
 import math
 
 from . import anchors as A
+from . import formedpart
 from .features import chamfer, default_tol, is_fillet, match_hole, view_holes
 from .model import alloc_id, find_element, sheet_by_id
 
@@ -103,9 +104,10 @@ def _recognise(doc, place, hit, feats=None):
     kind = hit['kind']
     if kind in ('circle', 'ellipse'):
         basis = A.view_basis(place)
-        rec, count = match_hole(view_holes(feats, basis, place['geom']), hit['u'], hit['v'], hit['r'])
+        seen = view_holes(feats, basis, place['geom'])
+        rec, count = match_hole(seen, hit['u'], hit['v'], hit['r'])
         if rec is not None:
-            return 'hole', (rec, count)
+            return 'hole', (rec, formedpart.alike(doc, seen, rec))
         return 'diameter', None
     if kind == 'arc':
         idx = A.snap_index(place['geom'])
@@ -273,6 +275,8 @@ def cmd_smart_dimension(doc, args):
         if args.get(key) not in (None, ''):
             base[key] = args[key]
     if h2 is None:
+        if h1['kind'] in A.ROUND_KINDS:
+            formedpart.refuse(doc, place, h1)
         what, detail = _recognise(doc, place, h1, feats)
         if measure in ('diameter', 'radius') and h1['kind'] in A.ROUND_KINDS:
             what = measure

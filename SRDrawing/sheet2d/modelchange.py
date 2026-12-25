@@ -136,6 +136,7 @@ def refresh_hole_notes(doc, step, features=None):
     """Smart hole callouts read the changed model again: size, depth, counterbore, thread and the count of
     matching holes come from the new holes. A callout whose hole is no longer a hole there is flagged lost.
     Returns the ids whose note changed."""
+    from . import formedpart
     from .features import match_hole, view_holes
     if features is None:
         from vieweng.features3d import model_features
@@ -156,7 +157,8 @@ def refresh_hole_notes(doc, step, features=None):
             if place is None:
                 continue
             seen = view_holes(features, A.view_basis(place), place['geom'])
-            hole, count = match_hole(seen, a['u'], a['v'], a.get('r') or 0)
+            hole = match_hole(seen, a['u'], a['v'], a.get('r') or 0)[0]
+            count = formedpart.alike(doc, seen, hole) if hole else 0
             if hole is None and el['feature'].get('slanted'):
                 hole, count = _slanted_again(seen, el, place)
             if hole is None:
