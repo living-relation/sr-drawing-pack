@@ -1,7 +1,8 @@
 """Real solids that answer the few Fusion API calls SR Fastener makes when it reads a hole, for tests without Fusion.
 
 Shapes are built with OCP in centimetres, as Fusion keeps them. One body is one solid. Differences from Fusion that would
-matter are taken out: the seam line of a closed cylinder and the zero-length edge at a cone's tip are not edges here."""
+matter are taken out: the seam line of a closed cylinder is no edge here. The edge of no length at a cone's tip is one, as
+Fusion keeps it (seen in work Fusion on 2026-12-24): isDegenerate, with no curve and no evaluator."""
 import math
 import types
 
@@ -173,6 +174,8 @@ class Face:
 
 
 class Edge:
+    isDegenerate = False
+
     def __init__(self, body, shape):
         self.body, self.shape = body, shape
         self.nativeObject, self.assemblyContext = None, None
@@ -196,6 +199,14 @@ class Edge:
         return near.NbPoints() > 0, near.LowerDistanceParameter() if near.NbPoints() else 0.0
 
 
+class TipEdge:
+    """What Fusion keeps at the tip of a cone."""
+    isDegenerate, geometry, evaluator, nativeObject, assemblyContext = True, None, None, None, None
+
+    def __init__(self, body, shape):
+        self.body, self.shape = body, shape
+
+
 class Body:
     """A solid with Fusion's faces and edges. `component` is whatever the test wants as its parent component."""
 
@@ -212,11 +223,11 @@ class Body:
             while inner.More():
                 e = TopoDS.Edge(inner.Current())
                 inner.Next()
-                if BRep_Tool.Degenerated_s(e) or BRep_Tool.IsClosed_s(e, face.shape):
+                if BRep_Tool.IsClosed_s(e, face.shape) and not BRep_Tool.Degenerated_s(e):
                     continue
                 edge = next((x for x in edges if x.shape.IsSame(e)), None)
                 if edge is None:
-                    edge = Edge(self, e)
+                    edge = (TipEdge if BRep_Tool.Degenerated_s(e) else Edge)(self, e)
                     edge.of = []
                     edges.append(edge)
                 if face not in edge.of:
@@ -231,6 +242,14 @@ class Body:
         self.faces, self.edges = List(faces), List(edges)
 
 
+def near(bodies, p, reach):
+    """Component.findBRepUsingPoint for faces."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    at = BRepBuilderAPI_MakeVertex(gp_Pnt(*p.xyz())).Vertex()
+    return List([f for b in bodies for f in b.faces if BRepExtrema_DistShapeShape(at, f.shape).Value() <= reach])
+
+
 def patch(monkeypatch, *modules):
     """Point the adsk names these add-in modules use at the classes above."""
     cast = lambda *kinds: types.SimpleNamespace(cast=lambda g: g if getattr(g, 'kind', None) in kinds else None)
@@ -242,6 +261,7 @@ def patch(monkeypatch, *modules):
     for module in modules:
         for name, value in names.items():
             monkeypatch.setattr(module.adsk.core, name, value, raising=False)
+        monkeypatch.setattr(module.adsk.fusion, 'BRepEntityTypes', types.SimpleNamespace(BRepFaceEntityType='face'), raising=False)
 
 
 # ---------- shapes, mm in, cm inside. The top face of a plate is z = 0 and the metal is below it. ----------

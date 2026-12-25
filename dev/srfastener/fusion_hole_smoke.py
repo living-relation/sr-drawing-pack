@@ -63,6 +63,8 @@ def _part(design):
         if tapped:
             hi.setToTappedHole(root.features.threadFeatures.createThreadInfo(True, 'ISO Metric profile', 'M6x1', '6H'))
             hi.isModeled = modeled
+            if kind in ('csk', 'cbore'):        # full length counts the recess too, and Fusion refuses a thread deeper than its bore
+                hi.setLengthAndOffset(real(0.5), real(0.0))
         holes.add(hi)
         if kind == 'chamfer':
             rim = [e for e in body.edges if (c := adsk.core.Circle3D.cast(e.geometry)) and abs(c.center.z - 1) < 1e-6
@@ -79,7 +81,7 @@ def _spots(fp, body, x):
     """Every edge and hole face of the hole at x: [(what, pick, height)]."""
     out = []
     near = lambda p: ((p.x - x) ** 2 + p.y ** 2) ** 0.5 < 0.8  # noqa: E731
-    for e in body.edges:
+    for e in fp.fh.edges_of(body):
         p = fp.fh._some_point(e)
         if near(p):
             c = adsk.core.Circle3D.cast(e.geometry)
@@ -89,6 +91,66 @@ def _spots(fp, body, x):
         if near(p) and fp.fh.selectable(f, p):
             out.append((f.geometry.objectType.split('::')[-1].lower(), (f, p), p.z))
     return out
+
+
+def _case(fc, fp, app, design, cat, body, i, name, case, check, res):
+    """Every spot of one hole read, then its screw placed from one of them."""
+    tapped, through, (code, size, length), seat = case[4], case[6], case[7], case[8]
+    fam, spots, answers = fc.family(cat, code), _spots(fp, body, i * PITCH), {}
+    for what, pick, z in spots:
+        where = '%s, %s at %.3f' % (name, what, z)
+        try:
+            hole = fp.read_hole(pick, False, design)
+        except Exception:
+            check(where, False, traceback.format_exc(limit=-2))
+            continue
+        if hole is None:
+            check(where, False, 'not read')
+            continue
+        got = fc.size_for(cat, fam, None, hole.thread, hole.radius * 2)
+        side = 'top' if hole.into.z < 0 else 'bottom'
+        answers.setdefault(side, set()).add((got, hole.thread, round(hole.centre.z, 4)))
+        check(where, got == size and bool(hole.thread) == tapped and hole.unclear is None, (got, hole.thread, hole.unclear))
+    check('%s: one answer from each side' % name, all(len(v) == 1 for v in answers.values()), answers)
+    check('%s: head side' % name, set(answers) == ({'top', 'bottom'} if through else {'top'}), sorted(answers))
+    res['table'].append('%s: %d spots, %s' % (name, len(spots), {k: sorted(map(str, v)) for k, v in answers.items()}))
+    pick = max(spots, key=lambda s: (round(s[2], 4), s[0] == 'edge'))[1]
+    occs, notes = fp.place(app, design, cat, fam, fc.size_row(fam, size), length, 'SS', [pick])
+    check('%s: notes' % name, notes == [], notes)
+    z = occs[0].transform2.translation.z
+    check('%s: seat' % name, abs(z - (1.0 - seat)) < 1e-4, z)
+
+
+def _plate(design, comp, x, top, thick=1.0, dia=0.55):
+    """A plate with one hole at x, its top face at height `top` (cm)."""
+    point, real = adsk.core.Point3D.create, adsk.core.ValueInput.createByReal
+    pi = comp.constructionPlanes.createInput()
+    pi.setByOffset(comp.xYConstructionPlane, real(top - thick))
+    sk = comp.sketches.add(comp.constructionPlanes.add(pi))
+    sk.sketchCurves.sketchLines.addTwoPointRectangle(point(x - 1.2, -1, 0), point(x + 1.2, 1, 0))
+    sk.sketchCurves.sketchCircles.addByCenterRadius(point(x, 0, 0), dia / 2)
+    ring = max((sk.profiles.item(i) for i in range(sk.profiles.count)), key=lambda p: p.areaProperties().area)
+    return comp.features.extrudeFeatures.addSimple(ring, real(thick), adsk.fusion.FeatureOperations.NewBodyFeatureOperation).bodies.item(0)
+
+
+def _stacked(fc, fp, app, design, cat, check, res):
+    """The far nut goes under the last plate: plates as bodies of one part, and each lower plate as a part of its own."""
+    root = design.rootComponent
+    for i, (name, below, own_part, want) in enumerate((('one plate', [], False, 0.0), ('two bodies', [0.55], False, -1.0),
+                                                       ('two parts', [0.6], True, -1.0), ('three parts', [0.6, 0.55], True, -2.0))):
+        x = (len(CASES) + 1 + i) * PITCH
+        top = _plate(design, root, x, 1.0)
+        for k, dia in enumerate(below):
+            comp = root
+            if own_part:
+                comp = root.occurrences.addNewComponent(adsk.core.Matrix3D.create()).component
+            _plate(design, comp, x, -float(k), dia=dia)
+        rim = next(e for e in top.edges if (c := adsk.core.Circle3D.cast(e.geometry)) and abs(c.center.z - 1) < 1e-6)
+        rows = [dict(fc.item(cat, 'WGP-M', 'M5', 'SS'), side='far'), dict(fc.item(cat, 'NHX-M', 'M5', 'SS'), side='far')]
+        got, notes = fp.place_stack(app, design, cat, fc.item(cat, 'SSH-M', 'M5', 'SS', 40), rows, [rim])
+        at = [round(o.transform2.translation.z, 4) for o in got]
+        res['table'].append('stacked, %s: parts at %s cm, notes %s' % (name, at, notes))
+        check('stacked, %s' % name, at == [1.0, want, round(want - 0.1, 4)] and notes == [], (at, notes))
 
 
 def main(keep=False):
@@ -106,49 +168,18 @@ def main(keep=False):
         design = adsk.fusion.Design.cast(app.activeProduct)
         body = _part(design)
         for i, (name, case) in enumerate(CASES.items()):
-            tapped, through, (code, size, length), seat = case[4], case[6], case[7], case[8]
-            fam, spots, answers = fc.family(cat, code), _spots(fp, body, i * PITCH), {}
-            for what, pick, z in spots:
-                hole = fp.read_hole(pick, False, design)
-                where = '%s, %s at %.3f' % (name, what, z)
-                if hole is None:
-                    check(where, False, 'not read')
-                    continue
-                got = fc.size_for(cat, fam, None, hole.thread, hole.radius * 2)
-                side = 'top' if hole.into.z < 0 else 'bottom'
-                answers.setdefault(side, set()).add((got, hole.thread, round(hole.centre.z, 4)))
-                check(where, got == size and bool(hole.thread) == tapped and hole.unclear is None, (got, hole.thread, hole.unclear))
-            check('%s: one answer from each side' % name, all(len(v) == 1 for v in answers.values()), answers)
-            check('%s: head side' % name, set(answers) == ({'top', 'bottom'} if through else {'top'}), sorted(answers))
-            res['table'].append('%s: %d spots, %s' % (name, len(spots), {k: sorted(map(str, v)) for k, v in answers.items()}))
-            pick = next(p for w, p, z in spots if z > 0.99 and w == 'edge')
-            row = fc.size_row(fam, size)
-            occs, notes = fp.place(app, design, cat, fam, row, length, 'SS', [pick])
-            check('%s: notes' % name, notes == [], notes)
-            check('%s: seat' % name, abs(occs[0].transform2.translation.z - (1.0 - seat)) < 1e-4, occs[0].transform2.translation.z)
+            try:
+                _case(fc, fp, app, design, cat, body, i, name, case, check, res)
+            except Exception:
+                check(name, False, traceback.format_exc())
         check('joints', design.rootComponent.joints.count == len(CASES), design.rootComponent.joints.count)
         # a screw head picked for a washer or a nut: the note, and nothing placed
-        head = next(e for e in occs[0].bRepBodies.item(0).edges if adsk.core.Circle3D.cast(e.geometry) and fp.fh._some_point(e).z > 1.1)
+        head = next(e for o in design.rootComponent.occurrences for e in fp.fh.edges_of(o.bRepBodies.item(0))
+                    if adsk.core.Circle3D.cast(e.geometry) and fp.fh._some_point(e).z > 1.1)
         for late in ('WGP-M', 'NHX-M'):
             got, notes = fp.place_stack(app, design, cat, fc.item(cat, late, 'M5', 'SS'), [], [head])
             check('%s on a screw head' % late, got == [] and len(notes) == 1 and 'not its hole' in notes[0], notes)
-        # two plates on each other, one hole: where does the far nut land? 0 is between them, -1 is the outside
-        point, x = adsk.core.Point3D.create, (len(CASES) + 1) * PITCH
-        for low in (0.0, -1.0):
-            planes = design.rootComponent.constructionPlanes
-            pi = planes.createInput()
-            pi.setByOffset(design.rootComponent.xYConstructionPlane, adsk.core.ValueInput.createByReal(low))
-            sk = design.rootComponent.sketches.add(planes.add(pi))
-            sk.sketchCurves.sketchLines.addTwoPointRectangle(point(x - 1.2, -1, 0), point(x + 1.2, 1, 0))
-            sk.sketchCurves.sketchCircles.addByCenterRadius(point(x, 0, 0), 0.275)
-            ring = max((sk.profiles.item(i) for i in range(sk.profiles.count)), key=lambda p: p.areaProperties().area)
-            plate = design.rootComponent.features.extrudeFeatures.addSimple(
-                ring, adsk.core.ValueInput.createByReal(1.0), adsk.fusion.FeatureOperations.NewBodyFeatureOperation).bodies.item(0)
-            top = plate if low == 0.0 else top
-        rim = next(e for e in top.edges if (c := adsk.core.Circle3D.cast(e.geometry)) and abs(c.center.z - 1) < 1e-6)
-        nut = dict(fc.item(cat, 'NHX-M', 'M5', 'SS'), side='far')
-        got, res['two_plates_notes'] = fp.place_stack(app, design, cat, fc.item(cat, 'SSH-M', 'M5', 'SS', 30), [nut], [rim])
-        res['two_plates_nut_z'] = got[1].transform2.translation.z if len(got) > 1 else None
+        _stacked(fc, fp, app, design, cat, check, res)
     except Exception:
         res['fails'].append(traceback.format_exc())
     finally:

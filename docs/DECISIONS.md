@@ -5165,9 +5165,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - An SR Fastener screw picked instead of a hole places nothing. A washer or nut takes its size from that screw's thread, and the dialog says what to do next.
   - A picked SR washer or nut gives its own thread size, not its width, and the next part goes on top of it as before.
   - Placed screws are never moved.
-- Rejected: putting the nut on the far side of the picked screw by itself. With two plates it could land between them, since the far side is looked for on one body only.
+- Rejected for now: putting the nut on the far side of the picked screw by itself. It would need the screw's own hole found again, and picking the far end of the hole works.
 - Tests: `tests/addins/srfastener/test_dialog_holes.py`; live: `dev/srfastener/fusion_hole_smoke.py`.
-- Reopen if: Fusion can find the far side through several parts safely.
+- Reopen if: engineers miss placing the nut from a picked screw.
 
 ## ADR-300: A press-in part takes the closest PEM size (2026-12-24, Claude Code; on Daniel's word of 2026-12-24; adds to ADR-312)
 - Context: a size was picked only when the hole was inside the maker's tolerance, so a hole 0.1 mm off got none. Daniel: the tool "is just using the closest correct dimension", and the hole's size is
@@ -5190,6 +5190,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     place, as before.
   - Seat: a flat head in the countersink; other heads, nuts and washers on the counterbore's floor when they fit, else on the face; a set screw at the start of the thread. The joint
     holds the round edge the part sits on.
+  - Far side: the far nuts and washers go behind the last part the hole goes through, not between two plates (seen in work Fusion on 2026-12-24). A part counts when it lies against the one
+    before with a round hole on the same axis. A blind last part gives the "no far side" note. A counterbore on that side takes the nut on its floor when it fits.
   - Three or more different diameters with no thread, or two threads: no size is picked and the dialog says why.
   - A size the engineer chose is never changed by a pick, until Match size to first hole is ticked again.
   - A head that does not suit the hole gets a line under Warnings and is placed anyway. Head type and length stay the engineer's.

@@ -786,6 +786,48 @@ def far_side(hole):
     return Hole(e, centre, into, c.radius, hole.thread, hole.frame)
 
 
+def _next_plate(design, far):
+    """The hole that goes on in the part lying against this end of the hole, as a Hole seen from here, or None. Looked
+    for in the active component, the one the new parts go in."""
+    comp, active = design.activeComponent, design.activeOccurrence
+    at, back = far.centre.copy(), active.transform2.copy() if active is not None else None
+    if back is not None and back.invert():
+        at.transformBy(back)
+    faces = comp.findBRepUsingPoint(at, adsk.fusion.BRepEntityTypes.BRepFaceEntityType, 2.0 * far.radius, True)
+    for i in range(faces.count):
+        face = faces.item(i)
+        if face.geometry.surfaceType != adsk.core.SurfaceTypes.PlaneSurfaceType:
+            continue
+        if _attr((face.nativeObject or face).body.parentComponent, 'kind'):     # an SR part on this hole already
+            continue
+        m = frame_to_world(design, face)
+        ok, n = face.evaluator.getNormalAtPoint(face.pointOnFace)
+        if not ok or _to_world_vector(m, n).dotProduct(far.into) < 0.999:
+            continue
+        for edge in face.edges:
+            c = adsk.core.Circle3D.cast(edge.geometry)
+            if c is not None and _to_world_point(m, c.center).distanceTo(far.centre) < 1e-3:
+                into = far.into.copy()
+                into.scaleBy(-1)
+                return Hole(edge, _to_world_point(m, c.center), into, c.radius, far.thread, m)
+    return None
+
+
+def outer_side(design, hole):
+    """far_side() of everything the hole goes through: past each part that lies against the last one with a hole on the
+    same axis. None when the last one is blind. Read like a picked hole, so a nut goes down in its counterbore."""
+    far = far_side(hole)
+    for _ in range(50):
+        plate = _next_plate(design, far) if far is not None else None
+        if plate is None:
+            break
+        far = far_side(plate)
+    seen = read_hole(far.edge, False, design) if far is not None else None
+    if seen is not None and seen.into.dotProduct(far.into) > 0.999 and seen.centre.distanceTo(far.centre) < 1e-3:
+        far.shape, far.rims = seen.shape, seen.rims
+    return far
+
+
 def _finish_from_pn(pn):
     for key, code in sorted(fc._FIN_CODE.items(), key=lambda kv: -len(kv[1])):
         if (pn or '').endswith(' ' + code):
@@ -942,7 +984,7 @@ def _place_press(app, design, cat, main, rows, hole, thread, notes, occs):
                                    join_hole=hole, join_off=-dist))
         else:
             if far_hole is None:
-                far_hole = far_side(hole)
+                far_hole = outer_side(design, hole)
                 far_base = stack_offset(design, far_hole) if far_hole is not None else 0.0
             if far_hole is None:
                 notes.append('nut or washer skipped: no far side found (blind hole?)')
@@ -1011,14 +1053,19 @@ def place_stack(app, design, cat, main, rows, edges, flip=False, thread=True):
             if it is not main:
                 top = off + _thickness(it)
         if far:
-            other = far_side(hole)
+            other = outer_side(design, hole)
             if other is None:
                 notes.append('far-side nuts/washers skipped: no far side found (blind hole?)')
             else:
-                off2 = stack_offset(design, other)
+                top2 = stack_top(design, other)
                 for it in far:
+                    off2, note = seat_of(it, other)
+                    if note:
+                        notes.append(note)
+                    if top2 is not None:
+                        off2 = max(off2, top2)
                     occs.append(_place_one(app, design, cat, it, other, off2, thread, notes))
-                    off2 += _thickness(it)
+                    top2 = off2 + _thickness(it)
     check_targets(_PLACED, notes, design)
     del _PLACED[:]
     return occs, notes

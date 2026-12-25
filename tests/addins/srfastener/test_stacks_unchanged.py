@@ -37,7 +37,8 @@ def scene(monkeypatch, solid):
     """(design, body, joints): parts go where place_stack() says, and each joint is written down."""
     occ.patch(monkeypatch, fp)
     body = occ.Body(solid)
-    root = types.SimpleNamespace(allOccurrences=[], entityToken='root', occurrences=[])
+    root = types.SimpleNamespace(allOccurrences=[], entityToken='root', occurrences=[], bodies=[body])
+    root.findBRepUsingPoint = lambda p, kind, reach, visible: occ.near(root.bodies, p, reach)
     design = types.SimpleNamespace(rootComponent=root, activeComponent=root, activeOccurrence=None)
     joints = []
 

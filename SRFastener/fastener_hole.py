@@ -45,6 +45,11 @@ class _Axis:
         return abs(d.dotProduct(self.d)) > 0.999999 and self.radius(origin) < TOL
 
 
+def edges_of(face):
+    """The face's edges, without the one of no length Fusion keeps at a cone's tip (it has no curve to ask)."""
+    return [e for e in face.edges if not e.isDegenerate]
+
+
 def circle(edge):
     return adsk.core.Circle3D.cast(edge.geometry) or adsk.core.Arc3D.cast(edge.geometry)
 
@@ -75,7 +80,7 @@ def _is_wall(face):
 def _others(face):
     """[(edge, the face on its other side)]"""
     me, out = face_key(face), []
-    for edge in face.edges:
+    for edge in edges_of(face):
         for i in range(edge.faces.count):
             other = edge.faces.item(i)
             if face_key(other) != me:
@@ -173,8 +178,8 @@ def _follow(axis, walls):
             if any(e is edge or e == edge for e, _ in rings):
                 todo += [(None, e, o) for e, o in rings if _is_wall(o)]
         elif source is not None:
-            widest = max([r for e in source.edges for _, r in _points(e, axis)] + [0.0])
-            if all(r <= FLANK * widest for e in face.edges for _, r in _points(e, axis)):
+            widest = max([r for e in edges_of(source) for _, r in _points(e, axis)] + [0.0])
+            if all(r <= FLANK * widest for e in edges_of(face) for _, r in _points(e, axis)):
                 seen.add(face_key(face))
                 flanks.append(face)
                 todo += [(face, e, o) for e, o in _others(face)]
@@ -185,7 +190,7 @@ def _follow(axis, walls):
 
 
 def _part(face, axis, thread):
-    pts = [p for e in face.edges for p in _points(e, axis)]
+    pts = [p for e in edges_of(face) for p in _points(e, axis)]
     if not pts:
         return None
     kind = _round_kind(face)
@@ -262,7 +267,7 @@ def read(entity, point=None, thread_of=lambda face: None, copied_thread=lambda f
     mouth.translateBy(step)
     rims, seen = [], []
     for f in walls:
-        for e in f.edges:
+        for e in edges_of(f):
             k = circle(e)
             if k is not None and axis.holds(k.center, k.normal) and not any(e is x or e == x for x in seen):
                 seen.append(e)
