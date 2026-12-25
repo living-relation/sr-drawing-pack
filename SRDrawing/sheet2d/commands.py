@@ -1351,10 +1351,13 @@ def _cmd_set_view_style(doc, args):
 def _cmd_delete_view(doc, args):
     """Delete a view. Its projected children stay, as free views (ADR-037)."""
     from .viewsheet import FREE_LINK
-    from . import auxview
+    from . import auxview, cutview
     old = find_element(doc, args.get('id'))[1]
     if old is not None and auxview.is_aux(old):         # its callouts and hole places go with it (ADR-305)
         auxview.drop(doc, old)
+        return {'removed': True, 'id': old['id'], 'freed': []}
+    if cutview.is_cut(old):                             # and so does the callout in a section along a hole (ADR-309)
+        cutview.drop(doc, old)
         return {'removed': True, 'id': old['id'], 'freed': []}
     out = _delete_element(doc, args.get('id'), 'view')
     freed = []

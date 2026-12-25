@@ -20,6 +20,7 @@ COUNTERBORE = '⌴'   # ⌴ drawn by sheet2d.symbols
 COUNTERSINK = '⌵'   # ⌵ drawn by sheet2d.symbols
 DEPTH = '↧'         # ↧
 DIA = '⌀'           # ⌀
+SAME = 0.01         # model mm: two steps this alike print the same
 
 # ISO 261 coarse pitches (mm), and the nominal sizes a measured major diameter is rounded to.
 
@@ -91,22 +92,26 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
         lines.append(('%s%s %s' % (lead, size('size', 'Hole', rec['dia'], DIA, kind='dia'),
                                    deep('depth', 'Depth', rec.get('depth'), rec.get('through')))).rstrip())
 
-    def cbore(part, dia, value, far):
-        name = 'Counterbore' + (' (far side)' if far else '')
-        lines.append('%s %s %s%s' % (COUNTERBORE, size(part, name, dia, DIA, kind='dia'), deep(part + '_depth', name + ' depth', value, False),
-                                     ' FAR SIDE' if far else ''))
+    def end(far, both):
+        return ' BOTH SIDES' if both else ' FAR SIDE' if far else ''
 
-    def csk(part, dia, angle, far):
+    def cbore(part, dia, value, far, both=False):
+        name = 'Counterbore' + (' (far side)' if far else '')
+        lines.append('%s %s %s%s' % (COUNTERBORE, size(part, name, dia, DIA, kind='dia'), deep(part + '_depth', name + ' depth', value, False), end(far, both)))
+
+    def csk(part, dia, angle, far, both=False):
         name = 'Countersink' + (' (far side)' if far else '')
         text = '%s %s X ' % (COUNTERSINK, size(part, name, dia, DIA, one, 'dia'))
         seen.append((part + '_angle', name + ' angle', True))
-        lines.append(text + angled(own, part + '_angle', angle) + (' FAR SIDE' if far else ''))
+        lines.append(text + angled(own, part + '_angle', angle) + end(far, both))
     for i, step in enumerate(rec.get('steps') or []):       # the near side's, then the far side's, each named (DRAWING-RULES 21b)
-        (cbore if step['kind'] == 'cbore' else csk)('%s%d' % (step['kind'], i), step['dia'], step['value'], step.get('far'))
+        (cbore if step['kind'] == 'cbore' else csk)('%s%d' % (step['kind'], i), step['dia'], step['value'], step.get('far'), step.get('both'))
     # a callout saved before ADR-280 holds one step of each kind
     for part, make, far in (('cbore', cbore, False), ('fcbore', cbore, True), ('csk', csk, False)):
         if rec.get(part):
             make(part, rec[part][0], rec[part][1] if make is cbore else round(rec[part][1]), far)
+    if rec.get('both'):         # an equal hole faces it on the other side (DRAWING-RULES 21d)
+        lines = lines + ['BOTH SIDES'] if len(lines) > 1 else [lines[0] + ' BOTH SIDES']
     return lines
 
 
@@ -116,11 +121,15 @@ def _dot(a, b):
 
 def _seen_from(rec, toward):
     """The hole as a viewer on that side reads it: a step cut from the other face, and a part-length thread that starts there,
-    marked 'far' (ADR-243, ADR-280). A blind hole is always read from its open end, where its steps are."""
+    marked 'far' (ADR-243, ADR-280); the same step on both faces is one, marked 'both' (ADR-309). A blind hole is always read from its open
+    end, where its steps are."""
     if rec.get('steps'):
         up = _dot(rec['dir'], toward) > 0
         found = [dict(s, far=True) if rec.get('through') and s['hi'] != up else s for s in rec['steps']]
         found.sort(key=lambda s: bool(s.get('far')))
+        same = lambda s, o: s['kind'] == o['kind'] and abs(s['dia'] - o['dia']) < SAME and abs(s['value'] - o['value']) < SAME
+        near, far = ([s for s in found if bool(s.get('far')) == side] for side in (False, True))
+        found = [dict(s, both=True) if any(same(s, o) for o in far) else s for s in near] + [o for o in far if not any(same(s, o) for s in near)]
         rec = dict(rec, steps=[{k: v for k, v in s.items() if k != 'hi'} for s in found],
                    rmax=max([rec['dia'] / 2.0] + [s['dia'] / 2.0 for s in found if not s.get('far')]))
     th = rec.get('thread') or {}
@@ -150,7 +159,8 @@ def holes_in_view(features, basis):
     """[{'u', 'v', 'r', 'rmax', 'rec', 'key'}]: the model's holes that look at the viewer in a view with this
     basis (toward, right, up), at their entry centre in the view's model units. key groups holes that print the
     same note. rec 'angled': the hole runs along no axis. mouth: the middle of its near end in model mm; index: its
-    place in the model's list."""
+    place in the model's list. far: a blind hole behind an equal line that opens the other way; twin: the one on the near side is the same,
+    so its callout, whose rec says 'both', gives this one too (ADR-309)."""
     if not features or not basis:
         return []
     toward, right, up = basis
@@ -170,10 +180,16 @@ def holes_in_view(features, basis):
                     'rec': rec, 'key': key, 'index': i, 'mouth': list(c)})
     # of two blind holes cut toward each other the viewer sees the one on this side: the other one is 'far'
     faces = lambda h: (h['rec'].get('open') or 0) * _dot(h['rec'].get('dir') or (0, 0, 1), toward)
-    near = [(h['u'], h['v']) for h in out if faces(h) > 0]
+    near = [h for h in out if faces(h) > 0]
     for h in out:
-        if faces(h) < 0 and any(math.dist((h['u'], h['v']), p) < 0.05 for p in near):
+        over = [n for n in near if faces(h) < 0 and math.dist((h['u'], h['v']), (n['u'], n['v'])) < 0.05]
+        if over:
             h['far'] = True
+            if over[0]['key'] == h['key'] and 'both' not in over[0]['rec']:
+                h['twin'], over[0]['rec'] = True, dict(over[0]['rec'], both=True)
+    for h in near:
+        if h['rec'].get('both'):
+            h['key'] = hole_key(h['rec'])
     return out
 
 
