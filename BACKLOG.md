@@ -380,6 +380,16 @@ None open.
 - 2026-12-24 (Later, ADR-295): read tolerances from Fusion's Model-Based Definition notes. Needs a paid extension, its API is a preview, and the sign of its lower tolerance is unknown.
 - 2026-12-24 (Next, ADR-304, handbuilt-cad rule 81): a hole the engineer says is made after bending: a tick on it in the editor, then it leaves the flat pattern and is sized on the formed part with `AFTER BENDING`.
 - 2026-12-24 (ADR-301): four things still filled in that the model does not say, waiting for handbuilt-cad's rules to merge (HB first, then this copy; HB's own rule text decides): 1) sheet metal MATERIAL: standard and stock tolerance only when the grade is named; 2) weld process and quality level blank until the engineer gives them; 3) the two weldment notes "each item has its own piece drawing" and "parts bolted on after welding" go; 4) "shop may use its own bend deduction" goes, a radius Fusion does not give prints "not read", a K Fusion gives prints as is and an assumed one is marked ASSUMED, NOT FROM THE MODEL. HB also drops the standard sheet note, the rolling direction note and a grain arrow nobody set.
+- 2026-12-24 (Next, ADR-303): to see in work Fusion before Open from vault goes out, with new designs saved to the vault by that build; 1 to 5 and 8 need sparkCAD step 0297 on the test server:
+  1. Released, not checked out, From vault, Both: yellow bar on the drawing, the model at the released version, the status bar says view only.
+  2. The same after a newer save in Fusion: does the older version open by script, also beside the open newest one, and is its file ID the same?
+  3. In that model: Save is refused with the reason, the prompt on closing never saves over the file, Save As makes a file that is not view only.
+  4. In that drawing: Save to vault, Ctrl+S and Rebuild are refused, Save as works.
+  5. Checked out in sparkCAD while it is open: it stays view only until it is opened from the vault again.
+  6. Checked out first, then Both: save, change, save again at once (does Fusion's newest-version number lag and refuse the second save?), Rebuild, Save to vault.
+  7. SR Drawing with no model open, and on a view-only model: the From vault window opens.
+  8. A change with saved work: the choice between the released rev and the saved work, both ways.
+  9. Looking leaves the item's check-out and History in sparkCAD as they were. (The drawing half passed on the work PC with a stand-in vault, 2026-12-24; no real vault item yet.)
 - 2026-12-24 (Next, BOM thread, Daniel): one BOM maker: SR BOM's reader and writer become the shared one and SR Drawing uses them by itself, after a compare on real assemblies (`dev/srbom/compare_bom_makers.py`).
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.
   Two parts that share one number by mistake (a copied file that kept its number) stay one row, and Checks gets a line with the number and both descriptions, also when only spelling or spacing differs.

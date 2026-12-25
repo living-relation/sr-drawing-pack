@@ -139,9 +139,10 @@ Help text goes in a tooltip, not a paragraph.
   panel, drag one onto the sheet for a view, and editing a state redraws all its views (ADR-131).
 - Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF. Exports are written beside
   the drawing file.
-- **Open from vault…** (ADR-112): type a part number; sparkCAD checks the item out to you (a new change if it was
-  released), and the editor downloads its `.srdrawing` and STEP into `vault-work/<part number>` in the settings
-  folder and opens it. Save to vault checks it back in, sending only what changed. Command `open_from_vault`.
+- **From vault** (ADR-112, ADR-303): pick a part and open its drawing here, its model in Fusion (`SRDrawing/vault_open.py`), or
+  both. Checked out to you in sparkCAD first: the `.srdrawing` and STEP come down into `vault-work/<part number>` in the
+  settings folder, to change; Save to vault sends only what changed. Anything else opens view only from a temporary folder: the
+  mark is in the drawing itself, so no copy of it ever goes to the vault. Command `open_from_vault` (`what`, `which`).
 - Explode states to sparkCAD (ADR-136): when the drawing has named explode states planned on this model, Save to
   vault also sends `<name>.explode.glb` (the 3D copy they were made on) and `<name>.explode-states.json`; sparkCAD's
   3D viewer lists the states in its explode picker. States made on an older model are not sent; the message says so.

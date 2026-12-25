@@ -46,7 +46,13 @@
                    border-color: transparent; background: transparent; font-size: 11.5px; }
   #ribbon .ic { width: 22px; height: 22px; }
   #rev-mark-letter { width: 74px; align-self: center; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 324px; min-height: 0; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 324px; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+  main > #sheet, main > aside { grid-row: 2; }
+  /* Opened from the vault without a check-out (ADR-303): said for as long as it is open */
+  #look-only { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #fff3cd;
+               border-bottom: 1px solid #c98400; }
+  #look-only b { flex: none; }
+  #look-only span { min-width: 0; }
   #sheet { overflow: auto; min-width: 0; min-height: 0; padding: 14px; background: #d3d6dc; }
   #sheet.fit svg { width: 100%; height: 100%; }
   #sheet svg { display: block; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
@@ -204,6 +210,11 @@
   #vault-dialog { max-width: 34rem; }
   #open-vault-dialog { width: 520px; }
   #open-vault-number { width: 100%; }
+  .open-vault-row { display: flex; gap: 16px; margin-top: 8px; }
+  #open-vault-which.none { visibility: hidden; }
+  #open-vault-info { min-height: 48px; }
+  #open-vault-info:empty { display: block; }
+  #open-vault-info.bad { color: var(--bad); }
   #open-vault-list { height: 264px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 4px; }
   #open-vault-list li { margin: 0; }
   #open-vault-list button { display: grid; grid-template-columns: 92px minmax(0, 1fr) 48px 110px; gap: 8px; width: 100%; border: 0;
@@ -429,7 +440,7 @@
   <h1>SR Drawing</h1>
   <div class="cmds">
     <button id="open" type="button" title="Open a drawing file"><svg class="ic"><use href="#i-open"/></svg><span>Open</span></button>
-    <button id="open-vault" type="button" title="Open a drawing you have checked out in sparkCAD"><svg class="ic"><use href="#i-from-vault"/></svg><span>From vault</span></button>
+    <button id="open-vault" type="button" title="Open a drawing or a Fusion model from the vault: to change it when it is checked out to you, else view only"><svg class="ic"><use href="#i-from-vault"/></svg><span>From vault</span></button>
     <button id="save" type="button" title="Save (Ctrl+S)"><svg class="ic"><use href="#i-save"/></svg><span>Save</span></button>
     <button id="save-as" type="button" title="Save under another name"><svg class="ic"><use href="#i-save-as"/></svg><span>Save as</span></button>
     <button id="pdf" type="button" title="Export every sheet as one PDF"><svg class="ic"><use href="#i-pdf"/></svg><span>PDF</span></button>
@@ -475,6 +486,7 @@
   </div>
 </nav>
 <main>
+  <div id="look-only" role="status" hidden><svg class="ic"><use href="#i-lock"/></svg><b>View only</b><span id="look-only-text"></span></div>
   <div id="sheet" class="fit"></div>
   <aside>
     <div id="side-tabs" role="tablist">
@@ -839,11 +851,20 @@
   <form method="dialog">
     <h2>Open from vault</h2>
     <input id="open-vault-number" type="search" placeholder="Find a part" aria-label="Find a part" autocomplete="off">
-    <ul id="open-vault-list" role="listbox" aria-label="Drawings in the vault"></ul>
+    <ul id="open-vault-list" role="listbox" aria-label="Parts in the vault"></ul>
+    <div class="open-vault-row" role="radiogroup" aria-label="What to open">
+      <label><input type="radio" name="ov-what" value="drawing" checked> Drawing</label>
+      <label><input type="radio" name="ov-what" value="model"> Fusion model</label>
+      <label><input type="radio" name="ov-what" value="both"> Both</label>
+    </div>
+    <div id="open-vault-which" class="open-vault-row" role="radiogroup" aria-label="Which version">
+      <label><input type="radio" name="ov-which" value="released" checked> <span id="open-vault-rev">Released</span></label>
+      <label title="Saved in the open change, not released yet"><input type="radio" name="ov-which" value="working"> Saved work, not released</label>
+    </div>
     <p id="open-vault-info" class="muted" role="status"></p>
     <div class="actions">
-      <button id="open-vault-go" type="button" class="primary" title="Opens it here with its model. Check it out in sparkCAD first">Open</button>
-      <button value="cancel">Cancel</button>
+      <button id="open-vault-go" type="button" class="primary">Open</button>
+      <button id="open-vault-close" value="cancel">Cancel</button>
     </div>
   </form>
 </dialog>

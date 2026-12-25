@@ -97,12 +97,22 @@ them, and notes, balloons, typed tolerances and maker's numbers stay. One Undo t
 
 ## Open from vault (in the editor)
 
-To change a drawing already in sparkCAD, press **Open from vault…** beside Open, type its part number (for example
-PRT-0017). Check it out in sparkCAD first (ADR-202); otherwise the editor says so and opens it in sparkCAD. It also
-refuses an obsolete item, or one never saved from SR Drawing (open its design in Fusion and click SR Drawing instead). The editor downloads the drawing file and the STEP it was drawn
+Press **From vault** beside Open, pick the part, then what to open: its **Drawing** here, its **Fusion model** in Fusion, or
+**Both**. SR Drawing clicked in Fusion with no model open, or on one that is view only, opens this window too (ADR-303).
+
+- **Checked out to you** in sparkCAD first (start a change there if there is none): it opens so you can change it, and Save to
+  vault takes it (ADR-202).
+- **Anything else opens view only.** You see the released rev, or the saved work not released yet when you pick that. A yellow
+  bar says which it is, who has it, and what to do. You can change it on screen; Save to vault, Rebuild and a save over the
+  Fusion file are stopped. Checking it out afterwards does not change that: open it from the vault again. Save as (the drawing)
+  and Save As (the model) keep a copy of your own.
+- The model opens at the version the vault's copy was read from. For an item last saved before 2026-12-24 that version is not
+  known: the newest one opens and the window says so. It also says when Fusion's newest version is newer than the vault's.
+
+It refuses an obsolete item, or one never saved from SR Drawing (open its design in Fusion and click SR Drawing instead). To change it, the editor downloads the drawing file and the STEP it was drawn
 from into `vault-work\<part number>` in the settings folder (an older copy there is kept as `.old-<time>`), checks
 both against sparkCAD's SHA-256, and opens the drawing. Edit, then **Save to vault**: only changed files go up and
-the item stays checked out to you. To change the model itself, change it in Fusion, then click **Rebuild** in the drawing.
+the item stays checked out to you. To change the model itself, open it from here too, or in Fusion, then click **Rebuild** in the drawing.
 
 ### Vault setting
 
