@@ -3327,6 +3327,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision: before drawing, the engine reads the free memory, keeps 2 GB of it for Fusion and the editor, and draws as many
   views at once as fit (always at least one). A small model is drawn as fast as before where memory allows.
 - Checked: AOI previews, all eight in 60 s, 10.1 GB at the most for everything running (before: over 12.8 GB, then ended).
+- Added 2026-12-24 (a real machine, 0.97 million triangles, 3.7 GB for its front view): the depth window is closed once its picture is
+  copied, and line samples are tested a million at a time. The front view takes 2.7 GB, with every line the same.
 - Not covered: two runs that start at the same moment both count the same free memory.
 - Tests: `tests/test_view_memory.py`.
 - Reopen if: a PC still runs out of memory while previews are drawn.
