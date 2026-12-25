@@ -5339,10 +5339,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - The question has tick boxes and a box for any other step. They print in the order ticked, in one PROCESS note. **Pick steps…** beside the note opens it again.
   - Each step is saved on its own with the note, so a second tolerance column can be added later. Typed words are read into steps; words that name no process stay with the step before ("MJF, PA12").
-  - The tolerance block stays as it is: one set of rows, the looser value on each row.
+  - The tolerance block stays as it is: one set of rows, the looser value on each row. A cut from plate over .13 in thick keeps its looser rows when a second step such as milling is ticked (2026-12-25: the
+    thickness was dropped, so a 10 mm plate cut and milled printed 0.3 where the cut alone prints 0.8). A cut tube still counts as no plate.
+  - The question can open before the model's shape is read. The suggestion gets its star once it is, unless the engineer has already ticked or typed something (2026-12-25).
   - A sheet metal part, whose cut and bends are answered elsewhere, can now add a step such as milling. It is not asked.
 - Rejected for now: a column per process and a drawing per process. handbuilt-cad decides both first (the template changes there first).
-- Tests: `tests/test_part_guess_and_browse.py`.
+- Tests: `tests/test_part_guess_and_browse.py`, `tests/test_cut_only_block.py`, `tests/test_process_blocks.py`.
 - Reopen if: handbuilt-cad's layout for two sets of tolerances is in.
 
 ## ADR-315: A part drawing says nothing about what goes into a hole (2026-12-24, Daniel in words; replaces ADR-266's press-in parts and ADR-270; changes ADR-272, ADR-274)

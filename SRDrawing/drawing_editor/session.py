@@ -1785,6 +1785,7 @@ class Session(object):
         box = self._features.get(self.step)          # read in the background; never waited for here
         found = processnote.suggest(self._model_record(), ((box and box['value']) or {}).get('flat')) or {}
         ask['steps'] = split(found.get('text'))
+        ask['reading'] = bool(not found and box and not box['done'].is_set())     # the shape may still say: the page asks again
         return dict({'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}, **ask)
 
     def vault_panel(self, over=()):
