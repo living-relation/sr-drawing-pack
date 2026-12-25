@@ -170,7 +170,7 @@ def test_the_stamp_of_a_design_behind_another_one_is_given(sr, monkeypatch):
 
 
 class Steady(object):
-    def before(self, phase):
+    def before(self, phase, renaming=False):
         return
 
     after = before
@@ -252,6 +252,16 @@ def test_a_no_about_how_the_design_is_built_holds_when_its_parts_change(sr, monk
     assert asked == ['1 parts']
     rebuild(app.front(Doc('ASY-2 Table v1', 'urn:table')), 'a')
     assert len(asked) == 2                      # another design has its own answer
+
+
+def test_only_the_wait_for_a_new_file_name_may_change_the_design(sr, monkeypatch, tmp_path):
+    module, app = sr
+    seen = []
+    side = _side(app.front(Doc('PRT-1 Plate v3', 'urn:plate')))
+    side.steady.before = lambda phase, renaming=False: seen.append((phase, renaming))
+    _steps(module, monkeypatch, side, [{'phase': 'rename'}, {'phase': 'rename', 'asked': 1.0}, {'phase': 'rename'}, {'phase': 'split', 'asked': 1.0},
+                                       {'phase': 'after'}, {'phase': 'done'}], tmp_path)
+    assert seen == [('prepare', False), ('rename', False), ('rename', True), ('rename', False), ('split', False), ('after', False)]
 
 
 def test_an_error_while_reading_ends_the_rebuild_with_a_reason(sr, monkeypatch, tmp_path):
