@@ -465,31 +465,34 @@ def _callouts(st, place, occupied, bounds, apart=True, el=None, props=None, line
         keys = []
         groups = hole_groups(st, el, props, keys)
         for (_letter_, note, cs), key in zip(groups, keys):
-            c = max(cs, key=lambda c: (c[0] - mid[0]) + 0.6 * (c[1] - mid[1]))
-            jobs.append((('%dX ' % len(cs) if len(cs) > 1 else '') + note, c, sizes.get(c), key))
-        jobs = [(t, c, r if r is not None else shapes[c] if c in shapes else min(s['w'] / 2 for s in st['blank']['slots'] if s['c'] == c), key)
-                for t, c, r, key in jobs]
-    out = []
-    for text, c, r, key in jobs:
-        if isinstance(r, list):                 # a slot or cut-out: the leader ends on its edge
-            r = [to_sheet(place, *p) for p in r]
-        out.append((text, to_sheet(place, *c), c[0] >= mid[0], r if isinstance(r, list) else r * place['s'], key))
+            first = sorted(cs, key=lambda c: (mid[0] - c[0]) + 0.6 * (mid[1] - c[1]))[:TRY if st.get('cuts') else 1]
+            jobs.append((('%dX ' % len(cs) if len(cs) > 1 else '') + note, first, key))
+        size = lambda c: sizes[c] if c in sizes else shapes[c] if c in shapes else min(s['w'] / 2 for s in st['blank']['slots'] if s['c'] == c)
+        # a slot or cut-out: the leader ends on its edge
+        jobs = [(t, [(to_sheet(place, *c), c[0] >= mid[0], [to_sheet(place, *p) for p in r] if isinstance(r, list) else r * place['s'])
+                     for c, r in ((c, size(c)) for c in first)], key) for t, first, key in jobs]
     for text, ps, key in _radius_notes(st, el, props):
         p = max(ps, key=lambda p: (p[0] - mid[0]) + 0.6 * (p[1] - mid[1]))
-        out.append((text, to_sheet(place, *p), p[0] >= mid[0], 0.0, key))
+        jobs.append((text, [(to_sheet(place, *p), p[0] >= mid[0], 0.0)], key))
     placed, light = [], Grid(lines) if lines else None
-    for text, tip, right, r, key in out:
-        poly = r if isinstance(r, list) else None
-        if poly:
-            r = max(math.dist(p, tip) for p in poly)
-        # the hole's own rim is no obstacle to its leader (it made a leader leave through the row of sizes below)
-        others = [b for b in occupied if max(abs(b[0] - tip[0]), abs(b[2] - tip[0]), abs(b[1] - tip[1]), abs(b[3] - tip[1])) > r + 2 * EDGE]
+    for text, tips, key in jobs:
         best = None
-        for t in dict.fromkeys((text, text.replace(' OVERALL THRU', '\nOVERALL THRU'))) if lines else (text,):
-            got = best_text(t.split('\n'), tip, right, others, bounds, (max(abs(p[1] - tip[1]) for p in poly) if poly else r) + 4.0, light)
-            if got and (best is None or got[0] + 15 < best[0]):         # one more line for a much nearer place
-                best = got + (t,)
-        x, y, text = best[1:] if best else (tip[0] + 10.0, tip[1] + 10.0, text)
+        for tip, right, r in tips:
+            poly = r if isinstance(r, list) else None
+            if poly:
+                r = max(math.dist(p, tip) for p in poly)
+            # the hole's own rim is no obstacle to its leader (it made a leader leave through the row of sizes below)
+            others = [b for b in occupied if max(abs(b[0] - tip[0]), abs(b[2] - tip[0]), abs(b[1] - tip[1]), abs(b[3] - tip[1])) > r + 2 * EDGE]
+            for t in dict.fromkeys((text, text.replace(' OVERALL THRU', '\nOVERALL THRU'))) if lines else (text,):
+                got = best_text(t.split('\n'), tip, right, others, bounds, (max(abs(p[1] - tip[1]) for p in poly) if poly else r) + 4.0, light)
+                if got and (best is None or got[0] + 15 < best[0]):         # one more line, or another hole of the size, for a much nearer place
+                    best = got + (t, tip, r, poly)
+        if best:
+            x, y, text, tip, r, poly = best[1:]
+        else:
+            tip, _right, r = tips[0]
+            poly = r if isinstance(r, list) else None
+            x, y = tip[0] + 10.0, tip[1] + 10.0
         words = text.split('\n')
         occupied.append(_text_box(words, x, y, tip[0] <= x))
         L = max(math.hypot(x - tip[0], y - tip[1]), 1e-9)       # the arrow meets the rim, pointing at the centre
@@ -506,12 +509,14 @@ def _callouts(st, place, occupied, bounds, apart=True, el=None, props=None, line
 
 
 EDGE = 0.5      # mm on paper each side of a drawn edge, so a leader through a corner crosses both its edges
+TRY = 3         # how many holes of one size are tried for its leader
+CROSSED = 4     # a leader over words or a bend line is this many times as bad as over an edge of the blank (ADR-329)
 
 
-def _line_boxes(st, place):
-    """Thin rectangles over the drawn lines, so a callout's text stays off them."""
+def _line_boxes(st, place, bends=1):
+    """Thin rectangles over the drawn lines, so a callout's text stays off them. bends: how often a bend line counts."""
     from .anchors import to_sheet
-    out = []
+    out, folds = [], []
     for edges in [st['blank']['outer']] + st['blank']['cutouts']:
         pts = [to_sheet(place, *p) for p in SM.loop_points(edges)]
         for a, b in zip(pts, pts[1:]):
@@ -525,11 +530,12 @@ def _line_boxes(st, place):
         p, q = to_sheet(place, *b['p0']), to_sheet(place, *b['p1'])
         L = max(math.hypot(q[0] - p[0], q[1] - p[1]), 1e-9)
         ex, ey = abs(q[0] - p[0]) / L * 4.0 + 0.2, abs(q[1] - p[1]) / L * 4.0 + 0.2      # with its overrun
-        out.append((min(p[0], q[0]) - ex, min(p[1], q[1]) - ey, max(p[0], q[0]) + ex, max(p[1], q[1]) + ey))
+        more = (ORD_OFF - 4.0 if bends > 1 and not b['skew'] else 0.0) / 4.0        # and the line to its place, above or on the right
+        folds.append((min(p[0], q[0]) - ex, min(p[1], q[1]) - ey, max(p[0], q[0]) + ex + more * (ex - 0.2), max(p[1], q[1]) + ey + more * (ey - 0.2)))
     for c in [h['c'] for h in st['blank']['holes']] + [c for c, _r in _marks_of(st)]:        # centre marks
         p = to_sheet(place, *c)
         out.append((p[0] - 2.5, p[1] - 2.5, p[0] + 2.5, p[1] + 2.5))
-    return list({tuple(round(v, 3) for v in b): b for b in out}.values())      # an edge counts once
+    return list({tuple(round(v, 3) for v in b): b for b in out + folds}.values()) + folds * (bends - 1)      # an edge counts once
 
 
 _PLACED = {}
@@ -538,6 +544,7 @@ _PLACED = {}
 def _marks(sh, doc, sheet, st, place, el):
     from .anchors import to_sheet
     from .canvas import draw_hole_callout
+    from .draftcheck import _printed
     u, s = st['units'], place['s']
     x0, y0 = to_sheet(place, 0, 0)
     x1, y1 = to_sheet(place, st['blank']['w'], st['blank']['h'])
@@ -548,6 +555,7 @@ def _marks(sh, doc, sheet, st, place, el):
                                  if far == 0 or any(r['far'] for r in rows[k]) else 0.0
                                  for side, k, far in (('below', 0, False), ('left', 1, False), ('above', 0, True), ('right', 1, True)))
     lines = ordlines.boxes(sh, first) if st['cuts'] else []
+    words = [_printed(it) for it in sh.items[first:] if it[0] == 'tx'] if st['cuts'] else []
     for q in st['blank']['cuts'] if st['cuts'] else []:
         for a, b in q['meet']:              # a rounded corner's sharp point, which its sizes are to
             sh.line(to_sheet(place, *a), to_sheet(place, *b), 'dim')
@@ -593,7 +601,11 @@ def _marks(sh, doc, sheet, st, place, el):
         _PLACED.clear()
         occupied = [(x0, y0 - below, x1, y0), (x0 - left, y0, x0, y1), (x0, y1, x1, top + 10.0),
                     (x1, y0, x1 + right, y1)] + tags + _line_boxes(st, place)
-        if st['bend_ends']:         # the title's own strips: a leader through it costs more than one box (rule 13a, ADR-267)
+        if st['cuts']:              # only the words round the blank are in the way, so a leader may go out between them
+            heads = [text_width_mm(t, h, bold) / 2 + 1.0 for t, h, bold in (('FLAT PATTERN', 3.8, True), (head, 2.6, False))]
+            words += [((x0 + x1) / 2 - half, top + y, (x0 + x1) / 2 + half, top + y + 5.0) for half, y in zip(heads, (5.0, -0.5))]
+            occupied = tags + words * CROSSED + _line_boxes(st, place, CROSSED)
+        elif st['bend_ends']:       # the title's own strips: a leader through it costs more than one box (rule 13a, ADR-267)
             half = text_width_mm('FLAT PATTERN', 3.8, True) / 2 + 1.0
             occupied += [((x0 + x1) / 2 - half, top + 5.0 + i, (x0 + x1) / 2 + half, top + 6.0 + i) for i in range(5)]
         _PLACED[key] = _callouts(st, place, occupied, (12.0, 64.0, TABLE_X - 3.0, 266.0), st['bend_ends'], el, doc.properties, lines)

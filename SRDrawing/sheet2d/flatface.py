@@ -70,6 +70,17 @@ def compare(flat, other):
     return False in found, True in found
 
 
+def bend_radii_of(flat, own):
+    """The inside radius of each bend of a flat pattern (in `placed_flat` order), from the same blank worked out from the bent model, whose
+    bends each have theirs: Fusion's does not say which bend has which. [] unless every way to lay the two on each other gives the same."""
+    from .sheetmetal import placed_flat
+    bends, mine, found = placed_flat(flat)[0], placed_flat(own)[0], set()
+    for _over, move in _moves(flat, own):
+        at = [move([(p + q) / 2 for p, q in zip(b['p0'], b['p1'])]) for b in bends]
+        found.add(tuple(min(mine, key=lambda o: _dist(p, o['p0'], o['p1']))['r'] for p in at))
+    return list(found.pop()) if len(found) == 1 else []
+
+
 def hole_calls(st, taps):
     """What the flat pattern sheet says of the model's holes (handbuilt-cad DRAWING-RULES 81), for a drawing that keeps them:
     {'calls': [None | {'rec': the hole as the side shown reads it, 'see': nobody can tell which hole it is and that changes the words}] in
