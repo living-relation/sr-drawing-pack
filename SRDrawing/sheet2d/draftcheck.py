@@ -451,8 +451,11 @@ def _decimals(doc, sizes):
     if fine:
         out.append(('%s %s more decimals than the tolerance block has rows, so no tolerance applies: give %s one, or change it in Fusion'
                     % (_some(fine), 'has' if len(fine) == 1 else 'have', 'it' if len(fine) == 1 else 'each'), None, None))
-    for text, low, high in sorted(sizes.mixed):
-        if text in sizes:
+    for text, low, high, untyped in sorted(sizes.mixed):
+        if text in sizes and untyped:
+            out.append(('%s is typed in Fusion with %d decimals for one hole and not typed for another, and nothing tells which of them this '
+                        'one is a copy of; the drawing prints %d' % (text, high, low), None, None))
+        elif text in sizes:
             out.append(('%s is typed in Fusion with %d and with %d decimals, and nothing tells which feature this is; the drawing '
                         'prints %d' % (text, low, high, low), None, None))
     return out
