@@ -197,6 +197,9 @@ def file_dict(document, step_sha256=None, step_name=None, model_sha256=None, out
         'document': doc,
     })
     out['views'] = views
+    from .savedwords import for_file
+    out['words'] = for_file(document)       # what it printed: a newer version prints the same (savedwords)
+    out['document'].pop('words', None)
     return out
 
 
@@ -273,6 +276,11 @@ def read_drawing_file(path, register=True):
                                          'basis': view.get('basis'),
                                          'clip': view.get('clip'), 'detail_sig': view.get('detail_sig')})
     source = data.get('source') or {}
+    if register:
+        from .savedwords import differences
+        words = differences(document, data.get('words'))
+        if words:
+            document['words'] = words
     return {'document': document, 'views': views,
             'source': dict({'step_name': source.get('step_name'), 'step_sha256': source.get('step_sha256')},
                            **dict({'model_sha256': source['model_sha256']} if source.get('model_sha256') else {},
