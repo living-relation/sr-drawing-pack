@@ -406,7 +406,8 @@ def handover_record(work):
                     render_mode=work.get('render_mode') or '', purchased=part_numbers.counted_as_bought(records))
 
 
-VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map')   # what each save writes again
+THE_YES = ('fusion_file_confirmed', 'fusion_file_replaces')     # "this file takes its place": good for one save (ADR-325)
+VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map') + THE_YES   # what each save writes again
 OPEN_ROOT = 'vault-work'
 
 
@@ -499,6 +500,9 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         result = client.upload(folder, final)
     except VaultUnavailable as e:
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
+    for key in THE_YES:
+        for rec in (work.get('records') or [])[:1]:
+            rec.pop(key, None)
     message = '%s is saved as work in progress.' % final['part_number']
     if result.get('kept_out'):
         message += ' It stays checked out to you.'

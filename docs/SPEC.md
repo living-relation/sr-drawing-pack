@@ -131,18 +131,18 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - A model that fails the checks (reliefs, hole distances, flange, stock size) is flagged: fix it, print a marked
   draft, or draw it as modeled with no tolerances. A hole, flange or relief limit can also be accepted as designed, one
   at a time, with initials and a reason (ADR-255). Only a part with no open problem goes to the vault.
-  Press-in parts are picked per hole size from SR Fastener's PEM numbers; their maker's limits cannot be accepted by name (ADR-266).
-  Their NEAR or FAR follows when the flat pattern shows the other face, or is asked again (ADR-270). A new pick starts at Not answered (ADR-272).
+  A part drawing says nothing about what goes into a hole: size as modeled, THRU or depth, and what the engineer types (ADR-315).
 - No flat pattern in Fusion: the blank is worked out from the bent model, or the drawing says why it cannot be. With one, the two are compared (ADR-268).
   The sheet names each bend location, says when 0,0 is off the metal and which side it shows, and prints sizes as other drawings do, the bend allowance and deduction one place finer (ADR-273, ADR-295).
   Every size prints with the decimals typed in Fusion, else the model's exact number, else 1 place in mm and 2 in inches; nothing is added (ADR-295).
-  When nobody can tell the side, the editor asks; until it is stated, bend directions and press-in sides print a dash (ADR-274).
+  When nobody can tell the side, the editor asks; until it is stated, bend directions print a dash (ADR-274).
 
 ### BOM
 
 - Populated accurately from Fusion, showing all sub-assemblies and parts.
 - One row and one balloon for every sub-assembly that is its own file; its parts, bought ones bolted on inside it included, are on its own
   drawing. An older drawing keeps listing every part until the engineer takes the new list in the window after a Rebuild (ADR-317).
+  In an exploded view it moves in one piece, its own screws included; "Exploded, every part" takes it apart (ADR-317).
 - Columns ITEM, QTY, PART NUMBER, DESCRIPTION, MFR P/N, MATERIAL / FINISH; filled by the N4 rule (ADR-088). Hardware named by type, size and material
   fills its number, description and material from that name (ADR-201). SR BOM's list has the same columns and rules, shows a missing number or
   description in words, and names equal solids under different numbers (ADR-317).

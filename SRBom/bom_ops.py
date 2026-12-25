@@ -58,7 +58,11 @@ def _write(design, cid, comp, key, val):
     field = 'description' if key == 'description' else 'partNumber'
     try:
         setattr(comp, field, val)
-        return '' if getattr(comp, field) == val else 'Fusion did not keep "%s"' % val
+        if getattr(comp, field) != val:
+            return 'Fusion did not keep "%s"' % val
+        if field == 'partNumber':
+            drawing()[0].note_numbered(design, comp, val)      # in a copy: not the first model's number (ADR-322)
+        return ''
     except Exception as e:
         return (str(e).splitlines() or ['Fusion refused it'])[0]
 

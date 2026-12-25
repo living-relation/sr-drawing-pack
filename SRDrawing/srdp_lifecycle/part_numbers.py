@@ -12,6 +12,7 @@ from . import hardware
 from .vault_client import VaultError, VaultUnavailable
 
 KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
+OUR_NUMBER_RE = re.compile(r'^(?:PRT|SUB|ASY|CBL|WIR)-\d{4,}(?=[ _;]|$)')
 SOURCES = ('made', 'bought', 'customer')
 PN_RE = re.compile(r'^(PRT|SUB|ASY|CBL|WIR)-(\d{4,})$')
 # A STEP import's stand-in number: a shape word (Fusion adds _1, _2 to a repeat), or the program that wrote the file,
@@ -99,6 +100,7 @@ def revision_words(name):
     """The words in a name that mark a revision, version, copy or date ('revA', '_v2', 'final', '2026-11-30'),
     in order. Empty when there are none. Fusion's own version on the end of a design name (" v3") is not counted."""
     text = VERSION_RE.sub('', (name or '').strip())     # Fusion's own " v3" on the design name is not ours
+    text = OUR_NUMBER_RE.sub('', text)                  # six digits in "PRT-100000 PLATE" are no date
     found = DATE_RE.findall(text)
     rest = DATE_RE.sub(' ', text)
     tokens = [t for t in re.split(r'[ _\-.()]+', rest) if t]

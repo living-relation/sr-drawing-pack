@@ -5,7 +5,7 @@
 //
 // The engine (vieweng/explode_copy.py) writes the view copy with one glTF node per solid, in the engine's solid
 // order, so part id `p<i>` is the engine's solid i. The engine moves the solids and draws the lines on the sheet.
-import { type Vec3 } from './iap/data/cad-model';
+import { type CadModel, type Vec3 } from './iap/data/cad-model';
 import { readViewCopy } from './iap/data/view-copy';
 import { EXPLODE_FILE_VERSION, type StoredPlan, buildExplodeFile, modelKey } from './iap/data/explode-file';
 import { autoGroups, listedGroup, rigidPaths } from './iap/data/explode-groups';
@@ -43,13 +43,46 @@ export interface DrawingExplode {
   variants: DrawingVariant[];
 }
 
+/** A sub-assembly that is one row of the drawing's parts list: it moves in one piece, whatever sits beside it (ADR-317). */
+export interface OnePiece {
+  id: string;
+  /** its solids' part ids (`p<i>`) */
+  parts: readonly string[];
+}
+
+/** The solid a part id stands for: a split piece `p<i>.<k>` is part of solid `p<i>`. */
+const solidOf = (id: string) => id.replace(/\.\d+$/, '');
+
+/** Each block's parts all take the steps of its largest part, so its screws and small parts stay in it. */
+function inOnePiece(paths: ReadonlyMap<string, Vec3[]>, blocks: readonly Block[], model: CadModel): Map<string, Vec3[]> {
+  const out = new Map(paths);
+  for (const b of blocks) {
+    const mine = new Set(b.partIds);
+    let steps: Vec3[] = [];
+    let size = 0;
+    for (const p of model.parts) {
+      const mm = mine.has(p.id) ? modelSize({ ...model, parts: [p] }) : 0;
+      if (mm > size) [steps, size] = [paths.get(p.id) ?? [], mm];
+    }
+    for (const id of b.partIds) if (paths.has(id)) out.set(id, steps);
+  }
+  return out;
+}
+
 const toMap = <T>(pairs: [string, T][] | undefined) => new Map<string, T>(pairs ?? []);
 
 /**
  * Plan a view copy and work out every exploded view the drawing offers. `hardware` lists the part ids the engine
  * counts as hardware (screws, nuts...; a split piece `p<i>.<k>` counts as its solid `p<i>`), so a group of hardware only is not offered as its own view.
+ * `onePiece`: the sub-assemblies the parts list has as one row. sparkCAD's groups need two sub-assemblies side by side; these
+ * stay whole beside loose parts too, and inside another sub-assembly's own view.
  */
-export function planDrawing(bytes: ArrayBuffer, fileName: string, hardware: readonly string[] = []): DrawingExplode {
+export function planDrawing(
+  bytes: ArrayBuffer,
+  fileName: string,
+  hardware: readonly string[] = [],
+  onePiece: readonly OnePiece[] = [],
+): DrawingExplode {
   const t0 = Date.now();
   const model = readViewCopy(bytes, fileName);
   const file = buildExplodeFile(model);
@@ -59,10 +92,21 @@ export function planDrawing(bytes: ArrayBuffer, fileName: string, hardware: read
   const subs = autoGroups(model);
   const allIds = model.parts.map((p) => p.id);
   const variants: DrawingVariant[] = [];
-  const add = (id: string, label: string, plan: StoredPlan | null, shown: string[], blocks: typeof subs, partIds: string[] | null) => {
+  /** the one-piece sub-assemblies inside `shown`, not the one that is all of it and none that a block of `moved` holds */
+  const whole = (shown: readonly string[], moved: typeof subs = []): Block[] => {
+    const held = new Set(moved.flatMap((g) => g.partIds));
+    const free = shown.filter((id) => !held.has(id));
+    return onePiece
+      .map((g) => ({ id: g.id, solids: new Set(g.parts) }))
+      .map((g) => ({ id: g.id, partIds: free.filter((id) => g.solids.has(solidOf(id))) }))
+      .filter((g) => g.partIds.length >= 2 && g.partIds.length < shown.length);
+  };
+  const add = (id: string, label: string, plan: StoredPlan | null, shown: string[], groups: typeof subs, ones: Block[], partIds: string[] | null) => {
     if (!plan) return;
+    const blocks: Block[] = [...groups, ...ones];
     let paths = toMap(plan.paths);
-    if (blocks.length) paths = rigidPaths(paths, blocks);
+    if (groups.length) paths = rigidPaths(paths, groups);
+    if (ones.length) paths = inOnePiece(paths, ones, model);
     const keep = new Set(shown);
     const holds = (plan.holds ?? []).filter(([pid]) => keep.has(pid));
     variants.push({
@@ -75,12 +119,13 @@ export function planDrawing(bytes: ArrayBuffer, fileName: string, hardware: read
       blocks: blocks.map((g) => ({ id: g.id, partIds: [...g.partIds] })),
     });
   };
-  add('all', 'Exploded', file.whole, allIds, subs, null);
-  if (subs.length) add('parts', 'Exploded, every part', file.whole, allIds, [], null);
+  const alone = whole(allIds, subs);
+  add('all', 'Exploded', file.whole, allIds, subs, alone, null);
+  if (subs.length || alone.length) add('parts', 'Exploded, every part', file.whole, allIds, [], [], null);
   for (const g of file.groups) {
     const sub = subs.find((s) => s.id === g.id);
-    if (!sub || !listedGroup(sub, (id) => hw.has(id.replace(/\.\d+$/, '')), () => false)) continue;
-    add(`g:${g.id}`, `Exploded: ${sub.name}`, g.plan, g.partIds, [], g.partIds);
+    if (!sub || !listedGroup(sub, (id) => hw.has(solidOf(id)), () => false)) continue;
+    add(`g:${g.id}`, `Exploded: ${sub.name}`, g.plan, g.partIds, [], whole(g.partIds), g.partIds);
   }
   return { version: EXPLODE_FILE_VERSION, model: modelKey(model), parts: model.parts.length,
            seconds: Math.round((Date.now() - t0) / 100) / 10, file, variants };

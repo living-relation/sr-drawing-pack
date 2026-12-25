@@ -65,10 +65,15 @@ def _state(model):
     return ['first' if record.get('isStandalone') is False else 'own'] + text
 
 
+def on_record(design):
+    """True when Fusion can say whose record a part of the design uses (Fusion before May 2024 cannot)."""
+    return hasattr(design, 'rootDataComponent')
+
+
 def look(comp, design, send=_send):
     """('own' | 'first' | 'copy' | 'wait', the model's id, the name on the record, its number)."""
-    if _file(comp) is None or not hasattr(design, 'rootDataComponent'):
-        return 'own', '', '', ''        # never saved: no record yet. Fusion before May 2024 cannot be asked
+    if _file(comp) is None or not on_record(design):
+        return 'own', '', '', ''        # never saved: no record yet
     data = _data(comp, design)
     model_id = data.mfgdmModelId if data is not None else ''
     if not model_id:
@@ -96,12 +101,13 @@ def in_use(number, send=None, hub=None):
         return ''
 
 
-def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None):
+def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None, given=None):
     """'' when the component's record is its own, so a write stays in this file; else why nothing may be written. number: the
     part number it is about to get. A component that shares its record takes that number first, which gives it a record of
     its own; the answer is then WAIT, and the caller asks again. With no number to give, or one that is in use, nothing is
     written. keeps: the states ('first', 'copy') in which the part may be changed under the number it shares, because the
-    number is its own: others were copied from it, or it was split off an assembly. had(): True when the number is on this part or on another one in the same file already."""
+    number is its own: others were copied from it, or it was split off an assembly. had(): True when the number is on this part or on another one in the same file already. given(): called
+    once the component got the number."""
     send, hub = send or _send, hub or _hub
     try:
         state, model_id, name, has = look(comp, design, send)
@@ -123,6 +129,8 @@ def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None):
         if look(comp, design, send)[0] != 'own':
             return '%s Fusion did not give it the number %s.' % (shares, number)
         _given[model_id] = time.monotonic()
+        if given is not None:
+            given()
         return WAIT
     except Exception as e:  # noqa: BLE001 - not knowing is a reason not to write
         return 'Fusion could not say whether another file shares its part number (%s), so nothing was written.' % (

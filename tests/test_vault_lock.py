@@ -309,16 +309,31 @@ def test_the_engineer_says_whether_a_new_file_takes_the_items_place(yes):
     assert lf.file_note(design)['replaces'] == ('urn:one' if yes else '')      # sent with the save (ADR-325)
 
 
-@pytest.mark.parametrize('noted, asked', [('urn:one', 0), ('1', 1), ('urn:other', 1)])
-def test_a_yes_counts_only_for_the_file_it_was_said_about(noted, asked):
+@pytest.mark.parametrize('noted', ['urn:one', '1', 'urn:other'])
+def test_an_earlier_yes_does_not_answer_for_a_new_save(noted):
     design = Design(file='urn:two', vault_file='urn:two', vault_number='PRT-0034', vault_file_ok=noted)
     lock, said = make(design, {'PRT-0034': dict(MINE, fusion_file='urn:one')}), []
     lock._yes = lambda text: said.append(text) or True
     lock.sort_out_copy(design)
-    assert len(said) == asked and lf.file_note(design)['replaces'] == 'urn:one' and not lf.is_copy(design)
+    assert len(said) == 1 and lf.file_note(design)['replaces'] == 'urn:one' and not lf.is_copy(design)
     notmine = Design(file='urn:two', vault_file='urn:two', vault_number='PRT-0034', vault_file_ok='1')
     make(notmine, {'PRT-0034': dict(RELEASED, fusion_file='urn:one')}).sort_out_copy(notmine)
     assert not lf.is_copy(notmine)          # nobody could be asked, so it never becomes a copy with a new number
+
+
+def test_after_a_roll_back_the_newer_file_is_asked_about_again():
+    """Rev B came from a file the engineer said Yes to; then the item went back to Rev A, and to Rev A's file (ADR-325)."""
+    design, said = Design(file='urn:two'), []
+    lock = make(design, {'PRT-0034': dict(MINE, fusion_file='urn:one')})
+    lock._yes = lambda text: said.append(text) or True
+    lock.sort_out_copy(design)
+    lock.vault.answers['PRT-0034'] = dict(MINE, fusion_file='urn:two')      # Rev B is saved from this file
+    lock.sort_out_copy(design)
+    assert len(said) == 1 and not lf.file_note(design)['ok'] and lf.file_note(design)['replaces'] == ''
+    lock.vault.answers['PRT-0034'] = dict(MINE, fusion_file='urn:one')      # rolled back, and a new change started
+    lock._yes = lambda text: said.append(text) or False
+    lock.sort_out_copy(design)
+    assert len(said) == 2 and lf.is_copy(design)            # No: it gets a number of its own
 
 
 class LockedSide(Side):
