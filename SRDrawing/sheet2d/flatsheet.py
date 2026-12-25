@@ -608,6 +608,7 @@ def bend_rows(st, el=None, props=None, keys=None):
     """The bend table's rows. The radius is the model's own; the allowance and deduction are worked out from it with one place more
     (rules 50a, 83, ADR-295). keys: a list that gets [(column, kind, numbers, parts)] of each row's sizes."""
     u, k, t = st['units'], st['k'], st['t_mm']
+    k_cell = ('%.2f' % k).lstrip('0') if st['k_from'] else '-'
     out, unknown, ids = [], SM.side_unknown(st), [] if keys is None else keys
     for b in st['bends']:
         at, row = [(p + q) / 2 for p, q in zip(b['p0'], b['p1'])], []
@@ -619,12 +620,16 @@ def bend_rows(st, el=None, props=None, keys=None):
         a = own(2, 'angle', 'Angle', True)
         cells = [b['id'], '-' if unknown else b['dir'] or '-', ownsize.worded(a, ownsize.angled(a, 'size', b['angle']))]
         if SM.mixed_radii(st):
-            out.append(cells + ['SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-'])
+            out.append(cells + ['SEE MODEL', k_cell, '-', '-'])
             continue
         r = SM.bend_radius(st, b)
+        if r is None or not st['k_from']:       # nothing made up in their place (rules 78 and 83)
+            own(3, 'bend_radius', 'Inside radius')
+            out.append(cells + ['NOT READ' if r is None else 'R' + num(r, bent(u)), k_cell, '-', '-'])
+            continue
         ded = G.bend_deduction(b['angle'], r, t, k)
         mine = own(3, 'bend_radius', 'Inside radius')
-        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R', kind='rad')), ('%.2f' % k).lstrip('0')]
+        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R', kind='rad')), k_cell]
         for col, kind, name, v in ((5, 'allowance', 'Bend allowance', G.bend_allowance(b['angle'], r, t, k)), (6, 'deduction', 'Bend deduction', ded)):
             mine = own(col, kind, name) if v is not None else {}
             cells.append('-' if v is None else ownsize.worded(mine, ownsize.sized(mine, 'size', v, tight(u), props)))
@@ -670,6 +675,8 @@ def _bends(sh, st, x, y, doc=None, el=None):
     _cells(sh, el, x, y, cols, rows, keys)
     y = draw_table(sh, x, y, cols, heads, rows, title='BEND TABLE')
     lines = direction_lines(st, doc) + (slant_lines(st) if st['named'] else [])
+    if st['k_from'] == 'usual':
+        lines.append(SM.k_text(st) + '.')
     for i, line in enumerate(lines):
         sh.txt(x, y - 1.5 - 3.6 * i, line, h=2.2, ha='left', va='top')
     return y - 9.0 - 3.6 * (len(lines) - 1)
@@ -792,9 +799,8 @@ def draw_item(sh, doc, sheet, el):
 
 def _column(sh, st, doc=None, el=None):
     y = _holes(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP, doc, el), doc, el)
-    axis = grain_axis(st)
-    if axis:
-        y = _grain(sh, TABLE_X, y, axis)
+    if st['answers'].get('grain'):          # only a direction the engineer set (rule 85)
+        y = _grain(sh, TABLE_X, y, st['answers']['grain'])
     if st['mode'] == 'draft':
         y = _numbered(sh, TABLE_X, y, 'MODEL PROBLEMS TO FIX BEFORE RELEASE:',
                       [SM.problem_text(p, st['units']) for p in st['problems']], 114.0, boxes=True)
@@ -812,16 +818,6 @@ def seen_from(st, doc):
         return ''
     face, on = st['face'], SM.top_sheet(doc) if st['named'] else None
     return '' if face is None else '  (%s TOP VIEW%s)' % ('SAME SIDE AS' if face > 0 else 'OPPOSITE SIDE TO', ', SHEET %d' % on if on else '')
-
-
-def grain_axis(st):
-    """'x' or 'y': the rolling direction that runs across most of the bend length (rule 85). None with no bends, or
-    as much bend length one way as the other: then none is shown rather than a guess. A bar's is known: its length."""
-    if st['row'] and st['row'].get('bar'):
-        return st['row']['along']
-    up = sum(b['length'] for b in st['bends'] if b['upright'])
-    flat = sum(b['length'] for b in st['bends'] if not b['upright'])
-    return None if abs(up - flat) < 0.01 * max(up, flat, 1.0) else 'x' if up > flat else 'y'
 
 
 def column_bottom(st):
