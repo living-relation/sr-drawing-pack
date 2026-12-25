@@ -30,7 +30,7 @@ def num(value_mm, units, decimals=None, kind=None, where=None):
     (units.shown_units, ADR-281). kind: 'dia', 'depth', 'rad' or 'cham', None for a distance. where: which feature it is (`units.at_hole`).
     decimals: the ones the engineer asked for, which only add (ADR-326). A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
     trailing zeros dropped but never fewer than one (50.0; ADR-158)."""
-    v, modeled = from_mm(value_mm, units), getattr(units, 'least', None) is not None
+    v, modeled = from_mm(value_mm, units), getattr(units, 'own', False)
     if units_of(units) == 'in':
         text = places_text(v, primary_decimals(value_mm, units, decimals, kind, where) if modeled else inch_places(units))
         return text[1:] if text.startswith('0.') else text
@@ -62,7 +62,7 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
     from .ownsize import angled, phrased, sized
     lead = '%dX ' % count if count > 1 else ''
     lines, seen = [], [] if parts is None else parts
-    one = None if getattr(units, 'least', None) is not None or mm_places(units) is not None else 1       # a drawing's own places, else at most 1 for a depth
+    one = None if getattr(units, 'own', False) or mm_places(units) is not None else 1       # a drawing's own places, else at most 1 for a depth
 
     def size(part, name, value, prefix='', decimals=None, kind=None):
         seen.append((part, name, False))

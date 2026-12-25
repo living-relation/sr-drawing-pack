@@ -457,12 +457,16 @@ def _overprint(doc, name, listed, canvases):
     return out
 
 
-def _decimals(doc, sizes):
+def _decimals(doc, sizes, canvases):
     """ADR-295: a size prints the decimals the model gives it. sizes: the texts printed with no tolerance of their own. One with more
     decimals than the tolerance block has rows has no tolerance, and so has a whole number on an inch sheet; one typed two ways in Fusion
-    where nothing tells which feature it is prints the fewer. No zero is added to a size nobody typed, so it is listed (ADR-331)."""
+    where nothing tells which feature it is prints the fewer. No zero is added to a size nobody typed, so it is listed (ADR-331).
+    A saved drawing that keeps its words (ADR-330) is judged by what it prints: a size this version would write otherwise is left out."""
     from .annotate import block_tiers
     out, tiers = [], block_tiers(doc.properties)
+    if doc.words:
+        on_sheets = {n for sh in canvases for it in sh.items if it[0] == 'tx' for n in re.findall(r'\d*\.?\d+', it[3])}
+        sizes &= on_sheets
     most = max((t['decimals'] for t in tiers), default=None)
     fine = sorted((t for t in sizes if most is not None and len(t.partition('.')[2]) > most), key=float)
     if fine:
@@ -620,4 +624,4 @@ def problems(doc, name, skip=()):
     out += _twice(doc, rows, lambda el: name(by_id[id(el)], el))
     with watch_sizes() as sizes:
         canvases = render_sheets(doc)
-    return out + _overprint(doc, name, listed, canvases) + _decimals(doc, sizes) + _slots(doc) + _words(doc, name) + _model_note(doc)
+    return out + _overprint(doc, name, listed, canvases) + _decimals(doc, sizes, canvases) + _slots(doc) + _words(doc, name) + _model_note(doc)
