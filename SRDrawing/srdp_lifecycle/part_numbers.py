@@ -119,7 +119,8 @@ def is_hardware_name(name):
 
 def with_name_fields(records):
     """Records with the part number and description taken from the component name where Fusion's own fields are
-    blank (the name is the file name for a linked part). Marks 'number_from_name' and keeps 'name_rev'.
+    blank (the name is the file name for a linked part). Marks 'number_from_name' and 'description_from_name', and keeps
+    'name_rev'.
     Hardware and SR Fastener parts are left as they are."""
     out = []
     for rec in records or []:
@@ -136,6 +137,7 @@ def with_name_fields(records):
                 rec['number_from_name'] = True
             if not (rec.get('description') or '').strip() and parsed['desc']:
                 rec['description'] = parsed['desc']
+                rec['description_from_name'] = True         # the property itself is still blank (ADR-296)
         out.append(rec)
     return out
 
