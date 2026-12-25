@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: f0c4cc6
-Updated: 2026-12-25 -- Claude Code: release 1 (parts, BOM, sizes from the model) is on main since 4:09 AM ET. On the integration branch for release 2: a process prints once it is picked, nothing is assumed (301)
+Updated: 2026-12-25 -- Claude Code: release 1 is on main since 4:09 AM ET. On the integration branch for release 2: a process prints once it is picked, nothing is assumed (301); Undo of a Rebuild brings the exploded view back, balloon circles keep off the parts (123, 131)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
