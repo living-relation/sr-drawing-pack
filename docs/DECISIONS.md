@@ -5182,7 +5182,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Holes are cut before bending, so the FLAT PATTERN sheet sizes and places them. The callout there has all the hole needs: thread, counterbore, countersink (`FAR SIDE` from the side shown) and
     the engineer's own tolerance and words. A tapped hole gives the size to cut first. Slots, cutouts and corner radii of the blank are there too.
   - The formed views show the holes with no callout and no place. They give what bending makes: how far each flange reaches, where it stands, and the bend radius. The view that looks along the bend
-    comes first. The end of an angled flange gets its place along both axes, because one alone leaves its length open; handbuilt-cad's engine takes either one.
+    comes first. Which sizes an angled flange needs: ADR-318.
   - Smart dimension refuses a callout or diameter on such a hole in a formed view. A length by hand to one stays, with a line in Checks. Checks also lists a bent size nothing gives.
   - Each hole is found on the blank by its place. When that is not possible (Fusion's flat pattern is of another shape, or looks alike from both sides) and it matters, the flat callout says
     `SEE SHEET 1`, the formed view keeps its callout, and Checks says why.
@@ -5269,3 +5269,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Read for this: handbuilt-cad's `drawing/auxview.py`, `drawing/part.py` and `tests/test_hole_visible.py`; written again for this engine (ADR-009).
 - Tests: `tests/test_facing_holes.py`, `tests/test_cut_along_holes.py`, `tests/test_hole_steps.py`.
 - Reopen if: handbuilt-cad changes rule 21d, or a shop asks for the place of such a hole by itself.
+
+## ADR-318: An angled flange gets the sizes that fix its length and place, and none twice (2026-12-24, handbuilt-cad 6b5f17554d2a, rule 80, its PR 242; changes ADR-304)
+- Context: ADR-304 gave the end of every angled flange its place along both axes. On a plain bracket the overall sizes and the bend angle already give one of them, so the drawing said a size twice.
+  An angled web between two bends had no size at all when nothing else fixed it.
+- Decision:
+  - Each size is one equation in what is open: where each angled flat stands, and how far each free end reaches. A size is added only while something is open.
+  - The free end of a flange comes first, since it is a real corner. A flat that bends on at both ends is placed by the outside of a bend, or by the sharp corner its outside faces would make. Thin lines
+    run on to that corner and the size is named `CORNER`. A bend past 135 degrees has no such corner on the drawing.
+  - A size that has to be multiplied by more than 10 to give the length does not fix it, such as the height of a flange 4 degrees off level.
+  - Checks lists a size that is missing and can add it. A size the engineer typed or dimensioned by hand counts as given.
+- The sharp corner and the limit of 10 are Claude's picks in handbuilt-cad, not Daniel's.
+- The equations are read from the model once, with the flat pattern. A bend on a line that is along no X, Y or Z is checked for its height only.
+- Read for this: handbuilt-cad's `drawing/angled.py` and its tests, written again for this engine (ADR-009).
+  https://www.javelin-tech.com/blog/?p=57275 sizes a bend under 90 degrees to the sharp corner and one over 90 to the outside of its arc.
+  https://www.thefabricator.com/thefabricator/article/bending/press-brake-bending-basics-proper-measurement-of-formed-parts calls the corner of an acute bend hard to measure exactly.
+- Tests: `tests/test_angled_flats.py` (30 strips bent at random: every length fixed, no size too many; the six examples of handbuilt-cad with the same numbers).
+- Reopen if: a shop measures an angled web another way.

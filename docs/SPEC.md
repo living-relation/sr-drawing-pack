@@ -127,7 +127,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - One sheet metal body in the design: MATERIAL prints the gauge line, the tolerance box holds the sheet metal rows, and
   a FLAT PATTERN sheet is added (ordinates, bend lines, callouts or hole table, bend table, rolling direction).
 - Holes, slots and cutouts are sized and placed on the FLAT PATTERN sheet only, with thread, counterbore, countersink and the engineer's own tolerance. The formed views give
-  every size bending makes: how far each flange reaches and where it stands. A slot or rectangle is one callout and its centre; another
+  every size bending makes: how far each flange reaches and where it stands. An angled flange gets what fixes its length and place, none twice (ADR-318). A slot or rectangle is one callout and its centre; another
   shape has its corners, arc centres and radii (ADR-308). A bent part that cannot be laid flat keeps its hole callouts on the formed views (ADR-304).
 - The editor asks what the model leaves open: material, thickness, cut process, and bar or sheet when it can be either (ADR-239).
   A standard size is taken only when its printed tolerance holds the model's thickness; Checks lists every sheet metal check (ADR-269).
