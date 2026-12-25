@@ -61,6 +61,8 @@ def rollup_components(components):
             if own and own not in group['names']:
                 group['names'].append(own)
         group['boxes'] += rec.get('boxes') or []
+        if rec.get('sub'):
+            group['sub'] = True         # a sub-assembly that is its own file (ADR-317)
         group['qty'] += _qty(rec)
         if rec.get('shown', True):
             group['shown'] = True
