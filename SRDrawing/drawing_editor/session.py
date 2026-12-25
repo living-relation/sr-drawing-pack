@@ -2070,6 +2070,7 @@ class Session(object):
         box = self._features.get(self.step)          # read in the background; never waited for here
         found = processnote.suggest(self._model_record(), ((box and box['value']) or {}).get('flat')) or {}
         ask['steps'] = split(found.get('text'))
+        ask['reading'] = bool(not found and box and not box['done'].is_set())     # the shape may still say: the page asks again
         return dict({'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}, **ask)
 
     def vault_panel(self, over=()):
@@ -2217,17 +2218,19 @@ class Session(object):
 
     def part_checks(self):
         """What a part's own sheets leave open, for the Checks tab (ADR-160, ADR-221): holes with no callout, the process
-        question, everything the sheet metal checks say (ADR-269). They only tell: a save is stopped elsewhere. A colon would
-        read as a part's name in the Checks list. A face with no size is in sheet_checks, with the view a click selects (ADR-234)."""
+        question, everything the sheet metal checks (ADR-269) and the weldment checks say (ADR-161). They only tell: a save is
+        stopped elsewhere. A colon would read as a part's name in the Checks list. A face with no size is in sheet_checks, with the view a click selects (ADR-234)."""
         from sheet2d.model import PROCESS_OPEN, process_open
         from sheet2d.partdims import warnings as part_warnings
         from sheet2d.sheetmetal import warnings as metal_warnings
+        from sheet2d.weldment import warnings as weld_warnings
         drawing = DrawingDocument.from_dict(self.doc)
         from sheet2d.modelrule import outside_threads, rounded
         from srdp_lifecycle.shopfiles import blockers
         shop = [t + ' in the Save to vault window' for t in blockers(self._shop())] if not self.view_only() else []     # it stops the save
         said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + shop + metal_warnings(drawing.properties, drawing) +
-                part_warnings(drawing, faces=False) + rounded(drawing) + outside_threads(drawing))
+                weld_warnings(drawing) + part_warnings(drawing, faces=False) + rounded(drawing) +
+                outside_threads(drawing))
         said += [t for t in [self.rev_problem()] if t]
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
 

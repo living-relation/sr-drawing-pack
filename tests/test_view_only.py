@@ -279,8 +279,10 @@ def test_the_same_window_goes_from_view_only_to_change_unless_it_was_changed_on_
     lock = _lock(app)
     vault_open.open_model(app, lock, _wanted())
     app.activeDocument.isModified = True
-    with pytest.raises(ValueError, match='changes that are not saved'):
-        vault_open.open_model(app, lock, _wanted(view_only=''))
+    for again in ('', 'why'):
+        with pytest.raises(ValueError, match='keep them with Save As, or close it') as no:
+            vault_open.open_model(app, lock, _wanted(view_only=again))
+        assert 'Save it' not in str(no.value)           # a save is refused on this one
     assert lock.seen(app.activeDocument)
     app.activeDocument.isModified = False
     vault_open.open_model(app, lock, _wanted(view_only=''))
@@ -381,6 +383,25 @@ def test_the_button_with_no_model_or_a_view_only_one_opens_the_vault_window(addi
     lock.look_only(design.parentDocument, 'PRT-0034', 'why')
     monkeypatch.setattr(addin, '_lock', lock)
     assert addin.begin() is None and started == ['', 'PRT-0034']
+
+
+@pytest.mark.parametrize('saved, sketches, meshes, parts, opens', [
+    (False, 0, 0, 0, True),             # the empty Untitled Fusion shows when no model is open
+    (True, 0, 0, 0, False), (False, 1, 0, 0, False), (False, 0, 1, 0, False), (False, 0, 0, 1, False)])
+def test_the_button_on_an_empty_new_design_opens_the_vault_window(addin, monkeypatch, saved, sketches, meshes, parts, opens):
+    import lifecycle_fusion
+    started, told = [], []
+    root = NS(sketches=NS(count=sketches), meshBodies=NS(count=meshes), allOccurrences=NS(count=parts))
+    design = NS(parentDocument=NS(isSaved=saved), rootComponent=root)
+    monkeypatch.setattr(addin, '_front_design', lambda: design)
+    monkeypatch.setattr(addin, '_lock', None)
+    monkeypatch.setattr(addin, '_from_vault', started.append)
+    monkeypatch.setattr(addin, '_message', told.append)
+    monkeypatch.setattr(lifecycle_fusion, 'has_bodies', lambda _d: False)
+    import srdp_lifecycle.lost_parts as lost
+    monkeypatch.setattr(lost, 'lost_parts', lambda _r: [])
+    assert addin.begin() is None
+    assert started == ([''] if opens else []) and ['nothing to draw yet' in t for t in told] == ([] if opens else [True])
 
 
 def test_the_model_opens_after_the_answer_and_a_rebuild_never_takes_a_view_only_model(addin, monkeypatch):

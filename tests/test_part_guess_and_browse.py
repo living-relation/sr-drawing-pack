@@ -105,6 +105,22 @@ def test_a_parts_first_drawing_asks_how_it_is_made_until_the_engineer_says(monke
     assert PROCESS_OPEN not in execute(ses.doc, 'check', {})['result']['warnings']
 
 
+def test_the_question_knows_the_shape_is_still_being_read(monkeypatch):
+    """ADR-314: the question can open before the model's shape is read; the page then asks again for its star."""
+    ses = _session(monkeypatch, dict(LID, name='PLATE', description='Base plate', material='Steel'))
+    ses.step = 'plate.step'
+    box = ses._features['plate.step'] = {'done': threading.Event(), 'value': None}
+    got = ses._process()
+    assert got['reading'] and not got['suggested'] and got['steps'] == []
+    box['value'] = {'flat': 3.0}
+    box['done'].set()
+    got = ses._process()
+    assert not got['reading'] and got['suggested'] == 'PROCESS: LASER CUT' and got['steps'] == ['LASER CUT']
+    ses._features['plate.step'] = {'done': threading.Event(), 'value': None}
+    ses.work['records'][0]['description'] = 'MILLED PLATE'       # the words are enough: nothing to wait for
+    assert not ses._process()['reading']
+
+
 def test_only_a_process_written_in_the_description_counts_as_chosen(monkeypatch):
     """ADR-301: any other clue is offered in the picker, prints nothing and sets no tolerance until the engineer picks it."""
     assert processnote.chosen(LID) == 'PROCESS: MJF, PA12' and processnote.chosen({'description': 'Bracket, laser cut'})
