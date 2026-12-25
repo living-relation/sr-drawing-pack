@@ -438,3 +438,99 @@ def test_a_round_cut_says_which_hole_it_is_and_an_untyped_size_is_listed_for_sr_
     assert (typed['decimals'], typed['from'], typed['to'], typed['at']) == (2, [70, 20, 10], [70, 20, 20], [70, 20, 0])
     assert (bare['kind'], bare['size_mm'], bare['decimals'], bare['at']) == ('depth', 10.0, None, [70, 20, 0])
     assert ops.typed_sizes(design, [part]) == [typed]
+
+
+def _pt(x, y, z):
+    return Obj(x=x, y=y, z=z)
+
+
+def _made(*params, features=None):
+    part = _fake_design().rootComponent
+    part.sketches, part.allOccurrences, part.modelParameters = Coll([]), Coll([]), Coll(params)
+    part.features = features
+    return Obj(rootComponent=part, userParameters=Coll([]), unitsManager=Obj(defaultLengthUnits='in')), part
+
+
+def test_a_cut_that_goes_down_keeps_its_place(monkeypatch):
+    """Fusion keeps a downward cut as a negative number, '-( 10.00 mm )' when no minus was typed (work Fusion, 2026-12-24)."""
+    ops = _install_fake_adsk(monkeypatch)
+    side = Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=_pt(7, 2, 0), axis=_pt(0, 0, 1)),
+               vertices=Coll([Obj(geometry=_pt(7.25, 2, 2)), Obj(geometry=_pt(7.25, 2, 1))]))
+    cut = Obj(objectType='adsk::fusion::ExtrudeFeature', startFaces=Coll([]), sideFaces=Coll([side]),
+              endFaces=Coll([Obj(geometry=Obj(origin=_pt(7, 2, 1), normal=_pt(0, 0, 1)))]))
+    for text in ('-10.00 mm', '-( 10.00 mm )', '-(10.00 mm)'):
+        design, part = _made(Obj(name='d1', expression=text, value=-1.0, unit='in', role='AlongDistance', createdBy=cut))
+        row, = ops.typed_sizes(design, [part])
+        assert (row['size_mm'], row['decimals'], row['from'], row['to'], row['at']) == (10.0, 2, [70, 20, 10], [70, 20, 20], [70, 20, 0])
+    assert core.typed_number('-( a / 2 )', 'mm') is None and core.typed_number('( 10 mm )', 'mm') is None
+
+
+STILL = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+
+def _bore(x, y, radius=.25):
+    return Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=_pt(x, y, 0), axis=_pt(0, 0, 1), radius=radius))
+
+
+def _element(faces, m=STILL, off=False):        # work Fusion: an element's faces are a plain list, not a collection
+    return Obj(isSuppressed=off, faces=faces, transform=Obj(asArray=lambda: m))
+
+
+def _shift(dx):
+    return [1, 0, 0, dx] + STILL[4:]
+
+
+def _pattern(at, *elements, **more):
+    return Coll([Obj(timelineObject=Obj(index=at), patternElements=Coll(elements), **more)])
+
+
+def _hole_rows(monkeypatch, holes, **patterns):
+    """[(decimals, [x, y] in mm)] of holes {(x, y): text typed} in cm, all 5 mm, with these patterns."""
+    ops, none = _install_fake_adsk(monkeypatch), Coll([])
+    design, part = _made(*(Obj(name='d%d' % i, expression=text, value=.5, unit='mm', role='HoleDiameter', createdBy=Obj(
+        objectType='adsk::fusion::HoleFeature', sideFaces=Coll([_bore(*at)]))) for i, (at, text) in enumerate(holes.items())),
+        features=Obj(**dict({k + 'Features': none for k in ('rectangularPattern', 'circularPattern', 'pathPattern', 'mirror')},
+                            **{k + 'Features': v for k, v in patterns.items()})))
+    return sorted((r['decimals'] or 0, [round(v, 3) for v in r['at'][:2]]) for r in ops.typed_sizes(design, [part], untyped=True))
+
+
+def _plane(x):
+    return Obj(geometry=Obj(origin=_pt(x, 0, 0), normal=_pt(1, 0, 0)))
+
+
+def test_the_copies_of_a_hole_stand_where_its_pattern_put_them(monkeypatch):
+    """Two typed holes, one of them repeated twice and then mirrored with its copies; an untyped one of the same size stays untyped."""
+    class Ghost(Obj):       # work Fusion: an element that is not in the part
+        @property
+        def faces(self):
+            raise RuntimeError('2 : InternalValidationError : return_size > 0')
+    row = _pattern(4, _element([_bore(1, 1)]), _element([_bore(3, 1)], _shift(2)), _element([_bore(5, 1)], _shift(4)),
+                   _element([_bore(7, 1)], _shift(6), off=True), Ghost(isSuppressed=False, transform=Obj(asArray=lambda: _shift(2))))
+    holes = [_bore(x, 1) for x in (1, 3, 5)]
+    flip = _pattern(5, _element(holes), _element([_bore(20 - x, 1) for x in (1, 3, 5)]), mirrorPlane=_plane(10))
+    assert _hole_rows(monkeypatch, {(1, 1): '5.00 mm', (1, 3): '5.00 mm', (9, 1): 'x / 2'}, rectangularPattern=row, mirror=flip) == [
+        (0, [90, 10])] + [(2, at) for at in ([10, 10], [10, 30], [30, 10], [50, 10], [150, 10], [170, 10], [190, 10])]
+
+
+def test_the_copies_are_found_where_fusion_mixes_up_the_moves(monkeypatch):
+    """The part of the look in work Fusion (2026-12-25), with the numbers Fusion gave: a circular pattern of four whose moves are not
+    those of their own copies, one of them none at all, and a mirror with no move."""
+    half, quarter = [-1, 0, 0, 4.4, 0, -1, 0, 7, 0, 0, 1, 0, 0, 0, 0, 1], [0, -1, 0, 5.7, 1, 0, 0, 1.3, 0, 0, 1, 0, 0, 0, 0, 1]
+    spun = _pattern(31, _element([_bore(2.2, 5)]), _element([_bore(3.7, 3.5)], half), _element([_bore(2.2, 2)], quarter), _element([_bore(.7, 3.5)]))
+    flip = _pattern(33, _element([_bore(11.5, 3)]), _element([_bore(12.9, 3)]), mirrorPlane=_plane(12.2))
+    assert _hole_rows(monkeypatch, {(12.5, 5.5): '5.0 mm', (2.2, 5): '5.00 mm', (11.5, 3): '5.00 mm'}, circularPattern=spun, mirror=flip) == [
+        (1, [125, 55])] + [(2, at) for at in ([7, 35], [22, 20], [22, 50], [37, 35], [115, 30], [129, 30])]
+
+
+def test_two_holes_repeated_together_keep_each_its_own_decimals_or_stay_untold(monkeypatch):
+    holes = {(1, 1): '5.00 mm', (2, 1): '5.0 mm'}
+    two = _element([_bore(1, 1), _bore(2, 1)])
+
+    def got(copy, **more):
+        return [r for r in _hole_rows(monkeypatch, holes, mirror=_pattern(5, two, copy, **more)) if r[1][0] > 25]
+    mirrored = _element([_bore(8, 1), _bore(9, 1)])
+    assert got(mirrored, mirrorPlane=_plane(5)) == [(1, [80, 10]), (2, [90, 10])]
+    assert got(mirrored) == []                                                          # no plane: Checks says it
+    other = _element([_bore(9, 1), _bore(8, 1, .4)])
+    two = _element([_bore(1, 1), _bore(2, 1, .4)])
+    assert got(other) == [(1, [80, 10]), (2, [90, 10])]                                 # their radii tell them apart
