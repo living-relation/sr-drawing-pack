@@ -10,6 +10,7 @@ ASK = ('query($modelId: ID!) { model(modelId: $modelId) { id component { id isSt
 TAKEN = 'query($hubId: ID!, $partNumber: String!) { sharedPartNumber(hubId: $hubId, partNumber: $partNumber) { isPresent isModeled } }'
 GIVE = ('mutation($input: AssignPartNumberInput!) { assignModelPartNumber(input: $input) { model { id component { id isStandalone '
         'partNumber { value } primaryModel { id } } } } }')
+OWN_FIRST = 'Give it its own part number first.'       # ends every text about a number that another file has
 WAIT = 'Fusion is still putting this file in its cloud. Try again in a minute.'
 
 
@@ -76,10 +77,10 @@ def ready(comp, number='', mine=False, send=None, hub=None):
         shares = 'It shares its part number with %s, so a change here would change that file too.' % (
             'a file that was copied from it' if state == 'first' else 'the file "%s"' % name if name else 'another file')
         if number in ('', has):
-            return shares + ' Give it its own part number first.'
+            return '%s %s' % (shares, OWN_FIRST)
         used = send(TAKEN, {'hubId': hub(), 'partNumber': number})['sharedPartNumber']
         if used is None or used.get('isPresent') or used.get('isModeled'):
-            return '%s The number %s is in use already.' % (shares, number)
+            return '%s The number %s is in use already. %s' % (shares, number, OWN_FIRST)
         send(GIVE, {'input': {'modelId': model_id, 'partNumber': number, 'isConfigurationRuleIgnored': True}})
         return '' if look(comp, send)[0] == 'own' else '%s Fusion did not give it the number %s.' % (shares, number)
     except Exception as e:  # noqa: BLE001 - not knowing is a reason not to write

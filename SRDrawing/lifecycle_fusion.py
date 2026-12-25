@@ -608,10 +608,16 @@ def _ask_to_save(design):
     _safe(lambda: design.rootComponent.attributes.add(ATTR_GROUP, 'numbers_written', str(int(time.time()))))
 
 
-def _note_refused(design, is_root, number):
+def _note_refused(design, is_root, number, shared=''):
     """Fusion would not take the number (the file may share it with others): the design's own note carries it, so the
-    drawing and the vault go on with it. Returns what the engineer is told."""
+    drawing and the vault go on with it. shared: why shared_by held the write back; a number that another file has is
+    never noted, or two files would call it their own (ADR-322). Returns what the engineer is told."""
+    from srdp_lifecycle.own_record import OWN_FIRST
     from srdp_lifecycle.part_numbers import UNSHARE
+    if shared and (not is_root or shared.endswith(OWN_FIRST)):
+        return shared
+    if shared:
+        return '%s %s' % (shared, _note_refused(design, is_root, number))
     if not is_root:
         return 'If it shares its part number with another file: ' + UNSHARE
     stamp(design, number, replaces=file_note(design)['ok'] and not is_copy(design))
@@ -630,8 +636,8 @@ def write_numbers(design, numbers, known=None):
             continue
         shared = shared_by(design, comp, number)
         if shared:
-            root = cid == design.rootComponent.id
-            problems.append((comp.name, 'could not write %s. %s%s' % (number, shared, ' ' + _note_refused(design, True, number) if root else '')))
+            problems.append((comp.name, 'could not write %s. %s' % (
+                number, _note_refused(design, cid == design.rootComponent.id, number, shared))))
             continue
         try:
             if comp.partNumber != number:       # a file that shared its record has it by now
@@ -705,7 +711,7 @@ def rename_part(design, cid, new, known=None):
     if shared and is_root and own_number(design) == new['number'] and _has_anothers(design, new['number'], known):
         return []       # the drawing and the vault go by the design's own note (ADR-210)
     if shared:
-        return [(old, '"%s" was not written. %s%s' % (new['name'], shared, ' ' + _note_refused(design, True, new['number']) if is_root else ''))]
+        return [(old, '"%s" was not written. %s' % (new['name'], _note_refused(design, is_root, new['number'], shared)))]
     try:
         if not is_root:
             comp.name = new['name']

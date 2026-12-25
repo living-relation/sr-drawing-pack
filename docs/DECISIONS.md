@@ -5267,6 +5267,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Before SR Drawing or SR BOM writes a part number, description or material, it asks Fusion's cloud whose record the component uses.
   - A component that shares its record takes its new number first, through Autodesk's own call for that. This gives it a record of its own, and only then is the rest written.
   - With no new number to give, a number that is in use, or no answer from the cloud, nothing is written. The text names the file that would have changed too.
+  - A number that another file has is not kept in the design's own note either (ADR-210), or two files would both call it theirs. When only the cloud's answer is missing, the note keeps the number as before.
   - The part that has one of our numbers can still be changed after someone copied it: the number is its own, and the copy gets another one.
   - A press of SR Drawing that is answered Not now, or made without a sign-in, writes a number that stands in the part's name. That write has the same check.
   - SR Fastener writes only to a part that it has just made, and SR Export writes nothing to a design, so they have no check.

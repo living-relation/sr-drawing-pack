@@ -88,6 +88,17 @@ def test_a_number_in_use_stops_the_write_and_names_the_file(pair):
     (_name, text), = lf.write_numbers(copy, {'root': 'PRT-0050'})
     assert 'the file "PAIR A"' in text and 'PRT-0050 is in use already' in text
     assert told(first) == told(copy) == ('2026-10-05-15-28-15-864', 'BEFORE')
+    assert lf.file_note(copy)['number'] == ''
+
+
+def test_a_copy_never_notes_the_first_files_number_as_its_own(pair):
+    cloud, _first, _copy = pair
+    cloud.file('P', 'PRT-0034 PLATE', 'PRT-0034', 'PLATE')
+    copy = cloud.file('Q', '', '', of='P')
+    new = {'name': 'PLATE', 'number': 'PRT-0034', 'description': 'CHANGED'}
+    for problems in (lf.write_numbers(copy, {'root': 'PRT-0034'}), lf.rename_part(copy, 'root', new)):
+        assert 'its own part number first' in problems[0][1] and 'all the same' not in problems[0][1]
+    assert lf.file_note(copy)['number'] == '' and told(copy) == ('PRT-0034', 'PLATE')
 
 
 def test_no_answer_means_nothing_is_written(pair):
@@ -95,6 +106,7 @@ def test_no_answer_means_nothing_is_written(pair):
     cloud.down = True
     (_name, text), = lf.rename_part(copy, 'root', {'name': 'PLATE', 'number': 'PRT-0050', 'description': 'CHANGED'})
     assert 'no connection' in text and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
+    assert lf.file_note(copy)['number'] == 'PRT-0050'      # the vault gave it to this file (ADR-210)
 
 
 def test_our_own_part_can_still_change_after_someone_copied_it(monkeypatch, pair):
