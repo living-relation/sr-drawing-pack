@@ -5301,3 +5301,42 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limits: a part that lives inside the design has no file, so it counts as its own part; Save to vault stops for such parts anyway (ADR-213).
 - Tests: `tests/test_one_number_two_parts.py`, `tests/test_same_id_two_files.py`.
 - Reopen if: a good assembly is stopped.
+
+## ADR-316: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
+- Context: Daniel, on the welded frame of a real machine: "Parts of each tube leg and member need own part files". A leg there had a
+  solid of its own and a second leg inside it. That is neither a part nor an assembly: a list of parts loses its own solid, a
+  list of the top level loses the one inside.
+- Decision:
+  - Save to vault stops on it and names the part and what it holds: the design itself, a part inside its file, and a part in a
+    linked file (which is put right in that file).
+  - At an SR Drawing click one Yes/No question names such parts in this file. Yes puts the solid in a new component beside the
+    parts, at the same place (`BRepBody.createComponent`); then the design is read again from the start, so the new part gets
+    its description, number and file the way every part does (ADR-169, ADR-214). No changes nothing.
+  - Several solids in one part stay together as one part (ADR-172): what they are is the engineer's call.
+- Not counted: surface bodies, SR Fastener hardware, the pieces of a bought part, a component with nothing in it.
+- Not tried in Fusion yet: whether a solid moved out of a component with a design history keeps its place and can be saved as a file.
+- Tests: `tests/test_own_solid_and_parts.py`.
+- Reopen if: a good assembly is stopped.
+
+## ADR-317: One place decides what a BOM row is, and SR BOM reads by it (2026-12-24, Daniel in words; changes ADR-138 for SR BOM; adds to ADR-088, ADR-292, ADR-310)
+- Context: Daniel: "There's no reason for Sr drawing to make its own if srbom was already working." On a real machine the two lists
+  differed: SR BOM joined files made with Save As, lost a leg that held another leg, and showed Fusion's date numbers. On its welded
+  frame: "Inspect the body of each of those legs so you can tell if they're identical if they're identical that means it's the same part".
+- Decision:
+  - `SRDrawing/srdp_lifecycle/bom_list.py` makes the rows from the model. SR BOM loads it, and SR Drawing's reader, from the SRDrawing
+    folder beside it: no second copy of the rules. SR BOM keeps its button, its window, its three levels and its default.
+  - A part is its id plus its file (ADR-310). One number is one row; a part without a number is never joined with another. A bought part
+    of many pieces is one row. A solid beside parts counts too. Only a component with nothing in it and no number is left out.
+  - A maker's number shows in a new MFR P/N column, as on the drawing. Fusion's own date number shows as NO PART NUMBER, an empty
+    Description property as NO DESCRIPTION: the file name never fills it. A screw named by type and size keeps that name (ADR-201).
+  - Checks lines, never a change by itself: one number on parts that differ, a solid beside parts, and equal solids of one material under
+    different numbers. Equal means turned or moved. A mirror copy is another part. Up to 0.2 mm off still gets the line, and the line
+    says how far (that frame's legs: every slot lines up, two inside roundings are 0.12 mm apart).
+  - A part whose Fusion file was deleted stops SR BOM with the names (ADR-292). SR BOM writes only the cells that were changed.
+  - With the SRDrawing folder missing or damaged SR BOM shows one plain message and makes no list: never half of one.
+- Decided, comes as its own pull request after Rebuild (ADR-298): Daniel 2026-12-24 (question A7) chose "One row for every sub-assembly" for a
+  drawing's list too: a sub-assembly that is its own file is one row and one balloon, and its parts are on its own drawing.
+- Rejected: a copy of the rule files in SRBom (eight files that must stay equal); SR Drawing loading SRBom (the engine release has no SRBom).
+- Not tried in Fusion yet: SR BOM's window with this reader, and the time the solid comparison takes on a big machine.
+- Tests: `tests/test_bom_list.py`, `tests/addins/srbom/test_reads_with_sr_drawing.py`.
+- Reopen if: two lists of one design differ again.
