@@ -9,7 +9,8 @@ import time
 
 ASK = ('query($modelId: ID!) { model(modelId: $modelId) { id component { id isStandalone name { value } partNumber { value } '
        'primaryModel { id } } } }')
-TAKEN = 'query($hubId: ID!, $partNumber: String!) { sharedPartNumber(hubId: $hubId, partNumber: $partNumber) { isPresent isModeled } }'
+TAKEN = ('query($hubId: ID!, $partNumber: String!) { sharedPartNumber(hubId: $hubId, partNumber: $partNumber) { isPresent isModeled '
+         'component { primaryModel { designItem { name } } } } }')
 GIVE = ('mutation($input: AssignPartNumberInput!) { assignModelPartNumber(input: $input) { model { id component { id isStandalone '
         'partNumber { value } primaryModel { id } } } } }')
 OWN_FIRST = 'Give it its own part number first.'       # ends every text about a number that another file has
@@ -45,13 +46,14 @@ def _file(comp):
         return None
 
 
-def _data(comp):
-    """The component's entry in Fusion's cloud. The top component of a file has it on its design: its own is empty."""
-    design = getattr(comp, 'parentDesign', None)
-    top = getattr(design, 'rootComponent', None)
-    if top is not None and top.id == comp.id:
+def _data(comp, design):
+    """The component's entry in Fusion's cloud: the design has it for its top component, a placement for every other one
+    (component.dataComponent gives an empty id, seen live 2026-12-24)."""
+    root = design.rootComponent
+    if root.id == comp.id:
         return design.rootDataComponent
-    return comp.dataComponent
+    placed = root.allOccurrencesByComponent(comp)
+    return placed.item(0).dataComponent if placed.count else None
 
 
 def _state(model):
@@ -63,11 +65,11 @@ def _state(model):
     return ['first' if record.get('isStandalone') is False else 'own'] + text
 
 
-def look(comp, send=_send):
+def look(comp, design, send=_send):
     """('own' | 'first' | 'copy' | 'wait', the model's id, the name on the record, its number)."""
-    if _file(comp) is None or not hasattr(comp, 'dataComponent'):
+    if _file(comp) is None or not hasattr(design, 'rootDataComponent'):
         return 'own', '', '', ''        # never saved: no record yet. Fusion before May 2024 cannot be asked
-    data = _data(comp)
+    data = _data(comp, design)
     model_id = data.mfgdmModelId if data is not None else ''
     if not model_id:
         return 'wait', '', '', ''
@@ -76,35 +78,40 @@ def look(comp, send=_send):
 
 
 def _used(send, hub, number):
+    """Which file has the number, in words; '' when it is free. A file in Fusion's trash keeps its number, and the cloud
+    then names no file (seen live 2026-12-24)."""
     used = send(TAKEN, {'hubId': hub(), 'partNumber': number})['sharedPartNumber']
-    return used is None or bool(used.get('isPresent') or used.get('isModeled'))
+    if used is not None and not (used.get('isPresent') or used.get('isModeled')):
+        return ''
+    name = ((((used or {}).get('component') or {}).get('primaryModel') or {}).get('designItem') or {}).get('name')
+    return 'by the file "%s"' % name if name else 'by a file that Fusion does not name, maybe one in the trash'
 
 
-def ready(comp, number='', mine=False, had=None, send=None, hub=None):
+def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None):
     """'' when the component's record is its own, so a write stays in this file; else why nothing may be written. number: the
     part number it is about to get. A component that shares its record takes that number first, which gives it a record of
     its own; the answer is then WAIT, and the caller asks again. With no number to give, or one that is in use, nothing is
-    written. mine: the number is one of ours and this file is the one that has it, so the file that others were copied from
-    can still be changed. had(): True when the number is on this part or on another one in the same file already."""
+    written. keeps: the states ('first', 'copy') in which the part may be changed under the number it shares, because the
+    number is its own: others were copied from it, or it was split off an assembly. had(): True when the number is on this part or on another one in the same file already."""
     send, hub = send or _send, hub or _hub
     try:
-        state, model_id, name, has = look(comp, send)
+        state, model_id, name, has = look(comp, design, send)
         if state == 'wait' or time.monotonic() - _given.get(model_id, -GIVEN_WAIT_S) < GIVEN_WAIT_S:
             return WAIT
-        if state == 'first' and mine and number == has:
+        if state in keeps and number == has:
             return ''
         if state == 'own':
-            if not model_id or number in ('', has) or (had is not None and had()) or not _used(send, hub, number):
-                return ''
-            return 'The number %s is in use already by another file, and Fusion would tie the two together. %s' % (number, OWN_FIRST)
+            used = '' if not model_id or number in ('', has) or (had is not None and had()) else _used(send, hub, number)
+            return used and 'The number %s is in use already %s. %s' % (number, used, OWN_FIRST)
         shares = 'It shares its part number with %s, so a change here would change that file too.' % (
             'a file that was copied from it' if state == 'first' else 'the file "%s"' % name if name else 'another file')
         if number in ('', has):
             return '%s %s' % (shares, OWN_FIRST)
-        if _used(send, hub, number):
-            return '%s The number %s is in use already. %s' % (shares, number, OWN_FIRST)
+        used = _used(send, hub, number)
+        if used:
+            return '%s The number %s is in use already %s. %s' % (shares, number, used, OWN_FIRST)
         send(GIVE, {'input': {'modelId': model_id, 'partNumber': number, 'isConfigurationRuleIgnored': True}})
-        if look(comp, send)[0] != 'own':
+        if look(comp, design, send)[0] != 'own':
             return '%s Fusion did not give it the number %s.' % (shares, number)
         _given[model_id] = time.monotonic()
         return WAIT

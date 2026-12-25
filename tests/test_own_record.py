@@ -22,15 +22,18 @@ class Cloud(object):
     def file(self, model, name, number, text='', of=None):
         self.at[model] = self.at[of] if of else {'first': model, 'name': name, 'partNumber': number, 'description': text}
         comp = Comp(self, model, name)
-        return NS(rootComponent=comp, parentDocument=comp.parentDesign.parentDocument)
+        return comp.parentDesign
 
     def send(self, query, given):
         self.sent.append(query.split('(')[0])
         if self.down:
             raise RuntimeError('no connection')
         if 'sharedPartNumber' in query:
-            used = any(r['partNumber'] == given['partNumber'] for r in self.at.values())
-            return {'sharedPartNumber': {'isPresent': used, 'isModeled': used}}
+            used = [r for r in self.at.values() if r['partNumber'] == given['partNumber']]
+            if used and used[0].get('trashed'):
+                return {'sharedPartNumber': {'isPresent': True, 'isModeled': False, 'component': None}}
+            return {'sharedPartNumber': {'isPresent': bool(used), 'isModeled': bool(used), 'component': {
+                'primaryModel': {'designItem': {'name': used[0]['name']}}} if used else None}}
         if 'mutation' in query:
             given = given['input']
             old = self.at[given['modelId']]
@@ -47,6 +50,7 @@ class Comp(object):
     def __init__(self, cloud, model, name):
         self.__dict__.update(cloud=cloud, model=model, id='root', name=name, attributes=Attrs({}), material=None)
         self.allOccurrences = self.occurrences = NS(count=0)
+        self.allOccurrencesByComponent = lambda c: NS(count=1, item=lambda _i: NS(dataComponent=NS(mfgdmModelId=c.model)))
         self.body = NS(material=None, name='Body1')
         self.bRepBodies = NS(count=1, item=lambda _i: self.body)
         self.dataComponent = NS(mfgdmModelId='')       # as in Fusion: a top component's own entry is empty
@@ -151,10 +155,10 @@ def test_our_own_part_can_still_change_after_someone_copied_it(monkeypatch, pair
 
 def test_a_file_still_on_its_way_to_the_cloud_waits_and_a_new_one_is_free(pair):
     cloud, first, _copy = pair
-    first.rootDataComponent = first.rootComponent.parentDesign.rootDataComponent = None
-    assert own.ready(first.rootComponent, 'PRT-0050') == own.WAIT
+    first.rootDataComponent = None
+    assert own.ready(first.rootComponent, first, 'PRT-0050') == own.WAIT
     first.rootComponent.parentDesign = NS(parentDocument=NS(dataFile=None))
-    assert own.ready(first.rootComponent, 'PRT-0050') == '' and cloud.sent == []
+    assert own.ready(first.rootComponent, first, 'PRT-0050') == '' and cloud.sent == []
 
 
 def test_sr_bom_writes_nothing_on_a_copy_that_gets_no_number(monkeypatch, pair):
@@ -183,7 +187,7 @@ def test_a_number_another_file_has_is_not_written_on_a_file_of_its_own(pair):
     other = cloud.file('F', 'OTHER', 'PRT-0060', 'OTHER')
     cloud.file('G', 'TAKEN', 'PRT-0050', 'KEEP')
     (_name, text), = lf.write_numbers(other, {'root': 'PRT-0050'})
-    assert 'PRT-0050 is in use already by another file' in text and told(other) == ('PRT-0060', 'OTHER')
+    assert 'PRT-0050 is in use already by the file "TAKEN"' in text and told(other) == ('PRT-0060', 'OTHER')
     assert lf.file_note(other)['number'] == ''
     assert lf.write_numbers(other, {'root': 'PRT-0061'}) == [] and told(other) == ('PRT-0061', 'OTHER')
 
@@ -193,7 +197,7 @@ def test_a_number_that_is_in_the_same_file_already_or_moved_with_its_part_is_no_
     one = cloud.file('F', 'MOTOR', 'SGM-1', 'MOTOR')
     cloud.file('G', 'MOTOR', 'SGM-2', 'MOTOR')
     comp = one.rootComponent
-    assert own.ready(comp, 'SGM-2') and own.ready(comp, 'SGM-2', had=lambda: True) == ''
+    assert own.ready(comp, one, 'SGM-2') and own.ready(comp, one, 'SGM-2', had=lambda: True) == ''
     assert lf.shared_by(one, comp, 'SGM-2') and lf.shared_by(one, comp, 'SGM-2', moved=True) == ''
 
 
@@ -212,3 +216,27 @@ def test_the_job_writes_again_until_the_cloud_is_ready_and_waits_only_once(monke
     late = drawing_job._written(held, dict(held, numbers={}), wait)
     assert late['numbers'] == {} and late['problems'] == ['before'] + wait
     assert drawing_job._written(late, dict(late, numbers={}), wait)['problems'] == ['before'] + wait * 2
+
+
+def test_a_number_in_the_trash_still_counts_and_the_text_says_so(pair):
+    cloud, _first, _copy = pair
+    cloud.file('T', 'GONE', 'PRT-0070')
+    cloud.at['T']['trashed'] = True
+    other = cloud.file('F', 'OTHER', 'PRT-0060')
+    (_name, text), = lf.write_numbers(other, {'root': 'PRT-0070'})
+    assert 'PRT-0070 is in use already' in text and 'maybe one in the trash' in text and told(other)[0] == 'PRT-0060'
+
+
+def test_a_linked_part_is_found_through_its_placement(pair):
+    """A split-off part shares the record of the part inside the assembly's older version; the number is its own."""
+    cloud, _first, _copy = pair
+    cloud.file('IN', 'PIN', 'PRT-0032', 'PIN')
+    pin = cloud.file('PIN', '', '', of='IN')
+    pin.rootComponent.id = 'pin'
+    top = cloud.file('ASY', 'BRACKET', 'ASY-0005')
+    assert own.look(pin.rootComponent, top, cloud.send)[:2] == ('copy', 'PIN')
+    assert 'its own part number first' in lf.shared_by(top, pin.rootComponent, 'PRT-0032')
+    assert lf.shared_by(top, pin.rootComponent, 'PRT-0032', moved=True) == ''
+    assert lf.shared_by(pin, pin.rootComponent, 'PRT-0032')
+    lf.stamp(pin, 'PRT-0032')
+    assert lf.shared_by(pin, pin.rootComponent, 'PRT-0032') == ''

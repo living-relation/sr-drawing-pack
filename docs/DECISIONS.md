@@ -5344,15 +5344,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Context: Fusion's cloud keeps a component's part number and description in a record. A file made with Save As, or copied in the hub, uses the
   record of the file it came from until it has a part number of its own. Tried on made-up files in work Fusion: a description written on the copy
   changed the first file too, at once, with that file closed and no new version of it. A number that another file already has does the same:
-  Fusion takes it with no error and ties the two files together.
+  Fusion takes it with no error and ties the two files together. Real case: four different RTR V2 parts typed "PRT-TBD (vault)" and so share one long mixed description.
 - Decision:
   - Before SR Drawing or SR BOM writes a part number, description or material, it asks Fusion's cloud whose record the component uses.
   - A component that shares its record takes its new number first, through Autodesk's own call for that. This gives it a record of its own, and only then is the rest written.
   - Right after a component got a record of its own, Fusion still writes to the old one. So the rest is written in a later step of the job, at least 3 s on. SR BOM says which cells are left, and a second Update writes them.
-  - A new number that another file in the hub has is not written on a file with a record of its own either. It is no clash when a part of the same file has that number already, or when the part had it before it was split off.
+  - A new number that another file in the hub has is not written on a file with a record of its own either. It is no clash when a part of the same file has that number already, or when the part had it before it was split off. The text names the file that has it.
+  - A file in Fusion's trash keeps its number, and Fusion drops a write of it without an error. The text says that the file may be in the trash.
   - With no new number to give, a number that is in use, or no answer from the cloud, nothing is written. The text names the file that would have changed too.
   - A number that another file has is not kept in the design's own note either (ADR-210), or two files would both call it theirs. When only the cloud's answer is missing, the note keeps the number as before.
-  - The part that has one of our numbers can still be changed after someone copied it: the number is its own, and the copy gets another one.
+  - The part that has one of our numbers can still be changed after someone copied it: the number is its own, and the copy gets another one. The same goes for a part that was split off an assembly, once the file notes the number as its own.
   - A press of SR Drawing that is answered Not now, or made without a sign-in, writes a number that stands in the part's name. That write has the same check.
   - SR Fastener writes only to a part that it has just made, and SR Export writes nothing to a design, so they have no check.
 - Limits: a design that was never saved has no record, so a number typed in SR BOM there is not checked. A number or description that an engineer changes by hand in Fusion is not seen. The stop for one number on two parts (ADR-310) catches a copy that kept its number.

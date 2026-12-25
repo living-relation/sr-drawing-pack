@@ -557,7 +557,7 @@ def split_keep(design, cid, part):
     from srdp_lifecycle.own_record import WAIT
     if not (part['part_number'] or part['description']):
         return True
-    shared = shared_by(_linked_design(comp) or design, comp, part['part_number'], moved=True)
+    shared = shared_by(design, comp, part['part_number'], moved=True)
     if shared == WAIT:
         return False
     if shared:
@@ -667,7 +667,10 @@ def shared_by(design, comp, number, moved=False):
 
     def had():
         return moved or any(_safe(lambda c=c: c.partNumber, '') == number for c in _in_file(design))
-    return ready(comp, number, mine=is_vault_number(number) and not is_copy(design), had=had)
+    top = comp.id == design.rootComponent.id
+    keeps = ('first', 'copy') if moved or (top and is_vault_number(number) and own_number(design) == number) else (
+        ('first',) if is_vault_number(number) and not is_copy(design) else ())
+    return ready(comp, design, number, keeps=keeps, had=had)
 
 
 def _in_file(design):
