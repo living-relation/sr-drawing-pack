@@ -171,6 +171,16 @@ def description_of(name, number=''):
     return name
 
 
+def model_description(out_dir, document):
+    """The title-block description: the design's own Description property, the one the hand-over record and the BOM give (ADR-296).
+    A blank one stops Save to vault; until then the file name shows. document: the design's name in Fusion."""
+    from srdp_lifecycle.flow import load_work
+    from srdp_lifecycle.part_numbers import WRITER_TEXT_RE
+    root = (((load_work(out_dir) or {}).get('records') or [{}])[0]) or {}
+    typed = '' if root.get('description_from_name') else ' '.join((root.get('description') or '').split())
+    return typed if typed and not WRITER_TEXT_RE.match(typed) else description_of(document, drawing_number(out_dir))
+
+
 def source_file_name(name):
     """The SOURCE line: the model's full file name as Fusion has it, with the .f3d extension, without Fusion's own
     " v12" version suffix (not part of the file name) (Daniel 2026-12-15). Blank when the design has no name."""
@@ -201,7 +211,7 @@ def build_drawing(out_dir, wait=None):
     with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
         occurrences = json.load(handle)
     number = drawing_number(out_dir)
-    title = description_of(occurrences.get('document'), number)
+    title = model_description(out_dir, occurrences.get('document'))
     source = source_file_name(occurrences.get('file') or occurrences.get('document'))
     step = view_step(out_dir)
     rows = model_bom_rows(out_dir, occurrences)
@@ -519,7 +529,7 @@ def model_titles(out_dir):
         occurrences = json.load(handle)
     from srdp_lifecycle.flow import load_work
     number = drawing_number(out_dir)
-    out = {'pn': number, 'title': description_of(occurrences.get('document'), number).upper(),
+    out = {'pn': number, 'title': model_description(out_dir, occurrences.get('document')).upper(),
            'source': source_file_name(occurrences.get('file') or occurrences.get('document'))}
     rows = model_bom_rows(out_dir, occurrences)
     if is_part_drawing(rows, (load_work(out_dir) or {}).get('records')):
@@ -652,7 +662,7 @@ def waiting_titles(out_dir):
     with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
         name = json.load(handle).get('document')
     number = drawing_number(out_dir)
-    return number, description_of(name, number).upper()
+    return number, model_description(out_dir, name).upper()
 
 
 def generate(out_dir, open_editor=False, popen=None, wait=None):

@@ -14,6 +14,7 @@ import model_stamp
 import test_drawing_job as tdj
 from drawing_editor import fusion_link, links
 from drawing_editor.fusion_link import Closed
+from fake_vault import FakeVault
 from srdp_lifecycle import flow
 from test_existing_drawing import Side, _click, _editor, _hole_x, _note, _texts
 
@@ -208,6 +209,28 @@ def test_a_typed_title_goes_and_a_note_stays(tmp_path):
     ses.command('rebuild')
     assert ses.doc['properties']['title'] == 'PLATE TWO' and _hole_x(ses) == 60.0
     assert any(n['text'] == 'MY OWN NOTE' for n in ses.doc['notes'])
+
+
+def test_a_description_or_material_changed_in_fusion_reaches_the_drawing_and_the_file_name_does_not_decide(tmp_path, monkeypatch):
+    """Seen in work Fusion 2026-12-25: the Description property went from Y5 to Y13, the file kept its name. The title block kept Y5 and
+    Rebuild said nothing changed, while sparkCAD's card got Y13."""
+    ses, fusion = _open(tmp_path, name='PLATE Y5', description='PLATE, TEXT, Y5')
+    assert ses.doc['properties']['title'] == 'PLATE, TEXT, Y5'
+    _change(fusion, 's2', description='Plate, text, Y13')
+    assert 'The description is PLATE, TEXT, Y13 now.' in ses.command('rebuild')['said']
+    _change(fusion, 's3', metal='PLA')
+    assert ses.command('rebuild')['said'] == 'The material is PLA now.' and ses.doc['properties']['material'] == 'PLA'
+    assert ses.doc['properties']['title'] == 'PLATE, TEXT, Y13' and ses.command('rebuild')['said'] == 'Nothing changed in the model.'
+    # a drawing that still says something else is stopped
+    ses.vault_client = FakeVault(str(tmp_path / 'fv'))
+    monkeypatch.setattr(type(ses), '_not_checked_out', lambda self, client, number: None)
+    ses.doc['properties']['title'] = 'PLATE, TEXT, Y5'
+    with pytest.raises(ValueError, match='the description is PLATE, TEXT, Y5, but the model says PLATE, TEXT, Y13. Click Rebuild'):
+        ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    # closed and clicked again: the drawing on this PC follows too
+    ses.command('save')
+    again, work = _click(tmp_path, 'later', name='PLATE Y5', description='PLATE, TEXT, Y14', metal='PLA')
+    assert _editor(again, work).doc['properties']['title'] == 'PLATE, TEXT, Y14'
 
 
 def test_a_drawing_never_saved_can_be_rebuilt(tmp_path):

@@ -37,21 +37,22 @@ def _plate(path, hole_x, stamp='1', length=100):
 class Side(tdj.Side):
     """One saved Fusion design, a single part."""
 
-    def __init__(self, tmp, hole_x=30, stamp='1', number='PRT-0001', name='Plate', client=None, design='urn:plate'):
+    def __init__(self, tmp, hole_x=30, stamp='1', number='PRT-0001', name='Plate', client=None, design='urn:plate', description=None, metal='Steel'):
         tdj.Side.__init__(self, tmp, client=client)
         self.hole_x, self.stamp, self.number, self.name, self.design = hole_x, stamp, number, name, design
+        self.description, self.metal = name.upper() if description is None else description, metal
         self.reader = self
 
     def list_step(self, out_dir):
         with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as f:
             json.dump({'document': ('%s %s' % (self.number, self.name)).strip(), 'design_id': self.design,
-                       'length_units': 'mm', 'bodies': [{'key': 'a', 'name': self.name}],
+                       'length_units': 'mm', 'bodies': [{'key': 'a', 'name': self.name, 'comp': 'r'}],
                        'placements': [{'key': 'a', 'occ': ''}]}, f)
         return {'seconds': 0.1}
 
     def records(self):
         return [dict(id='r', name=('%s %s' % (self.number, self.name.upper())).strip(), part_number=self.number,
-                     description=self.name.upper(), material='Steel', material_soft=False, is_root=True,
+                     description=self.description, material=self.metal, material_soft=False, is_root=True,
                      has_children=False, source_override='', kind_override='')]
 
     def export_step(self, path):

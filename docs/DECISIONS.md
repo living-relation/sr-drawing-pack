@@ -5259,9 +5259,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A bought part with its own file gets a warning in Checks when the file name lacks the maker's number or says nothing about what it is: one line, five names and a count. It never stops a save and nothing is renamed. Signs a file name cannot hold ("/") do not count.
   - The file-name rules go by the linked file's own name in the hub (57 files read in 0.01 s on a real machine), not by the name the assembly still shows after a rename.
   - Words: "name" is only a file name; otherwise part number or description.
+  - The title block's description is the Description property too (seen in work Fusion 2026-12-25: it came from the file name, so a changed property never reached the drawing while sparkCAD's card took it). Only while the property is blank does the file name show there.
 - On that machine 6 of 57 linked files had a blank Description.
 - Rejected: filling the property from the file name without asking (a wrong file name would become the description).
-- Tests: `tests/test_descriptions.py`.
+- Tests: `tests/test_descriptions.py`, `tests/test_rebuild.py`.
 - Reopen if: a real assembly cannot be saved because of parts Spark cannot edit.
 
 ## ADR-297: The part number tells the BOM's parts apart, not the name (2026-12-24, Daniel; adds to ADR-134)
@@ -5592,7 +5593,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - **From the model only.** Limits are kept as a distance from the model's size. No size, thread or depth in the words round a size. Material is set in Fusion only, sheet metal too: ADR-313's list to pick it from is gone. The weld process and quality stay typed (ADR-313). A reworded note of ours gives no other
     number. What an older file has typed over the model goes. The commands behind the page and the chat take no facts about the model.
-  - **The drawing file.** It is sealed: when something other than SR Drawing changed it, Checks says so until a Rebuild has written everything from the model again. Another part's drawing file is not taken, and a drawing whose title block has another number is not saved to the vault.
+  - **The drawing file.** It is sealed: when something other than SR Drawing changed it, Checks says so until a Rebuild has written everything from the model again. Another part's drawing file is not taken, and a drawing whose title block has another number, description or material than the model is not saved to the vault. Rebuild names each of the three that changed.
   - **What stays typed** is the engineer's: a tolerance, a fit, a note, the finish, the process, a weld symbol. After release, changing one takes the next full letter on the model and the drawing. A decimal is for layout and spelling only.
   - **SR Drawing finds the change itself.** It compares the drawing with the released one from sparkCAD, with the threads, the flat pattern and the "Cut file" sketch Fusion reads (the STEP file has none of them). The save record says why (`letter_reason`). Where only words
     changed, the engineer is asked what they mean, for exactly these words; "only spelling" keeps the letter, and the approver gets the old and the new words. No released drawing to compare with counts as physical.

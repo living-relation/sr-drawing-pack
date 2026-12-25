@@ -70,6 +70,7 @@ READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
                      'open_vault_window', 'vault_items', 'model_opening')
 NOTHING_NEW = 'Nothing changed in the model.'
+TITLE_WORDS = {'pn': 'part number', 'title': 'description', 'material': 'material'}      # the title block's, from the model
 SKETCH_NEW = 'The "Cut file" sketch changed.'       # the shape did not (ADR-319)
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
@@ -235,22 +236,32 @@ class Session(object):
         self._refresh_tapped()
         self._same_model()
         self.follows = self.model_read
-        if self.model_read and self._own_read():
-            from generate_sheet import design_id, follow_titles, model_titles
-            with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
-                units = json.load(handle).get('length_units')
-            doc = follow_titles(self.doc, model_titles(self.model_read), design_id(self.model_read), units)
-            self.doc, self.dirty = doc, self.dirty or doc['properties'] != self.doc['properties']
-        elif (self.work or {}).get('handover'):         # opened from the vault: what its last save read from Fusion
-            from generate_sheet import follow_titles
-            said = self.work['handover']
-            titles = {'pn': said.get('part_number') or '', 'title': (said.get('description') or '').upper()}
-            if 'material' in said:
-                titles['material'] = said['material'] or ''
-            doc = follow_titles(self.doc, titles)
+        titles = self._model_says()
+        if titles:
+            from generate_sheet import design_id, follow_titles
+            design, units = '', None
+            if self.model_read and self._own_read():
+                with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
+                    units = json.load(handle).get('length_units')
+                design = design_id(self.model_read)
+            doc = follow_titles(self.doc, titles, design, units)
             self.doc, self.dirty = doc, self.dirty or doc['properties'] != self.doc['properties']
         self._refresh_bom()
         self._refresh_sheet_metal()
+
+    def _model_says(self):
+        """The title fields the model gives: the Fusion read beside this drawing, or what the last save of one opened from the
+        vault read. {} when neither is there."""
+        if self.model_read and self._own_read():
+            from generate_sheet import model_titles
+            return model_titles(self.model_read)
+        said = (self.work or {}).get('handover')
+        if not said:
+            return {}
+        titles = {'pn': said.get('part_number') or '', 'title': (said.get('description') or '').upper()}
+        if 'material' in said:
+            titles['material'] = said['material'] or ''
+        return titles
 
     def _same_model(self):
         """The same model exported again: the views are right as they are, and they now belong to this STEP."""
@@ -327,6 +338,9 @@ class Session(object):
         if not self._same_drawing(before, self.doc):
             self._keep(before, None, made_from)
             self.join, self.rebuild_from = True, before
+            was, now = before['properties'], self.doc['properties']
+            said += ['The %s is %s now.' % (word, now.get(field) or 'blank') for field, word in TITLE_WORDS.items()
+                     if (was.get(field) or '') != (now.get(field) or '')]
             if not said:
                 said = ['The properties follow the model.' if not self._same_drawing(before, self.doc, 'cut_sketch') else SKETCH_NEW]
         if self.model_changed() or self.model_unknown() or self.views_old() or self.outside():
@@ -1710,6 +1724,11 @@ class Session(object):
         if item and said != item:        # sparkCAD never gets a drawing with another number on it (ADR-319)
             raise ValueError('Not saved to the vault: the title block says %s, but this is %s. Click Rebuild, look the drawing over, then '
                              'save again.' % (said or 'no part number', item))
+        for field, value in self._model_says().items():     # and none that says something else than the data card (ADR-319)
+            shown = d.properties.get(field) or ''
+            if field in TITLE_WORDS and shown != value and (value or field == 'material'):
+                raise ValueError('Not saved to the vault: the title block says the %s is %s, but the model says %s. Click Rebuild, look the '
+                                 'drawing over, then save again.' % (TITLE_WORDS[field], shown or 'blank', value or 'nothing'))
         lost = self.model_checks()
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
