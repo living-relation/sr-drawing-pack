@@ -2663,6 +2663,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     That check lives in the vault (IAP sparkCAD), not in this repo.
 - Rejected: the marker tool always on (Daniel: letter revs only); a one-shot tool that closes after the first
   marker (Daniel: on and off as many times as needed).
+- Added 2026-12-24 (Daniel's answer to N8): "Finish as a note in the drawing". A made part's finish has no box in the title block and no field in the vault's record. A finish change still takes a full letter, and the engineer says so.
 - Supersedes: none. Narrows ADR-148's "Markers can be dragged and deleted" to drag any time, delete during a letter rev.
 - Tests: `tests/test_rev_marks.py` (`test_markers_change_only_while_a_letter_rev_is_open`).
 
@@ -5153,6 +5154,27 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: the size views on the first BOM sheet (handbuilt-cad rule 13c, off by default there): the shorter list gives most of the room and keeps the views together.
 - Tests: `tests/test_assembly_balloons.py`, `tests/test_big_assemblies.py`, `tests/test_same_description.py`, `tests/test_lost_parts.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: engineers want the whole parts list on sheets of its own for a long list.
+
+## ADR-298: Rebuild in the editor brings the drawing up to date with the open model (2026-12-24, Daniel; amends ADR-072 step 8, ADR-135's Update views, ADR-173, ADR-176, ADR-264)
+- Context: after a change in Fusion the engineer had to click SR Drawing there again, with the drawing already open, then Update views. Daniel: "why would someone click Sr drawing
+  if they already have the drawing open", "Would need a rebuild or regenerate button", "This gives us a way to both edit a model and it's drawing at the same time".
+- Decision:
+  - One button at the top of the editor, **Rebuild** (Ctrl+B). It replaces Update views. The SR Drawing button in Fusion stays as it is.
+  - It asks the SR Tools add-in in the open Fusion to read the design as it stands, saved or not, with the same steps as a click. Properties, BOM and views follow in one undo step.
+    The layout never starts over: places, scales, notes, balloons, typed tolerances and typed maker's numbers stay.
+  - Only the drawing's own design is read, known by its Fusion file, else by its open document, else by its part number in sparkCAD. A Save As copy is another design. Not open, not in
+    front, a command open, or no Fusion: the editor says what to do. What the last read still had to bring in is done anyway.
+  - "The drawing is always generated from the model never the other way around" (Daniel): Rebuild sends the add-in only which design it is about. The add-in writes part numbers, descriptions and
+    materials into the model only as a click does, from sparkCAD or from what the engineer answers in Fusion. "Not now" is not asked again by Rebuild in that Fusion session.
+  - A save in Fusion, or a newer read, makes the editor say "The model changed"; it never rebuilds by itself.
+  - Save to vault stops, not warns, when the design changed since the read, when it was changed during the read, when an undo went back before the last Rebuild, when nobody can say which model the
+    views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
+- How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed.
+- Rejected: rebuilding by itself after a save (the drawing would change under the engineer's hands); reading the saved file from the hub (unsaved changes would be missing, and it is slow); a
+  second reader for the editor (two paths for one result).
+- Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed. Views exploded from the model are planned again after the Rebuild, as a step of their own to undo.
+- Tests: `tests/test_rebuild.py`, `tests/test_rebuild_fusion.py`.
+- Reopen if: engineers want it to rebuild after each save, or the stamp misses a change in real use.
 
 ## ADR-293: The BOM's CSV holds text in every column but ITEM and QTY (2026-12-24, Daniel; adds to ADR-134, ADR-202)
 - Context: Daniel: the CSV "has to also open in Google sheets and anything else", since most people at Spark Robotic have no Microsoft Office. It opens anywhere, but spreadsheet programs

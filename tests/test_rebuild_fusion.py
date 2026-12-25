@@ -1,0 +1,256 @@
+"""ADR-298, the Fusion side: which open design a drawing editor may have read again, what is asked twice, and what ends a
+Rebuild. A small stand-in for Fusion: documents with a design, one of them in front."""
+import importlib.util
+import os
+import sys
+import types
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class _Names(types.ModuleType):
+    """An adsk module in which every handler and enum exists."""
+
+    def __getattr__(self, name):
+        if name.startswith('__'):
+            raise AttributeError(name)
+        made = type(name, (object,), {'__getattr__': lambda self, n: 0})
+        setattr(self, name, made)
+        return made
+
+
+class Doc(object):
+    def __init__(self, name, file_id='', bodies=1):
+        self.name, self.isSaved, self.isValid = name, bool(file_id), True
+        self.dataFile = types.SimpleNamespace(id=file_id, name=name)
+        self.design = types.SimpleNamespace(parentDocument=self, number='', bodies=bodies, allComponents=[],
+                                            rootComponent=types.SimpleNamespace(allOccurrences=[]))
+        self.products = types.SimpleNamespace(itemByProductType=lambda _t: self.design)
+
+
+class App(object):
+    def __init__(self):
+        self.documents, self.activeDocument, self.fired, self.logged = [], None, [], []
+        self.userInterface = types.SimpleNamespace(activeCommand='SelectCommand', messageBox=lambda *a: self.answer)
+        self.answer = 'no'
+
+    def front(self, doc):
+        if doc not in self.documents:
+            self.documents.append(doc)
+        self.activeDocument = doc
+        return doc
+
+    def fireCustomEvent(self, event, _info):
+        self.fired.append(event)
+
+    def log(self, text):
+        self.logged.append(text)
+
+
+class Door(object):
+    def __init__(self):
+        self.told = []
+
+    def begin(self, rebuild, text):
+        self.told.append(('begin', rebuild))
+
+    def saved(self, keys, stamp):
+        self.told.append(('saved', [k for k in keys if k], stamp))
+
+    def tell(self, state, text='', **more):
+        self.told.append((state, text or more.get('folder')))
+
+
+@pytest.fixture
+def sr(monkeypatch):
+    """(the add-in's module, its app)."""
+    app = App()
+    core, fusion, pkg = _Names('adsk.core'), _Names('adsk.fusion'), types.ModuleType('adsk')
+    core.Application = types.SimpleNamespace(get=lambda: app)
+    core.DialogResults = types.SimpleNamespace(DialogYes='yes')
+    core.MessageBoxButtonTypes = types.SimpleNamespace(YesNoButtonType=1)
+    core.MessageBoxIconTypes = types.SimpleNamespace(QuestionIconType=1)
+    fusion.Design = types.SimpleNamespace(cast=lambda product: product)
+    pkg.core, pkg.fusion = core, fusion
+    for name, module in (('adsk', pkg), ('adsk.core', core), ('adsk.fusion', fusion)):
+        monkeypatch.setitem(sys.modules, name, module)
+    for name in ('fusion_read', 'lifecycle_fusion'):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    monkeypatch.setattr(sys, 'path', list(sys.path))
+    spec = importlib.util.spec_from_file_location('srdrawing_addin', os.path.join(ROOT, 'SRDrawing', 'SRDrawing.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    import lifecycle_fusion
+    monkeypatch.setattr(lifecycle_fusion, 'has_bodies', lambda design: bool(design.bodies))
+    monkeypatch.setattr(module, '_busy', lambda text='': None)
+    module._door = Door()
+    yield module, app
+    for name in ('fusion_read', 'lifecycle_fusion', 'rename_dialog'):
+        sys.modules.pop(name, None)
+
+
+ASK = {'id': 'r1', 'design_id': 'urn:plate', 'folder': '', 'number': 'PRT-1', 'file': 'PRT-1 Plate'}
+
+
+def test_the_design_of_the_drawing_in_front_is_read(sr):
+    module, app = sr
+    app.front(Doc('PRT-1 Plate v3', 'urn:plate'))
+    answer, after = module._asked('rebuild', dict(ASK))
+    assert answer == {'started': True} and after is not None and module._door.told == [('begin', 'r1')]
+
+
+@pytest.mark.parametrize('open_too, says', [(True, 'Another design is in front'), (False, 'is not open in Fusion')])
+def test_another_design_in_front_is_never_read(sr, open_too, says):
+    module, app = sr
+    if open_too:
+        app.front(Doc('PRT-1 Plate v3', 'urn:plate'))
+    app.front(Doc('PRT-2 Cover v1', 'urn:cover'))
+    answer, after = module._asked('rebuild', dict(ASK))
+    assert says in answer['problem'] and 'PRT-1 Plate' in answer['problem'] and after is None and module._door.told == []
+
+
+def test_a_save_as_copy_is_another_design(sr):
+    module, app = sr
+    copy = app.front(Doc('PRT-1 Plate copy', 'urn:copy'))
+    module._drawn['read'] = copy                # it was drawn from this window before the copy was made
+    assert 'not open' in module._asked('rebuild', dict(ASK, folder='read'))[0]['problem']
+
+
+def test_a_design_never_saved_is_known_by_its_window_also_after_its_first_save(sr):
+    module, app = sr
+    doc = app.front(Doc('Untitled'))
+    module._drawn['read'] = doc
+    ask = dict(ASK, design_id='', folder='read', number='')
+    assert module._asked('rebuild', ask)[0] == {'started': True}
+    doc.isSaved, doc.dataFile.id = True, 'urn:new'
+    assert module._asked('rebuild', ask)[0] == {'started': True}
+    app.front(Doc('Untitled'))                  # a second design never saved
+    assert 'Another design' in module._asked('rebuild', ask)[0]['problem']
+    app.documents.remove(doc)
+    doc.isValid = False
+    assert 'not open' in module._asked('rebuild', ask)[0]['problem']
+
+
+def test_a_drawing_from_sparkcad_is_known_by_its_part_number(sr):
+    module, app = sr
+    app.front(Doc('PRT-1 Plate v3', 'urn:plate')).design.number = 'PRT-1'
+    module._lock = types.SimpleNamespace(is_item=lambda design, number: design.number == number)
+    ask = dict(ASK, design_id='')
+    assert module._asked('rebuild', ask)[0] == {'started': True}
+    assert 'not open' in module._asked('rebuild', dict(ask, number='PRT-9'))[0]['problem']
+    assert 'not open' in module._asked('rebuild', dict(ask, number=''))[0]['problem']
+
+
+def test_what_the_engineer_is_doing_is_never_ended(sr):
+    module, app = sr
+    app.front(Doc('PRT-1 Plate v3', 'urn:plate'))
+    app.userInterface.activeCommand = 'Extrude'
+    assert 'A command is open' in module._asked('rebuild', dict(ASK))[0]['problem']
+    app.userInterface.activeCommand = 'SelectCommand'
+    module._pending = ('state', 'work', 'side')
+    assert 'already' in module._asked('rebuild', dict(ASK))[0]['problem']
+
+
+def test_a_model_without_bodies_is_said(sr):
+    module, app = sr
+    app.front(Doc('PRT-1 Plate v3', 'urn:plate', bodies=0))
+    assert 'no bodies' in module._asked('rebuild', dict(ASK))[0]['problem']
+
+
+def test_the_stamp_of_a_design_behind_another_one_is_given(sr, monkeypatch):
+    import model_stamp
+    module, app = sr
+    monkeypatch.setattr(model_stamp, 'stamp', lambda design: 'of ' + design.parentDocument.name)
+    app.front(Doc('PRT-1 Plate v3', 'urn:plate'))
+    app.front(Doc('PRT-2 Cover v1', 'urn:cover'))
+    assert module._asked('stamp', dict(ASK))[0] == {'stamp': 'of PRT-1 Plate v3'}
+    assert module._asked('stamp', dict(ASK, design_id='urn:gone'))[0] == {'stamp': ''}
+
+
+class Steady(object):
+    def before(self, phase):
+        return
+
+    after = before
+
+    def end(self):
+        return 's1', False
+
+
+def _side(doc):
+    return types.SimpleNamespace(design=doc.design, steady=Steady(), file=lambda: 'PRT-1 Plate', material_names=[])
+
+
+def _steps(module, monkeypatch, side, states, tmp_path):
+    """Run the add-in's step event through these states, as Fusion would."""
+    import drawing_job
+    states = list(states)
+    monkeypatch.setattr(drawing_job, 'step', lambda state, work, side, render_mode: states.pop(0))
+    monkeypatch.setattr(drawing_job, 'progress', lambda state: 'SR Drawing: ' + state['phase'])
+    monkeypatch.setattr(drawing_job, 'keep_stamp', lambda work, stamp, moved: None)
+    monkeypatch.setattr(drawing_job, 'sheet_ready', lambda state: state['phase'] == 'done')
+    monkeypatch.setattr(drawing_job, 'answered', lambda state, found: dict(state, phase='after', found=found))
+    module._queue({'phase': 'prepare'}, str(tmp_path), side)
+    for _n in range(20):
+        if module._pending is None:
+            return
+        module._Step().notify(None)
+    raise AssertionError('it never ended')
+
+
+def test_a_rebuild_hands_the_read_to_the_editor_and_opens_no_window(sr, monkeypatch, tmp_path):
+    import sheet_job
+    module, app = sr
+    module._rebuilding = side = _side(app.front(Doc('PRT-1 Plate v3', 'urn:plate')))
+    monkeypatch.setattr(sheet_job, 'spawn_background', lambda work: pytest.fail('it opened an editor'))
+    _steps(module, monkeypatch, side, [{'phase': 'step'}, {'phase': 'done'}], tmp_path)
+    assert module._door.told[-2:] == [('saved', ['urn:plate'], 's1'), ('done', str(tmp_path))] and module._rebuilding is None
+
+
+def test_not_now_is_not_asked_again_by_the_next_rebuild(sr, monkeypatch, tmp_path):
+    module, app = sr
+    asked = []
+
+    def ask(_ui, rows, _materials, done):
+        asked.append(rows)
+        done(None)                              # "Not now"
+    monkeypatch.setitem(sys.modules, 'rename_dialog', types.SimpleNamespace(ask=ask))
+    doc = app.front(Doc('PRT-1 Plate v3', 'urn:plate'))
+
+    def rebuild(number):
+        module._rebuilding = side = _side(doc)
+        rows = [{'id': 'a', 'number': number, 'name': 'Part', 'needs_material': True}]
+        _steps(module, monkeypatch, side, [{'phase': 'approve', 'rows': rows}, {'phase': 'done'}], tmp_path)
+    rebuild('PRT-1')
+    assert len(asked) == 1 and any(state == 'asking' for state, *_t in module._door.told)
+    rebuild('PRT-1')
+    assert len(asked) == 1
+    rebuild('PRT-2')                            # something else to ask about
+    assert len(asked) == 2
+
+
+def test_an_error_while_reading_ends_the_rebuild_with_a_reason(sr, monkeypatch, tmp_path):
+    import drawing_job
+    module, app = sr
+    module._rebuilding = side = _side(app.front(Doc('PRT-1 Plate v3', 'urn:plate')))
+
+    def broken(*_a, **_k):
+        raise RuntimeError('3 : export failed')
+    monkeypatch.setattr(drawing_job, 'step', broken)
+    monkeypatch.setattr(drawing_job, 'progress', lambda state: '')
+    module._queue({'phase': 'prepare'}, str(tmp_path), side)
+    module._Step().notify(None)
+    state, text = module._door.told[-1]
+    assert state == 'failed' and 'export failed' in text and module._rebuilding is None
+
+
+def test_a_click_in_fusion_ends_a_rebuild_that_runs(sr, monkeypatch):
+    module, app = sr
+    doc = app.front(Doc('PRT-1 Plate v3', 'urn:plate', bodies=0))
+    module._rebuilding = _side(doc)
+    monkeypatch.setattr(module, '_front_design', lambda: None)
+    monkeypatch.setattr(module, '_message', lambda text: None)
+    module.begin()
+    assert module._door.told[-1][0] == 'failed' and module._rebuilding is None
