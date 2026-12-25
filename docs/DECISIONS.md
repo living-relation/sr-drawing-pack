@@ -5198,7 +5198,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A save in Fusion, or a newer read, makes the editor say "The model changed"; it never rebuilds by itself.
   - Save to vault stops, not warns, when the design changed since the read, when it was changed during the read, when an undo went back before the last Rebuild, when nobody can say which model the
     views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
-- How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed.
+- How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed. Another description leaves that id as it was (seen in work Fusion 2026-12-25), so every part number and description go into the stamp too.
   - A question in Fusion stops SR Tools too, so no answer comes. The editor then says to look in Fusion and goes on waiting; it says that
     Fusion is not open only when nobody listens (2026-12-25).
 - Rejected: rebuilding by itself after a save (the drawing would change under the engineer's hands); reading the saved file from the hub (unsaved changes would be missing, and it is slow); a

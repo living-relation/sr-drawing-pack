@@ -31,6 +31,7 @@ sparkCAD's own side (what the vault refuses, whoever sends it) is in the IAP rep
 | 2.5 | Nobody can say whether the model matches | The save stops | `test_rebuild.py::test_no_save_to_vault_while_nobody_can_say_that_the_model_matches` |
 | 2.6 | A hole moves so far that its callout is lost | Listed, and the save stops | `test_rebuild.py::test_a_hole_that_moved_far_is_the_engineers_to_say_and_stops_the_save` |
 | 2.7 | Change only the description or the material in Fusion; the file keeps its name | Rebuild and a click bring it in and name it; a drawing that still says the old one is not saved | `test_rebuild.py::test_a_description_or_material_changed_in_fusion_reaches_the_drawing_and_the_file_name_does_not_decide` |
+| 2.8 | Change only the description or the part number in Fusion, then save to the vault without a Rebuild | The save stops until Rebuild | `test_rebuild.py::test_save_to_vault_stops_after_only_the_description_changed`, `test_rebuild.py::test_a_description_or_part_number_typed_in_fusion_changes_the_stamp` |
 
 ## 3. Something physical goes out as a decimal, or without a letter
 | # | Way | What happens | Test |

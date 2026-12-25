@@ -1,10 +1,18 @@
 """A short text that changes when a Fusion design changes (ADR-298).
 
-Fusion gives every component a revision id that is new after any change to it (Component.revisionId). Where parts sit, and
-which are hidden, belong to the design too, so they go in as well. Comparing two stamps says whether a drawing was read
+Fusion gives every component a revision id that is new after a change to its shape or material (Component.revisionId), but not after
+another description (seen in work Fusion 2026-12-25), so the part number and the description go in themselves. Where parts sit,
+and which are hidden, belong to the design too, so they go in as well. Comparing two stamps says whether a drawing was read
 from the design as it stands now, without exporting it.
 """
 import hashlib
+
+
+def _typed(component, field):
+    try:
+        return getattr(component, field) or ''
+    except Exception:       # noqa: BLE001 - a part whose file is gone gives none
+        return ''
 
 
 def stamp(design, inside=False):
@@ -16,7 +24,8 @@ def stamp(design, inside=False):
         for component in design.allComponents:
             if component.id == own:
                 continue
-            digest.update(('%s %s|' % (component.id, component.revisionId)).encode('utf-8'))
+            says = (component.id, component.revisionId, _typed(component, 'partNumber'), _typed(component, 'description'))
+            digest.update(repr(says).encode('utf-8'))
         for occurrence in design.rootComponent.allOccurrences:
             digest.update(b'1' if occurrence.isLightBulbOn else b'0')
         return digest.hexdigest()
