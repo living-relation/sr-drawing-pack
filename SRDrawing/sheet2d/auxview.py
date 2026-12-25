@@ -27,6 +27,7 @@ from .features import _dot, hole_key, holes_in_view
 LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ'     # no I, O, Q: they read as digits
 MIN_HOLE = 2.5          # sheet mm: a hole drawn smaller than this cannot be read
 ALIKE = 3               # more directions than this with the very same callouts share one view
+NAME_ROOM = 12.0        # sheet mm kept free under a view's name, so that it is not read as the name of a view below it
 ARROW_ROOM = 20.0       # sheet mm between the face and its view, for the viewing arrow and its letter
 FAR_TIP = 8.0           # sheet mm: an arrow tip farther than this from its face is listed in Checks
 STEP = 4.0              # how finely free paper is searched
@@ -160,10 +161,41 @@ def _outline(features, basis, holes):
     return [[[round(x, 5), round(y, 5)] for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]], [round(_dot(holes[0]['mouth'], toward), 5)], False
 
 
+def _with_mouths(loop, mouths):
+    """An outline that goes round the part of each mouth [u, v, radius] that reaches past the face's edge (ADR-328)."""
+    if mouths and sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(loop, loop[1:] + loop[:1])) < 0:
+        return _with_mouths(loop[::-1], mouths)[::-1]
+    for x, y, r in mouths:
+        pts = []
+        for a, b in zip(loop, loop[1:] + loop[:1]):         # its points, and where an edge goes into the mouth or out of it
+            d, e = (b[0] - a[0], b[1] - a[1]), (a[0] - x, a[1] - y)
+            q, h, c = d[0] ** 2 + d[1] ** 2, d[0] * e[0] + d[1] * e[1], e[0] ** 2 + e[1] ** 2 - r * r
+            deep = h * h - q * c
+            pts.append(a)
+            if deep > 1e-9 * q:
+                pts += [[a[0] + d[0] * k, a[1] + d[1] * k] for k in ((-h - math.sqrt(deep)) / q, (-h + math.sqrt(deep)) / q) if 1e-6 < k < 1 - 1e-6]
+        within = [math.dist(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), (x, y)) < r - 1e-4 for a, b in zip(pts, pts[1:] + pts[:1])]
+        if not any(within) or all(within):
+            continue
+        first, out = next(i for i in range(len(pts)) if within[i - 1] and not within[i]), []
+        order = list(range(first, len(pts))) + list(range(first))
+        for i in order:
+            if not within[i - 1] or not within[i]:
+                out.append(pts[i])
+            if within[i] and not within[i - 1]:             # round the mouth to where the outline comes out of it again
+                end = next(j for j in order[order.index(i):] + order[:1] if not within[j])
+                a0, a1 = (math.atan2(p[1] - y, p[0] - x) for p in (pts[i], pts[end]))
+                turn = (a1 - a0) % (2 * math.pi)
+                out += [[x + r * math.cos(a0 + turn * k / 24), y + r * math.sin(a0 + turn * k / 24)] for k in range(1, 24)]
+        loop = out
+    return loop
+
+
 def _spec(features, basis, n, holes, parent, shared):
     loops, levels, flat = _outline(features, basis, holes)
     t = math.degrees(math.atan2(n[1], n[0])) % 90
-    return {'toward': [round(c, 9) for c in basis[0]], 'up': [round(c, 9) for c in basis[2]], 'loops': loops, 'level': levels, 'flat': flat,
+    past = [c for c in ([round(h['u'], 5), round(h['v'], 5), round(h.get('rmax') or h['r'], 5)] for h in holes) if any(_with_mouths(p, [c]) != p for p in loops)] if flat else []
+    return {**({'past': past} if past else {}), 'toward': [round(c, 9) for c in basis[0]], 'up': [round(c, 9) for c in basis[2]], 'loops': loops, 'level': levels, 'flat': flat,
             'turn': round(t - 90 if t > 45 else t, 6), 'parent': parent, 'shared': shared}
 
 
@@ -189,7 +221,7 @@ def signature(doc, el):
     """What the view's lines depend on, as text (sheet2d.detailview.detail_signature)."""
     from .engines import display_of, small_part_pct
     a = el['aux']
-    spec = [['%.4f' % c for c in a[k]] for k in ('toward', 'up')] + [['%.3f,%.3f' % tuple(p) for p in loop] for loop in a['loops']]
+    spec = [['%.4f' % c for c in a[k]] for k in ('toward', 'up')] + [['%.3f,%.3f' % tuple(p) for p in loop] for loop in a['loops']] + [['%.3f' % c for c in m] for m in a.get('past') or []]
     return '|'.join(['aux', hashlib.sha1(str(spec).encode()).hexdigest(), '%.6f' % scale_of(doc, el), '%s,%s' % tuple(display_of(el)),
                      str(small_part_pct(doc.properties.get('small_part_pct')))])
 
@@ -225,15 +257,15 @@ def project(step, doc, el, workers=None):
     from .detailview import PAD
     from .engines import display_of, small_part_pct
     from .viewsheet import mark_view_stale, register_view_geometry, view_geometry
-    basis, (u0, u1, v0, v1) = basis_of(el), _box(el)
+    basis, grown = basis_of(el), [_grown(_with_mouths(loop, el['aux'].get('past') or []), 0.03) for loop in el['aux']['loops']]
+    u0, u1, v0, v1 = (f(p[k] for loop in grown for p in loop) for k in (0, 1) for f in (min, max))
     key = el['geom'] = el.get('geom') or PREFIX + el['id']
     mark_view_stale(key, 'view redraw')
     style, quality = display_of(el)
     view, _timing = render_detail(step, basis, {'center': ((u0 + u1) / 2, (v0 + v1) / 2), 'ext': ((u1 - u0) * PAD, (v1 - v0) * PAD), 'scale': scale_of(doc, el)},
                                   small_pct=small_part_pct(doc.properties.get('small_part_pct')), style=style, quality=quality, workers=workers)
-    grown = [_grown(loop, 0.03) for loop in el['aux']['loops']]
     lines = [line for loop in grown for line in clip_lines(view.get('lines') or [], {'boundary': 'profile', 'points': loop})]
-    register_view_geometry(key, dict(view, name='auxiliary', basis=basis, extent=(u0, u1, v0, v1), lines=lines,
+    register_view_geometry(key, dict(view, name='auxiliary', basis=basis, extent=_box(el), lines=lines,
                                      clip={'boundary': 'profile', 'points': _hull([p for loop in grown for p in loop])}))
     view_geometry(key)['detail_sig'] = signature(doc, el)
     return key
@@ -584,8 +616,8 @@ def _place_on(doc, sheet, parent, step, features, job, workers, lower=True):
     scales = [(s0, None)] + [row for row in STD_SCALES if row[0] < s0 - 1e-9 and lower]
     big = [row for row in scales if row[0] * small >= MIN_HOLE] or [min((r for r in STD_SCALES if r[0] * small >= MIN_HOLE), default=STD_SCALES[0])]
     for s, label in big:
-        for side in (1, -1):
-            got = _layout(el, dims, shown, lines, s, side, shown_units(doc.properties), doc.properties, 1 if label else 0)
+        for side, room in ((1, NAME_ROOM), (-1, NAME_ROOM), (1, 0.0), (-1, 0.0)):
+            got = _layout(el, dims, shown, lines, s, side, shown_units(doc.properties), doc.properties, 1 if label else 0, room)
             if got is None:
                 continue
             spots, hull, drop = got
@@ -638,10 +670,27 @@ OFFSETS = {side: sorted((math.hypot(dx, dy) + 10 * (k != side) + 0.3 * abs(dy), 
                         for dy in range(-60, 61, 5)) for side in (1, -1)}
 
 
-def _layout(el, dims, shown, lines, s, side, units, props, scale_lines):
+def _spot(lines, p, side, full, words, every, under=None):
+    """(cost, place, its box) of the callout of the hole at p: off every shape of `full`, its leader over none of `words` and through no
+    other hole [(middle, radius)] of `every`; or None when nothing costs less than `under`."""
+    from .autodims import _text_box
+    near = [(q[0] - p[0], q[1] - p[1], r) for q, r in every if math.dist(q, p) > 1e-6]
+    for cost, k, dx, dy in OFFSETS[side]:
+        if under is not None and cost >= under:
+            return None
+        spot, run = (p[0] + k * dx, p[1] + dy), math.hypot(dx, dy)
+        e = (k * dx / run, dy / run)
+        if any(-r < x * e[0] + y * e[1] < run + r and abs(y * e[0] - x * e[1]) < r + 1.0 for x, y, r in near):
+            continue
+        box = _corners(_text_box(lines, spot[0], spot[1], k > 0), 1.0)
+        if not any(_meet(box, q) for q in full) and not any(_meet([p, spot], q) for q in words):
+            return cost, spot, box
+    return None
+
+
+def _layout(el, dims, shown, lines, s, side, units, props, scale_lines, room=0.0):
     """([(hole, its callout's place)], the hull of all it takes, how far its name goes down), round the view's middle at (0, 0). None when a
     callout finds no place where its leader crosses no other hole and no text."""
-    from .autodims import _text_box
     from .partdims import TRY
     u0, u1, v0, v1 = _box(el)
     c = ((u0 + u1) / 2, (v0 + v1) / 2)
@@ -653,21 +702,9 @@ def _layout(el, dims, shown, lines, s, side, units, props, scale_lines):
     for i in sorted(range(len(shown)), key=lambda i: -max(h['v'] for h in shown[i][0])):
         best = None
         for h in shown[i][0][:TRY]:
-            p = at(h['u'], h['v'])
-            for cost, k, dx, dy in OFFSETS[side]:
-                if best and cost >= best[0]:
-                    break
-                spot = (p[0] + k * dx, p[1] + dy)
-                box = _corners(_text_box(lines[i], spot[0], spot[1], k > 0), 1.0)
-                if any(_meet(box, q) for q in full) or any(_meet([p, spot], q) for q in words):
-                    continue
-                run = math.dist(p, spot)
-                e = ((spot[0] - p[0]) / run, (spot[1] - p[1]) / run)
-                near = [(q[0] - p[0], q[1] - p[1], r) for q, r in every if q != p]
-                if any(-r < x * e[0] + y * e[1] < run + r and abs(y * e[0] - x * e[1]) < r + 1.0 for x, y, r in near):
-                    continue
-                best = (cost, h, spot, box)
-                break
+            got = _spot(lines[i], at(h['u'], h['v']), side, full, words, every, best and best[0])
+            if got:
+                best = (got[0], h) + got[1:]
         if best is None:
             return None
         out[i] = best[1:3]
@@ -675,7 +712,7 @@ def _layout(el, dims, shown, lines, s, side, units, props, scale_lines):
         full.append(best[3])
     under = min(p[1] for q in full for p in q)
     drop = max(0.0, -(v1 - v0) / 2 * s - under)
-    name = _corners((-12, under - 8 - 4.2 * scale_lines, 12, under))
+    name = _corners((-12, under - 8 - 4.2 * scale_lines - room, 12, under))
     hull = _hull([p for q in full + [name] for p in q])
     mid = (sum(p[0] for p in hull) / len(hull), sum(p[1] for p in hull) / len(hull))
     grow = lambda p: (p[0] + 2 * (p[0] - mid[0]) / (math.dist(p, mid) or 1), p[1] + 2 * (p[1] - mid[1]) / (math.dist(p, mid) or 1))
@@ -726,6 +763,52 @@ def _free(box, taken, bounds, near):
                 if best is None or far < best[0]:
                     best = (far, c)
     return best and best[1]
+
+
+def clear_callouts(doc):
+    """After a view went along with its changed face (`follow`): a callout that now lies on a text, a line or the face, or whose leader runs over
+    a text or another hole, goes to the nearest clear place. The others stay where they are."""
+    from . import anchors as A
+    from .annotate import hole_callout_lines
+    from .autodims import _text_box
+    from .partdims import blocked
+    from .units import shown_units
+    for sheet in doc.sheets:
+        for view in [e for e in sheet['elements'] if is_aux(e) and e['aux'].pop('went', None)]:
+            here, dims = A.view_place(doc, sheet, view), dims_of(sheet, view)
+            if here is None:
+                continue
+            rows_ = _row_shapes(view, dims, middle(view), here['s'], shown_units(doc.properties), doc.properties)[0] if dims else []
+            every = [(A.to_sheet(here, *r['c']), r['r'] * here['s']) for r in A.snap_index(here['geom']).rounds if r['kind'] == 'circle']
+            for el in [e for e in sheet['elements'] if e.get('type') == 'hole' and (e.get('bind') or {}).get('view') == view['id']]:
+                a = (el.get('anchors') or {}).get('a') or {}
+                if a.get('lost') or 'u' not in a:
+                    continue
+                at = sheet['elements'].index(el)
+                sheet['elements'].remove(el)
+                taken, _light, bounds = blocked(doc, sheet)
+                sheet['elements'].insert(at, el)
+                (x0, y0, x1, y1), p = bounds, A.to_sheet(here, a['u'], a['v'])
+                full = [_corners(r) for r in taken] + shapes(doc, sheet, view) + [_corners(r) for r in (
+                    (x0 - 99, y0 - 99, x1 + 99, y0), (x0 - 99, y1, x1 + 99, y1 + 99), (x0 - 99, y0 - 99, x0, y1 + 99), (x1, y0 - 99, x1 + 99, y1 + 99))]
+                words = rows_ + [_corners(_text_box(hole_callout_lines(e, doc.properties), float(e['x']), float(e['y']), float(e['ax']) <= float(e['x'])))
+                                 for e in sheet['elements'] if e.get('type') == 'hole' and e is not el]
+                lines, others = hole_callout_lines(el, doc.properties), [(q, r) for q, r in every if math.dist(q, p) > 0.05]
+                now = (float(el['x']), float(el['y']))
+                box = _corners(_text_box(lines, now[0], now[1], float(el['ax']) <= now[0]))
+                if not any(_meet(box, q) for q in full) and not any(_meet([p, now], q) for q in words) \
+                        and not any(_far(q, p, now) < r for q, r in others):
+                    continue
+                got = min((g for g in (_spot(lines, p, side, full, words, others) for side in (1, -1)) if g), default=None, key=lambda g: g[0])
+                if got:
+                    el['x'], el['y'] = (round(c, 4) for c in got[1])
+                    A._write(el, here, here)
+
+
+def _far(q, a, b):
+    """How far a point is from the line a - b."""
+    from .anchors import _seg_distance
+    return _seg_distance(a, b, *q)[0]
 
 
 def _add_callouts(doc, el, features, job):
@@ -1030,8 +1113,11 @@ def follow(doc, step, features, workers=None):
         here = A.view_place(doc, sheet, el)
         seen = [h for h in holes if rim(here, h)]
         dims = dims_of(sheet, el)
+        old_holes = dims and dims.get('holes')
         if dims and el['aux']['flat']:
             dims['holes'] = [[round(h['u'], 5), round(h['v'], 5)] for h in seen]
+        if was.get('went') or turned or was['loops'] != el['aux']['loops'] or old_holes != (dims and dims.get('holes')):
+            el['aux']['went'] = True        # `clear_callouts` looks at its callouts
         if parent and (was['loops'], was['toward']) != (el['aux']['loops'], el['aux']['toward']):
             if turned:
                 _new_angle(doc, sheet, parent[0], el, edge_on)

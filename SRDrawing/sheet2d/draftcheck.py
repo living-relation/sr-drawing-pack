@@ -364,6 +364,12 @@ def _angles(doc, sheet, name):
 
 def _printed(it):
     """(x0, y0, x1, y1) of the letters of one text item: its lines without the space above and below them."""
+    pts = _letters(it)
+    return min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)
+
+
+def _letters(it):
+    """The four corners of the letters of one text item, turned as they print."""
     from .font import text_width_mm
     _k, x, y, text, h, ha, va, rot, bold = it[:9]
     rows = text.split('\n')
@@ -371,7 +377,16 @@ def _printed(it):
     left = {'center': -w / 2, 'right': -w}.get(ha, 0.0)
     low = {'center': -tall / 2, 'top': -tall}.get(va, 0.0)
     a, b, c, d = left + 0.2, low + 0.3 * h, left + w - 0.2, low + tall - 0.3 * h
-    return (x - d, y + a, x - b, y + c) if rot == 90 else (x + a, y + b, x + c, y + d)
+    c0, s0 = {0: (1.0, 0.0), 90: (0.0, 1.0)}.get(rot) or (math.cos(math.radians(rot)), math.sin(math.radians(rot)))
+    return [(x + u * c0 - v * s0, y + u * s0 + v * c0) for u, v in ((a, b), (c, b), (c, d), (a, d))]
+
+
+def _in_text(p, q, pts):
+    """Sheet mm of the line p - q inside a text with these corners (`_letters`)."""
+    (x, y), w = pts[0], math.dist(pts[0], pts[1]) or 1.0
+    e = ((pts[1][0] - x) / w, (pts[1][1] - y) / w)
+    p, q = (((a[0] - x) * e[0] + (a[1] - y) * e[1], (a[1] - y) * e[0] - (a[0] - x) * e[1]) for a in (p, q))
+    return _run_in(p, q, (0.0, 0.0, w, math.dist(pts[1], pts[2])))
 
 
 def _run_in(p, q, box):
@@ -396,6 +411,7 @@ def _overprint(doc, name, listed, canvases):
     """Rule 13a: text over other text and lines through a text, on the sheets as they print. One line for each item and kind.
     One-letter marks sit on lines on purpose, a text with its own white ground hides what is under it, and text round an angle
     is rule 72's. listed: ids of items on the part already (rule 49), whose text the part's own lines are bound to run through."""
+    from .auxview import _meet
     out = []
     for sheet, canvas in zip(doc.sheets, canvases):
         views = {e.get('id'): e for e in sheet.get('elements') or [] if e.get('type') == 'view'}
@@ -404,9 +420,9 @@ def _overprint(doc, name, listed, canvases):
             for it in canvas.items[first:end]:
                 if it[0] == 'pl' and len(it[1]) > 1:
                     lines.append((el, it[1] + it[1][:1] if it[3] else it[1]))
-                elif it[0] == 'tx' and it[3].strip() and not it[9] and it[7] in (0, 90) and el.get('measure') != 'angle':
-                    texts.append((el, ' '.join(it[3].split()), _printed(it)))
-        for n, (_el, _text_, box) in enumerate(texts):
+                elif it[0] == 'tx' and it[3].strip() and not it[9] and el.get('measure') != 'angle':
+                    texts.append((el, ' '.join(it[3].split()), _printed(it), _letters(it)))
+        for n, (_el, _text_, box, _pts) in enumerate(texts):
             for c in _cells(*box):
                 grid.setdefault(c, []).append(n)
 
@@ -414,20 +430,20 @@ def _overprint(doc, name, listed, canvases):
             shown = el if el.get('type') in ('dim', 'hole', 'text_note') else views.get(el.get('view'), el)
             return (name(sheet, el) if shown is el and el.get('type') != 'view' else '"%s"' % text), shown
         over, through = {}, {}
-        for n, (el, text, a) in enumerate(texts):
+        for n, (el, text, a, pts) in enumerate(texts):
             for m in {m for c in _cells(*a) for m in grid[c] if m > n}:
                 b = texts[m][2]
-                if min(a[2], b[2]) - max(a[0], b[0]) > 0 and min(a[3], b[3]) - max(a[1], b[1]) > 0:
+                if min(a[2], b[2]) - max(a[0], b[0]) > 0 and min(a[3], b[3]) - max(a[1], b[1]) > 0 and _meet(pts, texts[m][3]):
                     over.setdefault(id(texts[m][0]), []).append((texts[m], texts[n]))
         for el, pts in lines:
             for p, q in zip(pts, pts[1:]):
                 hits = {n for c in _cells(min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])) for n in grid.get(c, ())}
                 for n in hits:
                     own = texts[n][0]
-                    if len(texts[n][1]) > 1 and not (el.get('type') == 'view' and own.get('id') in listed) and _run_in(p, q, texts[n][2]) > THROUGH_MM:
+                    if len(texts[n][1]) > 1 and not (el.get('type') == 'view' and own.get('id') in listed) and _in_text(p, q, texts[n][3]) > THROUGH_MM:
                         through.setdefault(id(own), {})[n] = texts[n]
         for pairs in over.values():
-            (el, text, _b), (el2, text2, _b2) = pairs[0]
+            (el, text, *_a), (el2, text2, *_b) = pairs[0]
             (what, shown), (other, _s) = say(el, text), say(el2, text2)
             out.append(('%s is printed over %s%s: move one of them, or draw the view larger'
                         % (what, _lower(other), _more(len(pairs))), sheet, shown))
