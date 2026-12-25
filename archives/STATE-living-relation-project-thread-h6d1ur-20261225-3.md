@@ -13,7 +13,7 @@ Updated: 2026-12-25 -- Claude Code
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Merge only when vault step 0312 is on the test server and the look in work Fusion passed (BACKLOG)
+- [NEXT] Merge when the checks pass (vault step 0312 is on the test server since 3:15 PM ET), then the look in work Fusion before release 2 (BACKLOG)
 
 ## Pointers
 - Branch_States: none
