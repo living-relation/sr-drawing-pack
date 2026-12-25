@@ -5398,6 +5398,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   should have to start change and then check out before opening from the vault in order to actually save any changes to it".
 - Decision (the how is ours):
   - The same window asks what to open: drawing, Fusion model, or both. No new button. SR Drawing clicked with no model open, or on one that is view only, opens that window.
+    So does an empty design never saved (2026-12-25): Fusion shows one whenever no model is open. One with a sketch, a mesh or a placed part in it still says there is nothing to draw yet.
   - Change open and checked out to the engineer: the saved work opens to be changed, as before. Anything else opens view only: the released rev, or the saved work not released yet
     when both exist and the engineer picks it. A yellow bar says which rev, who has it, and what to do.
   - View only means changes stay on screen. The drawing: Save to vault and Rebuild are refused, Save as keeps a copy. The mark is part of the drawing, so its copies are refused too.
