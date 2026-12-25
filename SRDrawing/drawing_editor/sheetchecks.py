@@ -54,8 +54,8 @@ def _name(doc, sheet, el):
         from sheet2d.render import dimension_text
         return 'Dimension %s' % _short(dimension_text(doc, sheet, el))
     if kind == 'hole':
-        from sheet2d.annotate import hole_callout_lines
-        return 'Hole callout %s' % _short(hole_callout_lines(el, doc.properties)[0])
+        from sheet2d.render import hole_lines
+        return 'Hole callout %s' % _short(hole_lines(doc, el)[0])
     if kind == 'balloon':
         return 'Balloon %s' % (item_of(doc, el.get('bom_key')) or '')
     if kind == 'text_note':

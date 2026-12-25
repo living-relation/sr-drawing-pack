@@ -80,13 +80,16 @@ def drawn(doc, sheet, only=None):
     """The sizes a sheet's items write by themselves, as noted while drawing them."""
     from .canvas import Sheet
     from . import flatsheet, partdims
+    from .savedwords import keep_items
     sh = Sheet()
     for el in sheet.get('elements') or []:
         if only is None or el is only:
+            start = len(sh.items), len(sh.sizes), len(sh.ordinates)
             if el.get('type') == 'flat_item':
                 flatsheet.draw_item(sh, doc, sheet, el)
             elif el.get('type') in ('part_dims', 'part_tables'):
                 partdims.draw_item(sh, doc, sheet, el)
+            keep_items(doc, sh, el, *start)
     return sh.sizes
 
 

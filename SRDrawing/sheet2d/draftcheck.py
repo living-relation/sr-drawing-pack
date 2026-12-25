@@ -81,8 +81,8 @@ def _text(doc, sheet, el):
         from .richtext import plain_text
         return plain_text(el.get('paras'))
     if el.get('type') == 'hole':
-        from .annotate import hole_callout_lines
-        return ' '.join(hole_callout_lines(el, doc.properties))
+        from .render import hole_lines
+        return ' '.join(hole_lines(doc, el))
     from .render import dimension_text
     return dimension_text(doc, sheet, el)
 
