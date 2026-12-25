@@ -58,6 +58,7 @@ READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while a Rebuild draws every view again (ADR-176): looking, not changing.
 LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
                      'open_vault_window', 'vault_items', 'model_opening')
+NOTHING_NEW = 'Nothing changed in the model.'
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
@@ -236,13 +237,25 @@ class Session(object):
         from generate_sheet import _belongs, start_step_copy
         if (self.path or '') != drawing or self.view_only():
             return {'problem': 'Another drawing was opened meanwhile. Click Rebuild again.'}
-        before, made_from = copy.deepcopy(self.doc), copy.deepcopy(self._made_from())
+        before, made_from, shop = copy.deepcopy(self.doc), copy.deepcopy(self._made_from()), self._shop()
         if self.path:
             _belongs(folder, self.path)
         if not self.new_read(folder, self.path):
             return {'problem': 'The model from Fusion could not be read. Click Rebuild again.'}
         start_step_copy(folder)
-        return {'said': self._rebuild_step(before, made_from)}
+        said = [self._rebuild_step(before, made_from), self._shop_news(shop)]
+        return {'said': ' '.join(t for t in said if t and not (t == NOTHING_NEW and said[1]))}
+
+    def _shop_news(self, was):
+        """What this read did for the part's shop file, when that is news (ADR-311): a sketch named "Cut file" changes nothing
+        in the shape, so the rest of the drawing has nothing to say about it."""
+        from srdp_lifecycle.shopfiles import LABELS
+        now, was = self._shop() or {}, was or {}
+        if not now.get('role') or [now[k] for k in ('role', 'from', 'problem')] == [was.get(k) for k in ('role', 'from', 'problem')]:
+            return ''
+        if now['problem']:
+            return '%s is missing now: see Checks.' % LABELS[now['role']]
+        return 'New: %s, %s.' % (LABELS[now['role']], now['from']) if now['from'] else ''
 
     def catch_up(self):
         """Rebuild without a new read from Fusion: what the last read still has to bring in. Returns what was done, or ''."""
@@ -269,7 +282,7 @@ class Session(object):
                 raise
         else:
             self.join = False
-            said = said or ['Nothing changed in the model.']
+            said = said or [NOTHING_NEW]
         return ' '.join(said)
 
     @staticmethod
@@ -1785,6 +1798,7 @@ class Session(object):
         box = self._features.get(self.step)          # read in the background; never waited for here
         found = processnote.suggest(self._model_record(), ((box and box['value']) or {}).get('flat')) or {}
         ask['steps'] = split(found.get('text'))
+        ask['reading'] = bool(not found and box and not box['done'].is_set())     # the shape may still say: the page asks again
         return dict({'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}, **ask)
 
     def vault_panel(self, over=()):
@@ -1924,14 +1938,17 @@ class Session(object):
 
     def part_checks(self):
         """What a part's own sheets leave open, for the Checks tab (ADR-160, ADR-221): holes with no callout, the process
-        question, everything the sheet metal checks say (ADR-269). They only tell: a save is stopped elsewhere. A colon would
-        read as a part's name in the Checks list. A face with no size is in sheet_checks, with the view a click selects (ADR-234)."""
+        question, everything the sheet metal checks (ADR-269) and the weldment checks say (ADR-161). They only tell: a save is
+        stopped elsewhere. A colon would read as a part's name in the Checks list. A face with no size is in sheet_checks, with the view a click selects (ADR-234)."""
         from sheet2d.model import PROCESS_OPEN, process_open
         from sheet2d.partdims import warnings as part_warnings
         from sheet2d.sheetmetal import warnings as metal_warnings
+        from sheet2d.weldment import warnings as weld_warnings
         drawing = DrawingDocument.from_dict(self.doc)
-        said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + metal_warnings(drawing.properties, drawing) +
-                part_warnings(drawing, faces=False))
+        from srdp_lifecycle.shopfiles import blockers
+        shop = [t + ' in the Save to vault window' for t in blockers(self._shop())] if not self.view_only() else []     # it stops the save
+        said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + shop + metal_warnings(drawing.properties, drawing) +
+                weld_warnings(drawing) + part_warnings(drawing, faces=False))
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
 
     def _update_views(self):

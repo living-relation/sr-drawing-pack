@@ -98,7 +98,8 @@ them, and notes, balloons, typed tolerances and maker's numbers stay. One Undo t
 ## Open from vault (in the editor)
 
 Press **From vault** beside Open, pick the part, then what to open: its **Drawing** here, its **Fusion model** in Fusion, or
-**Both**. SR Drawing clicked in Fusion with no model open, or on one that is view only, opens this window too (ADR-303).
+**Both**. SR Drawing clicked in Fusion with no model open, on an empty new design, or on a model that is view only, opens this window
+too (ADR-303). After a model opened the window stays, so the next part can be picked.
 
 - **Checked out to you** in sparkCAD first (start a change there if there is none): it opens so you can change it, and Save to
   vault takes it (ADR-202).
