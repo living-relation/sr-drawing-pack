@@ -36,8 +36,9 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Rev type sets the tools (ADR-153): a clerical rev (C.01) is a drawing-only change (no fit, form, function, BOM
   part number, quantity, material or finish change): no rev-log row and no rev markers. A letter rev (New Rev) adds
   the row and opens the rev-marker tool, which the engineer turns on and off as often as needed until sparkCAD
-  approves it. sparkCAD refuses Submit when the drawing's and the model's rev letters differ. New rev is refused while the model is
-  the released one, and a started rev has a Remove button until it is approved (ADR-191).
+  approves it. sparkCAD refuses Submit when the drawing's and the model's rev letters differ. sparkCAD says which letter a
+  change is (ADR-318), and SR Drawing compares the drawing with the released one: a tolerance, thread, process, weld, finish or note meaning takes the letter too (ADR-319). A made part's finish is a note on the drawing, never a box or a field.
+  Never let the drawing change or type anything that comes from the model; a new way found goes on `docs/engine/one-rev-test-list.md` with its test. New rev is refused while nothing that takes a letter changed, and a started rev has a Remove button until it is approved (ADR-191).
 - Tolerance block bottom centre-left. Notes block bottom left, numbered, upper case.
 - Note flags: a numbered flag whose leader tip sits on a thing in a view; its number is a note on the same sheet
   (ADR-098).
@@ -118,7 +119,7 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Metric sizes never print as a bare whole number: `50.0`, not `50` (ADR-158).
 - Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-218), and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Its holes, slots and cutouts are sized and placed on that sheet only; the formed views give every size bending makes
-  (`sheet2d/formedpart.py`, DRAWING-RULES 80, 81, ADR-304), an angled flange only what the overall sizes and its angle leave open (ADR-320). A slot is one callout and its centre, a rectangle its four sides and one radius,
+  (`sheet2d/formedpart.py`, DRAWING-RULES 80, 81, ADR-304), an angled flange only what the overall sizes and its angle leave open (ADR-320). A bend radius prints once, in the note (ADR-327). A slot is one callout and its centre, a rectangle its four sides and one radius,
   never its use (DRAWING-RULES 81a, ADR-308, ADR-324). Material, thickness and cut process are asked, never assumed; a failing model is
   a marked draft or an as-modeled print, never a vault drawing.
 - Sheet metal and weld lines (ADR-313): MATERIAL is the model's own words with the gauge; a standard only for a named grade, a stock tolerance only when every table of the metal agrees. An unread radius prints

@@ -64,7 +64,8 @@ def plate(pts):
 
 def strip(segs, w=40.0, t=T, r=R):
     """A strip bent along Y: segs = [length, angle, length, angle ...], a positive angle bends up. The first length lies on
-    z = 0 and starts at x = 0."""
+    z = 0 and starts at x = 0. r: the inside radius of every bend, or a list with one for each."""
+    each = list(r) if isinstance(r, (list, tuple)) else [r] * len(segs)
     x = z = a = 0.0
     low, top = [], []
     for i, s in enumerate(segs):
@@ -76,7 +77,7 @@ def strip(segs, w=40.0, t=T, r=R):
             top.append([(p[0] + t * n[0], p[1] + t * n[1]) for p in ((x, z), q)])
             x, z = q
         else:
-            g, A = (1 if s > 0 else -1), math.radians(s)
+            g, A, r = (1 if s > 0 else -1), math.radians(s), each[i // 2]
             rl, ru = (r + t, r) if g > 0 else (r, r + t)
             c = (x + g * rl * n[0], z + g * rl * n[1])
             for out, q in ((low, rl), (top, ru)):

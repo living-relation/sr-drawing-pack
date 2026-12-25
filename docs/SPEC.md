@@ -139,6 +139,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   A part drawing says nothing about what goes into a hole: size as modeled, THRU or depth, and what the engineer types (ADR-315).
 - No flat pattern in Fusion: the blank is worked out from the bent model, or the drawing says why it cannot be. With one, the two are compared (ADR-268).
   The sheet names each bend location, says when 0,0 is off the metal and which side it shows, and prints sizes as other drawings do, the bend allowance and deduction one place finer (ADR-273, ADR-295).
+  A bend's inside radius prints once, in the note; bends with different radii each have an `R INSIDE` callout on the formed views, and the outside radius never prints (ADR-327).
   MATERIAL prints the model's own words; a radius nobody read prints NOT READ and a K the model did not give is marked assumed (ADR-313).
   Every size prints with the decimals typed in Fusion, else the model's exact number, else 1 place in mm and 2 in inches (ADR-295). A place on a flat pattern that depends
   on a bend always prints those normal places. The engineer can add zeros to any one size for a tighter row of the tolerance block; the number stays the model's (ADR-326).
@@ -176,8 +177,9 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   vault refuses a drawing with a missing one. Markers follow the balloon, BOM row, note or view they mark and sit
   clear of every line and text. The row's date is a draft until sparkCAD stamps the approval date; New rev
   asks sparkCAD for that date and writes it into the drawing (ADR-178).
-- A letter rev needs a changed model: New rev is refused while the model is the released one, and such a change is
-  released as the next decimal (A.01). A started rev can be removed until it is approved (ADR-191).
+- The drawing never has another rev letter than its model, and nothing from the model can be changed on the drawing (ADR-319). A changed shape, material, BOM part number or quantity (sparkCAD
+  says so, ADR-318), thread, flat pattern, tolerance, process, weld, finish or note meaning takes the next letter on both; the save stops without it. Layout and spelling go out as the next
+  decimal (A.01). Changed words are asked about. A started rev can be removed until it is approved (ADR-191). Every way tried: [one-rev-test-list.md](engine/one-rev-test-list.md).
 - Rev format and rules: ADR-011 in [DECISIONS.md](DECISIONS.md).
 
 ### Project rules that apply (Custom CAD Designs)

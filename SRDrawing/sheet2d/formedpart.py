@@ -8,7 +8,8 @@ formed part's sheet, like every other size of a drawing from before the model's 
 Each `part_dims` item keeps, under 'flat', what `partdims.shown` leaves out of its view:
     holes   [[u, v]]        middles of the holes the flat pattern gives
     slots   [[w, l]]        slot sizes it gives
-    radii   [mm]            the only corner radii that stay: a bend's, in a view that looks along it
+    inside  [mm]            the only corner radii that stay: the inside ones of bends that do not all have the one radius the note gives
+                            (ADR-327), in a view that looks along them; a drawing from before has every bend's, inside and outside, as 'radii'
     sizes   [[0 | 1, at]]   the bent sizes this view gives, along its u or v; one that goes to the sharp corner of a bend has a third
                             entry, [[u, v] of the end of one face, of the corner, of the end of the other]: thin lines run on to it
 """
@@ -66,7 +67,7 @@ def mark(doc, facts, basis, sizes=()):
     if st:
         along = any(abs(_dot(s['along'], basis[0])) > 1 - 1e-6 for s in st['unfolded'].get('sizes') or [])
         facts['flat'] = {'holes': _middles(st, basis), 'slots': [[s['w'], s['l']] for s in st['blank']['slots']], 'sizes': list(sizes),
-                         'radii': sorted(set(SM.bend_radii(doc.properties))) if along else []}
+                         'inside': SM.own_callouts(doc.properties) if along else []}
     return facts
 
 

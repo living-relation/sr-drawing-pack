@@ -261,7 +261,14 @@ def is_default_name(label):
 
 
 def view_caption(el, sheet_scale):
-    """The caption lines drawn under a view. [] means no caption."""
+    """The caption lines drawn under a view, a title wider than CAPTION_WIDE over several. [] means no caption."""
+    from .canvas import CAPTION_WIDE, _wrap, caption_height
+    return [line for text in _caption(el, sheet_scale)
+            for line in _wrap(text, CAPTION_WIDE, caption_height(text), bold=True)]
+
+
+def _caption(el, sheet_scale):
+    """The caption before its lines are broken: a title, a scale line, both or neither."""
     kind = el.get('kind') or 'standard'
     scale = el.get('scale')
     differs = not same_scale(scale, sheet_scale)
@@ -304,7 +311,7 @@ def normalize_tol(tol):
     {'kind': 'pm', 'value': 0.05}               25.00 ±0.05
     {'kind': 'dev', 'plus': 0.05, 'minus': 0}    25.00 +0.05/-0
     {'kind': 'limits', 'plus': 0.05, 'minus': 0.02}  stacked limits from the nominal
-    {'kind': 'limits', 'upper': 25.05, 'lower': 24.98}
+    {'kind': 'limits', 'upper': 25.05, 'lower': 24.98}   becomes the line above on a drawing (modelrule.settle)
     {'kind': 'basic'}   boxed basic dimension (position comes from a frame)
     {'kind': 'ref'}     (25.00) reference
     {'kind': 'fit', 'cls': 'H7/g6', 'show': 'fit'}          25 H7/g6 (ISO 286 fit, ADR-146)
@@ -323,6 +330,8 @@ def normalize_tol(tol):
     out = {'kind': kind}
     if tol.get('decimals') is not None:
         out['decimals'] = int(tol['decimals'])
+    if '_seen' in tol:
+        out['_seen'] = tol['_seen']         # modelrule.settle asks which size the limits stand on
     if kind == 'fit':
         return _normalize_fit(tol, out)
     if kind == 'pm':
@@ -338,10 +347,10 @@ def normalize_tol(tol):
             out['upper'], out['lower'] = up, lo
         else:
             plus, minus = _num(tol.get('plus')) or 0.0, _num(tol.get('minus')) or 0.0
-            if plus < 0 or minus < 0:
+            if kind == 'dev' and (plus < 0 or minus < 0):
                 raise ValueError('plus and minus are sizes; give both as 0 or more')
-            if plus == 0 and minus == 0:
-                raise ValueError('plus and minus cannot both be 0')
+            if plus + minus <= 0:           # limits may both be above or both below the size: a press fit (ADR-319)
+                raise ValueError('limits need upper greater than lower' if plus or minus else 'plus and minus cannot both be 0')
             out['plus'], out['minus'] = plus, minus
     return out
 
@@ -436,6 +445,8 @@ def _dim_text(value, tol, prefix='', decimals=None, exact=None):
             return '%s \u00b1%s' % (base, _t(tol['plus'], d))
         return '%s +%s/-%s' % (base, _t(tol['plus'], d), _t(tol['minus'], d))
     if kind == 'limits':
+        if '_seen' in tol and nominal is not None:
+            tol['_seen'].append(nominal if exact is None else float(exact))
         if 'upper' in tol:
             up, lo = tol['upper'], tol['lower']
         else:

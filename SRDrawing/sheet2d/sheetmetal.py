@@ -5,7 +5,7 @@ The drawing keeps this in properties['sheet_metal']:
 
     facts    read from the Fusion model (fusion_read.sheet_metal_facts), model mm: material and rule names, thickness,
              K, inside radii, and the flat pattern's outline, cutouts and bend lines
-    answers  the engineer's: material, stock ('sheet' or 'bar'), gauge ('16 GA' or 'nonstandard'), cut (laser, punch,
+    answers  the engineer's: stock ('sheet' or 'bar'), gauge ('16 GA' or 'nonstandard'), cut (laser, punch,
              waterjet, plasma, saw, machined ...), mode ('draft' or 'override', for a model that fails the checks), flat_side
              ('same', 'opposite' or 'unknown': against the top view, asked when the drawing cannot tell; ADR-274)
     notes    what the engineer typed over or added to the generated notes
@@ -32,6 +32,7 @@ import math
 from . import bendplaces, cutouts
 from . import gauges as G
 from .features import num
+from .modelrule import same_numbers
 from .units import bent, degrees_text, shown_units, tight
 
 KEY = 'sheet_metal'
@@ -80,9 +81,8 @@ def _resolve(d, units, taps=None):
     facts, answers, own = d['facts'], d.get('answers') or {}, d.get('unfolded') or {}
     accepted = d.get('accepted') or []
     t_mm = float(facts['thickness'])
-    guess, pick = G.material_from_model(facts.get('material'), facts.get('rule')), _pick(answers)
-    material = G.read_material(pick) if pick else guess
-    questions = [_material_question(facts, pick)] if guess is None or pick else []
+    material = G.material_from_model(facts.get('material'), facts.get('rule'))       # the model's own, never picked here (ADR-319)
+    questions = [_material_question(facts)] if material is None else []
     cut = answers.get('cut') if answers.get('cut') in G.CUT_PROCESSES else None
     flat = facts.get('flat') or own.get('flat')
     bends, blank = placed_flat(flat) if flat else ([], None)
@@ -171,27 +171,13 @@ def _bar_row(material, t_mm, bends, blank):
     return G.bar_row(material, t_mm, width) if width else None
 
 
-def _pick(answers):
-    said = answers.get('material')
-    said = G.OLD_PICKS.get(said, said)
-    return said if said in G.PICKS else None
-
-
-def _material_question(facts, pick):
+def _material_question(facts):
+    """Not one to answer on the drawing: only Fusion says what the part is made of (ADR-319)."""
     named = ' / '.join(x for x in (facts.get('material'), facts.get('rule')) if x)
-    return {'key': 'material', 'answer': pick, 'suggest': _nearest_material(facts),
-            'text': 'Which sheet material is this? %s' % (
-                'The model says "%s", which does not match one stock material.' % named if named
-                else 'The model has no material set.'),
-            'choices': [[k, label] for k, (_metal, _words, label) in G.PICKS.items()]}
-
-
-def _nearest_material(facts):
-    for text in (str(facts.get(k) or '').lower() for k in ('material', 'rule')):    # what the part is made of comes first
-        for word, key in (('stainless', 'ss304'), ('alum', 'al5052'), ('copper', 'c110'), ('steel', 'steel_hr')):
-            if word in text:
-                return key
-    return 'steel_hr'
+    return {'key': 'material', 'answer': None, 'suggest': None, 'choices': [],
+            'text': '%s Set the material and the sheet metal rule in Fusion to the same one of these, then click Rebuild: %s.' % (
+                'The model says "%s", which is not one sheet material SR Drawing knows.' % named if named
+                else 'The model has no material set.', ', '.join(m['name'] for m in G.MATERIALS.values()))}
 
 
 def _gauge_question(material, t_mm, hits, row, units, bar=None):
@@ -226,14 +212,16 @@ def answer(doc, key, value):
         raise ValueError('this drawing is not a sheet metal part')
     if (key, value) == ('gauge', 'bar'):        # the odd thickness is a bar's, not a sheet's
         key = 'stock'
-    allowed = {'material': set(G.PICKS), 'grain': set(GRAIN), 'stock': set(dict(STOCK)), 'cut': set(G.CUT_PROCESSES),
+    if key == 'material':
+        raise ValueError('the material comes from the model: set it in Fusion, then click Rebuild')
+    allowed = {'grain': set(GRAIN), 'stock': set(dict(STOCK)), 'cut': set(G.CUT_PROCESSES),
                'mode': set(MODES) | {'fix'}, 'flat_side': set(FLAT_SIDES) | {'unknown'}}
     if key == 'gauge':
         ok = value in (None, '', NONSTANDARD) or any(value == r[0] for m in G.MATERIALS.values() for r in m['table'])
     elif key in allowed:
         ok = value in (None, '') or value in allowed[key]
     else:
-        raise ValueError('answer one of: material, stock, gauge, cut, mode, flat_side, grain')
+        raise ValueError('answer one of: stock, gauge, cut, mode, flat_side, grain')
     if not ok:
         raise ValueError('%r is not a choice for %s' % (value, key))
     answers = dict(d.get('answers') or {})
@@ -241,7 +229,7 @@ def answer(doc, key, value):
         answers.pop(key, None)
     else:
         answers[key] = value
-    if key in ('material', 'stock'):
+    if key == 'stock':
         answers.pop('gauge', None)          # the sizes differ per metal
     doc.properties[KEY] = dict(d, answers=answers)
     return state(doc.properties)
@@ -358,6 +346,8 @@ def release_problems(props):
     st = state(props)
     if st is None:
         return []
+    if st['open'] == 'material':
+        return [st['questions'][0]['text'].rstrip('.')]
     if st['open'] and st['open'] != 'mode':
         return ['answer the sheet metal questions first (%s): on the Sheet tab, click Answer the open question' % ', '.join(
             ASKED[q['key']] for q in st['questions'] if not q['answer'] and q['key'] != 'mode')]
@@ -413,6 +403,8 @@ def warnings(props, doc=None):
         out.append('sheet metal: the bends use more than one inside radius; the bend table says SEE MODEL')
     out += ['sheet metal: the model changed under a note you reworded: "%s"' % r['text'] for w in ('part', 'flat')
             for r in note_rows(props, w, doc) if r['stale'] and r['text']]
+    out += ['sheet metal: the model gives other numbers than your words, so the drawing prints its own note instead of "%s"' % r['dropped']
+            for w in ('part', 'flat') for r in note_rows(props, w, doc) if r.get('dropped')]
     if any(b['skew'] for b in st['bends']) and not st['bend_ends']:
         out.append('sheet metal: a bend line is not square to the blank; dimension it by hand')
     if side_unknown(st):
@@ -482,6 +474,14 @@ def bend_radii(props):
         return []
     inside = mixed_radii(st) or [bend_radius(st, b) for b in st['bends']]
     return [v for r in inside if r for v in (float(r), float(r) + st['t_mm'])]
+
+
+def own_callouts(props):
+    """The inside radii that get a callout on the formed views: none when the bend note gives every bend the one radius, else each
+    of them. The outside one follows from the thickness, so it never gets one (handbuilt-cad DRAWING-RULES 78, ADR-327)."""
+    inside = sorted(set(bend_radii(props)[::2]))
+    u = bent(state(props)['units']) if inside else None
+    return inside if len({num(r, u, kind='rad') for r in inside}) > 1 else []
 
 
 def bend_note(st):
@@ -600,8 +600,10 @@ def note_rows(props, where, doc=None):
     out = []
     for key, text in _generated(st, where, doc):
         edit = typed.get(key)
+        old = edit['text'] if edit and not same_numbers(edit['text'], text) else None
+        edit = None if old else edit            # the model's number, whatever was typed (ADR-319)
         out.append({'key': key, 'text': edit['text'] if edit else text, 'generated': text,
-                    'stale': bool(edit) and edit.get('from') != text})
+                    'stale': bool(edit) and edit.get('from') != text, 'dropped': old})
     return out + [{'key': k, 'text': v['text'], 'generated': None, 'stale': False}
                   for k, v in typed.items() if k.startswith('added')]
 
@@ -626,6 +628,8 @@ def set_note(doc, where, key, text):
     elif key in own:
         if text is None or text == own[key]:
             mine.pop(key, None)
+        elif not same_numbers(text, own[key]):
+            raise ValueError('the numbers in this note come from the model: change the words only, or change the model in Fusion')
         else:
             mine[key] = {'text': text, 'from': own[key]}
     elif key in mine and key.startswith('added'):

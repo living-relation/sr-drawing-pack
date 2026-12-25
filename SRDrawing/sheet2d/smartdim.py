@@ -500,7 +500,7 @@ def _number(doc, args):
         raise ValueError('that size has no number %r' % args.get('part'))
 
     def text():
-        return ownsize.resolve(doc, h['id'])[2]['text'] if h else _text_of(doc, sheet, el)
+        return ownsize.resolve(doc, h['id'])[2]['text'] if h else text_of(doc, sheet, el)
 
     def change(fn):
         if h:
@@ -517,7 +517,7 @@ def cmd_set_dimension_tol(doc, args):
     dev, limits, basic, ref or an ISO 286 fit."""
     from . import ownsize
     from .annotate import normalize_tol
-    el, _h, part, text, change = _number(doc, args)
+    el, h, part, text, change = _number(doc, args)
     tol = normalize_tol(args.get('tol'))
     if tol is not None:
         if tol['kind'] == 'basic' and (part[2] or el['type'] != 'dim' or el.get('measure') == 'chamfer'):
@@ -529,6 +529,10 @@ def cmd_set_dimension_tol(doc, args):
     put(None)
     plain = text()
     put(tol)
+    if tol and 'upper' in tol and tol['kind'] == 'limits':        # kept as the distance from the model's size (ADR-319)
+        from .modelrule import settle
+        settle(doc)
+        tol = ownsize.tol_of(ownsize.find(el, h['k'], h['p']) if h else el, part[0])
     now = text()
     # The same as the title block's: it is not printed twice, and the engineer is told so.
     return {'id': args['id'], 'part': part[0], 'text': now, 'tol': tol, 'same_as_block': bool(tol and tol['kind'] != 'basic' and now == plain)}
@@ -558,7 +562,7 @@ def size_parts(doc, el):
     return [('size', 'Size', el.get('measure') == 'angle')]
 
 
-def _text_of(doc, sheet, el):
+def text_of(doc, sheet, el):
     if el['type'] == 'hole':
         from .annotate import hole_callout_lines
         return '\n'.join(hole_callout_lines(el, doc.properties))
@@ -575,6 +579,9 @@ def cmd_set_dimension_text(doc, args):
     given = {k: ' '.join(str(args[k] or '').split()) for k in TEXT_FIELDS if k in args}
     if any(len(t) > TEXT_MAX for t in given.values()):
         raise ValueError('keep the text under %d letters: use a note for more' % TEXT_MAX)
+    from .modelrule import check_words
+    for words in given.values():
+        check_words(words)
 
     def write(target):
         for k, t in given.items():
@@ -586,7 +593,7 @@ def cmd_set_dimension_text(doc, args):
         el, text = ownsize.find(el, h['k'], h['p']), ownsize.resolve(doc, h['id'])[2]['text']
     else:
         write(el)
-        text = _text_of(doc, sheet, el)
+        text = text_of(doc, sheet, el)
     return dict({'id': args['id'], 'text': text}, **{k: el.get(k) or '' for k in TEXT_FIELDS})
 
 

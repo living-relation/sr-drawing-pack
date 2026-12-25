@@ -11,10 +11,10 @@ CUTS = {'UPRIGHT': {'length': 304.8, 'angles': [0.0, 45.0], 'shape': 'square_tub
         'GUSSET': {'shape': 'plate', 'dims': [4.7625]}}
 
 
-def _assembly(units='in', views=True):
+def _assembly(units='in', views=True, material='Steel, A500'):
     doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
     doc = execute(doc, 'set_drawing_units', {'units': units, 'source': 'fusion'})['document']
-    rows = [{'component_name': n, 'part_number': 'WM-30%d' % i, 'description': n, 'material': 'Steel, A500', 'qty': 1}
+    rows = [{'component_name': n, 'part_number': 'WM-30%d' % i, 'description': n, 'material': material, 'qty': 1}
             for i, n in enumerate(('UPRIGHT', 'GUSSET'), 1)]
     if views:
         for vid, x, y, w, h in (('v_front', 16, 80, 169, 104), ('v_top', 16, 200, 169, 50), ('v_right', 201, 80, 50, 104),

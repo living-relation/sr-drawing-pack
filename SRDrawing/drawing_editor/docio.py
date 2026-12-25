@@ -65,7 +65,8 @@ def _read_srdrawing(path):
 def _write_srdrawing(doc, path, source):
     source = source or NO_SOURCE
     return drawingfile.write_drawing_file(path, doc, step_sha256=source.get('step_sha256'),
-                                          step_name=source.get('step_name'), model_sha256=source.get('model_sha256'))
+                                          step_name=source.get('step_name'), model_sha256=source.get('model_sha256'),
+                                          outside=bool(source.get('outside')))
 
 
 UNSAVED = '.unsaved'       # beside the drawing: changes the editor kept when it ended for an SR Tools update (ADR-223)

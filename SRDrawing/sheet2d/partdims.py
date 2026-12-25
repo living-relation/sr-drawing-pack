@@ -176,7 +176,7 @@ def shown(geom, facts, faces=((), ()), join=True):
     ordinate, all of them unless a flat pattern sheet gives the blank's (`formedpart`, which also takes out its holes and slots)."""
     from .anchors import snap_index
     from .autodims import _drawn_circle
-    out = {'holes': [], 'slots': [], 'bosses': [], 'centers': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': [], 'bent': bool(facts.get('flat'))}
+    out = {'holes': [], 'slots': [], 'bosses': [], 'centers': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': []}
     flat = facts.get('flat')
     for n, (u, v, r, rmax, g, *far) in enumerate(facts['holes']):
         if flat and formedpart.on_flat(facts, (u, v)) or far == [2]:
@@ -244,10 +244,19 @@ def shown(geom, facts, faces=((), ()), join=True):
     out['centers'] = [c for c, turn, ends in opened if len(turn) >= 170 or len(turn) >= 88 and _cut_ends(ends, segs)]
     out['edges'] = out['sized'] = _edge_positions(geom, segs, cut, facts['sides'], faces)
     if flat:
-        out['radii'] = [g for g in out['radii'] if any(abs(g['r'] - r) < NEAR_SIZE for r in flat['radii'])]
+        out['radii'] = [g for g in out['radii'] if _bend_called(facts, flat, g)]
         out['centers'] = []
         out['sized'] = tuple([(s[1], 1.0) for s in flat['sizes'] if s[0] == axis] for axis in (0, 1))
     return out
+
+
+def _bend_called(facts, flat, g):
+    """True for a bend radius that prints on a formed view: one the bend note does not give, and one the engineer typed something on
+    (ADR-327). A drawing from before has 'radii', inside and outside, and keeps them until it is made again."""
+    if 'inside' not in flat:
+        return any(abs(g['r'] - r) < NEAR_SIZE for r in flat['radii'])
+    return g['inside'] and any(abs(g['r'] - r) < NEAR_SIZE for r in flat['inside']) or \
+        bool(ownsize.find(facts, 'radius', (g['r'], float(bool(g['inside'])))))
 
 
 def on_face(p, q, long, face):
@@ -1067,8 +1076,8 @@ def _count_unseen(doc, features, rounds, have):
 
 
 def _dimensioned(what):
-    """True when a view has something to size. A bent part's bend radii alone are no reason: its notes and bend table give them."""
-    return bool(what['holes'] or what['slots'] or what['bosses'] or what['radii'] and not what.get('bent') or what['sized'][0] or what['sized'][1])
+    """True when a view has something to size. A bend radius its note gives is not among them (`_bend_called`)."""
+    return bool(what['holes'] or what['slots'] or what['bosses'] or what['radii'] or what['sized'][0] or what['sized'][1])
 
 
 def _frames(sizes, projection, table_w, bare=()):
@@ -1339,7 +1348,8 @@ def edit(doc, args):
     if 'name' in args:
         new.pop('name', None)
         if args['name'] is not None:
-            new['name'] = ' '.join(str(args['name']).upper().split())[:24]
+            from .modelrule import check_words
+            new['name'] = check_words(' '.join(str(args['name']).upper().split())[:24])
     if 'hidden' in args:
         new.pop('hidden', None)
         if args['hidden']:

@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 57ff08d
-Updated: 2026-12-25 -- Claude Code: for release 2: nothing assumed (301), view only from the vault (303, 409), HB's view and hole rules (304, 308, 305, 309, 320, 323, 324, 326), shop files (311), metal and weld lines (313), steps (314), shared part numbers (322), Rebuild, balloons (131, 292, 298)
+Last_Verified_SHA: eed0be0
+Updated: 2026-12-25 -- Claude Code: for release 2: nothing assumed (301), view only (303, 409), HB's rules (304, 308, 305, 309, 320, 323, 324, 326, 327), shop files (311), metal and weld lines (313), steps (314), shared part numbers (322), Rebuild, balloons (131, 292, 298), one rev (318, 319), lighter big views (186), clear balloon tips (205)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-25 -- Claude Code: for release 2: nothing assumed (301), view o
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-326 (zeros added to one size), ADR-324 (location lines run to their features), ADR-323 (extension lines may cross)
+- Latest_ADR: ADR-327 (a bend radius prints once), ADR-326 (zeros added to one size), ADR-319 (model and drawing never have different rev letters)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use for release 2).
 - Question_Counter: Y8

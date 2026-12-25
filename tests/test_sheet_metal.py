@@ -54,14 +54,14 @@ def _metal(material, rule=''):
 
 
 def test_thickness_finds_the_gauge_and_never_guesses_between_two():
-    assert [r['name'] for r in G.match_gauge('steel_hr', .0598 * IN)] == ['16 GA']
-    assert G.match_gauge('steel_hr', 1.70) == []
+    assert [r['name'] for r in G.match_gauge('A1011', .0598 * IN)] == ['16 GA']
+    assert G.match_gauge('A1011', 1.70) == []
     assert G.match_gauge('aluminum', 1.5) == []             # .063 +-.0035 is 1.51 to 1.69: it would not hold the model (ADR-269)
     assert [r['name'] for r in G.match_gauge('aluminum', 1.6)] == ['.063']
-    assert not G.match_gauge('steel_hr', 2.5) and not G.match_gauge('steel_hr', 3.2)      # as handbuilt-cad (template 623401b2a381)
-    assert not G.match_gauge('steel_cr', .8) and not G.match_gauge('galv', .8)
+    assert not G.match_gauge('A1011', 2.5) and not G.match_gauge('A1011', 3.2)      # as handbuilt-cad (template 623401b2a381)
+    assert not G.match_gauge('A1008', .8) and not G.match_gauge('A653', .8)
     assert [G.match_gauge('aluminum', t)[0]['name'] for t in (1.0, 2.0)] == ['.040', '.080']
-    for m in ('steel',) + tuple(G.PICKS):
+    for m in ('Steel', 'A1011', 'A1008', 'A653', 'SS 304', 'AL 5052-H32', 'AL 6061-T6', 'Copper'):
         for r in G.gauges(m):
             assert abs(r['t_mm'] / IN - r['t']) < 1e-9
             for t in (r['t_mm'] - r['tol'] * IN, r['t_mm'] + r['tol'] * IN):
@@ -72,7 +72,6 @@ def test_thickness_finds_the_gauge_and_never_guesses_between_two():
     assert _metal('Copper', 'Steel (mm) (Convert)') == 'copper'
     assert _metal('Aluminum 5052-H32', 'Steel (in)') == 'aluminum'
     assert _metal('Steel', 'Aluminum (mm)') is None
-    assert SM._nearest_material({'material': 'Copper, Alloy', 'rule': 'Steel (mm)'}) == 'c110'
 
 
 # ---------------------------------------------------------------- the model checks
@@ -128,7 +127,7 @@ def test_the_models_own_radius_is_drawn_not_flagged():
     """The owner, 2026-12-21: no limit tied to one shop's tooling."""
     st = _state(radius=T, radii=[T])        # Fusion's own rules bend at one thickness
     assert st['problems'] == [] and FS.bend_rows(st)[0][3] == 'R.0598'
-    assert G.match_gauge('steel_hr', .0598 * IN)[0]['min_flange'] == round(4 * .0598, 3)
+    assert G.match_gauge('A1011', .0598 * IN)[0]['min_flange'] == round(4 * .0598, 3)
 
 
 def test_two_radii_never_print_a_guess():
@@ -161,11 +160,18 @@ def test_generated_notes_take_the_engineers_typing():
             _note(doc, where, key, text)
 
 
-def test_a_reworded_note_is_flagged_when_the_model_changes_under_it():
+def test_a_reworded_note_gives_no_other_number_than_the_model():
+    """ADR-319: the words are the engineer's, the numbers in them the model's."""
+    with pytest.raises(ValueError, match='come from the model'):
+        _note(drawing(), 'part', 'bends', 'BEND ALL TO R9.99.')
     doc = _note(drawing(), 'part', 'bends', 'BEND ALL TO R.071.')
-    assert not any('reworded' in w for w in SM.warnings(doc['properties']))
+    assert SM.part_notes(doc['properties'])[0] == 'BEND ALL TO R.071.'
     doc = execute(doc, 'sheet_metal', {'facts': facts(radius=T, radii=[T])})['document']
-    assert any('reworded' in w for w in SM.warnings(doc['properties']))
+    assert not any('.071' in n for n in SM.part_notes(doc['properties']))
+    assert any('instead of "BEND ALL TO R.071."' in w for w in SM.warnings(doc['properties']))
+    doc = _note(drawing(), 'part', 'bends', 'SEE BEND TABLE.')
+    doc = execute(doc, 'sheet_metal', {'facts': facts(radius=T, radii=[T])})['document']
+    assert 'SEE BEND TABLE.' in SM.part_notes(doc['properties']) and any('reworded' in w for w in SM.warnings(doc['properties']))
 
 
 def test_the_draft_note_stays_last():
@@ -183,9 +189,16 @@ def test_only_the_cut_is_asked_when_the_model_says_the_rest():
     assert SM.summary(doc['properties'])['open'] is None
 
 
-def test_unknown_material_and_odd_thickness_are_asked_not_assumed():
-    s = SM.summary(drawing(material='Mystery', rule='')['properties'])
-    assert s['questions'][0]['key'] == 'material' and s['open'] == 'material'
+def test_an_unknown_material_is_set_in_fusion_and_an_odd_thickness_is_asked():
+    doc = drawing(material='Mystery', rule='')
+    s = SM.summary(doc['properties'])
+    assert s['questions'][0]['key'] == 'material' and s['open'] == 'material' and not s['questions'][0]['choices']
+    assert 'in Fusion' in s['release'][0] and 'Mystery' in s['release'][0]
+    with pytest.raises(ValueError, match='comes from the model'):
+        execute(doc, 'sheet_metal', {'key': 'material', 'value': 'aluminum'})
+    typed = drawing()
+    typed['properties']['sheet_metal']['answers']['material'] = 'aluminum'             # an older drawing file
+    assert SM.state(typed['properties'])['material'] == SM.state(drawing()['properties'])['material'] != 'aluminum'
     s = SM.summary(drawing(thickness=1.70)['properties'])
     assert s['open'] == 'gauge' and 'not a standard' in next(q for q in s['questions'] if q['key'] == 'gauge')['text']
 
@@ -588,8 +601,8 @@ def test_copper_is_known_by_name_and_only_c110_brings_a_standard():
     ('Stainless Steel 316', .0625, '16 GA (.063 \u00b1.004) STAINLESS STEEL 316'),
     ('Aluminum 7075', .063, 'ALUMINUM 7075 .063'), ('Aluminum 2024-T3', .063, 'ALUMINUM 2024-T3 .063'),
     ('AL 5052-H32', .063, 'AL 5052-H32 .063 \u00b1.0035\nASTM B209'), ('crs', .0598, '16 GA (.060 \u00b1.0025) COLD ROLLED STEEL'),
-    ('steel_hr', .0598, '16 GA (.060 \u00b1.0045) HOT ROLLED STEEL\nASTM A1011'),
-    ('ss304', .0625, '16 GA (.063 \u00b1.004) SS 304\nASTM A240')])
+    ('A1011', .0598, '16 GA (.060 \u00b1.0045)\nHOT ROLLED STEEL A1011'),
+    ('SS 304', .0625, '16 GA (.063 \u00b1.004) SS 304\nASTM A240')])
 def test_material_prints_the_models_own_words_and_nothing_it_does_not_say(words, t_in, inch):
     """handbuilt-cad rules 75 and 76 (2026-12-24), ADR-313."""
     hit = G.match_gauge(words, t_in * IN)[0]
