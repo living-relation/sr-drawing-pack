@@ -3856,7 +3856,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   sub-assembly whose name says something else stays. A wrapper that also holds a sketch, a joint, a mesh or construction
   geometry is kept, because removing it would lose that.
 - **Same place or not at all** (2026-12-23): when Fusion gives the box of the old and of the new placement and they differ by
-  more than 0.01 mm, the new one is taken out, the old one stays and the split stops.
+  more than 0.01 mm, the new one is taken out, the old one stays and the split stops. Since 2026-12-25 for every placement of that part: one part is never half linked, half inside.
+- **Remove, not Delete, in a design with history** (2026-12-25, seen in work Fusion on ASY-0042): Fusion's Delete takes back the step that made a part. A part made from a loose solid
+  (ADR-316) went away, but the solid was back in the assembly beside the linked file. Remove is a step of its own: the solid stays gone, also after the design is computed again (tried with
+  one and two solids, in the design itself and in a part, and placed twice). A design without history has no such step, so Delete stays there. After each part the solids in the assembly are
+  counted: one too many, or a part that did not go, takes the linked file out again, and the engineer reads how to do it by hand.
 - Tried in work Fusion 2707.1.38 on 2026-12-23 00:49 ET (script, fresh import of the fuel hanger): stopped at the first part, "did
   not land in the same place", and nothing moved. Measured at 00:52: the part was in the right place; `boundingBox` of a file
   just linked in is all zeros for about a second, while `preciseBoundingBox` is right at once. The check reads that one now.
@@ -5394,9 +5398,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - At an SR Drawing click one Yes/No question names such parts in this file. Yes puts the solid in a new component beside the
     parts, at the same place (`BRepBody.createComponent`); then the design is read again from the start, so the new part gets
     its description, number and file the way every part does (ADR-169, ADR-214). No changes nothing.
-  - Several solids in one part stay together as one part (ADR-172): what they are is the engineer's call.
+  - Several solids in one part stay together as one part (ADR-172): what they are is the engineer's call. An Assembly design refuses to take a solid into an empty component, so
+    the design is set to Hybrid while they move and back to Assembly after it. When Fusion refuses even so, the empty component goes again and the engineer is told.
 - Not counted: surface bodies, SR Fastener hardware, the pieces of a bought part, a component with nothing in it.
-- Not tried in Fusion yet: whether a solid moved out of a component with a design history keeps its place and can be saved as a file.
+- Tried in work Fusion 2026-12-25: the solid keeps its place and becomes a file, with and without history; how its inside part goes with history is in ADR-214. Several solids with and without history: by a script, the click itself not yet.
 - Tests: `tests/test_own_solid_and_parts.py`.
 - Reopen if: a good assembly is stopped.
 

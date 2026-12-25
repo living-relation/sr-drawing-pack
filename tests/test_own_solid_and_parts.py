@@ -1,6 +1,6 @@
 """ADR-316 (Daniel 2026-12-24, on the RTR frame legs: "Parts of each tube leg and member need own part files"): a part with a
 solid of its own that also holds other parts stops Save to vault, and one question moves that solid into a component of its
-own; the split into files (ADR-214) goes on from there. Stand-ins for Fusion; not tried in Fusion yet."""
+own; the split into files (ADR-214) goes on from there. Stand-ins for Fusion."""
 import pytest
 
 import drawing_job
@@ -96,27 +96,54 @@ class _Solid(object):
         return self._go(new)
 
     def moveToComponent(self, place):
+        if place.design.designIntent == 1 and not len(place.component.bRepBodies):
+            raise RuntimeError('Cannot copy a body into this component')
         return self._go(place.component) if self.works else None
 
 
-def _leg(*works):
+def _leg(monkeypatch, *works):
+    monkeypatch.setattr(lf, '_unmoved', lambda: 'here')
     leg = _Comp('g', 'PRT-0005 LEG', [_Comp('q', 'PRT-0006 LEG, REAR', bodies=1)])
     solids = [_Solid(leg, w) for w in works]
-    return _Design(inside=[leg]), leg, solids
+    design = _Design(inside=[leg])
+    design.designIntent = 1
+    items = leg.occurrences
+
+    class Places(type(items)):
+        def addNewComponent(self, _at):
+            place = _Occ(_Comp('new', 'Component7'))
+            place.deleteMe = lambda: self.remove(place)
+            place.design = design
+            self.append(place)
+            return place
+    leg.occurrences = Places(items)
+    return design, leg, solids
 
 
-def test_all_its_solids_go_into_one_new_component_beside_the_parts():
-    design, leg, solids = _leg(True, True)
+def test_one_solid_goes_into_a_new_component_beside_the_parts(monkeypatch):
+    design, leg, solids = _leg(monkeypatch, True)
     leg.bRepBodies.append(_body(solid=False))
+    assert lf.solids_out(design, 'g') == 1
+    assert [o.component.id for o in leg.occurrences] == ['q', 'new'] and len(leg.bRepBodies) == 1       # the surface stays
+    assert list(leg.occurrences[1].component.bRepBodies) == solids
+
+
+def test_several_solids_go_into_one_new_component_and_the_design_is_an_assembly_again(monkeypatch):
+    # tried live: an Assembly design refuses the first solid, "The target document is an Assembly design"
+    design, leg, solids = _leg(monkeypatch, True, True)
     assert lf.solids_out(design, 'g') == 2
-    assert [o.component.id for o in leg.occurrences] == ['q', 'new']
-    assert list(leg.occurrences[1].component.bRepBodies) == solids and len(leg.bRepBodies) == 1       # the surface stays
+    assert [o.component.id for o in leg.occurrences] == ['q', 'new'] and design.designIntent == 1
+    assert list(leg.occurrences[1].component.bRepBodies) == solids and len(leg.bRepBodies) == 0
 
 
-@pytest.mark.parametrize('works', [(False,), (True, False)])
-def test_what_fusion_does_not_move_is_an_error(works):
-    with pytest.raises(RuntimeError):
-        lf.solids_out(_leg(*works)[0], 'g')
+@pytest.mark.parametrize('works, left, said', [((False,), 1, 'did not make'), ((False, True), 2, 'does not put its 2 solids together'),
+                                               ((True, False), 1, 'moved only 1 of its 2')])
+def test_what_fusion_does_not_move_is_an_error_and_no_empty_component_stays(monkeypatch, works, left, said):
+    design, leg, _solids = _leg(monkeypatch, *works)
+    with pytest.raises(RuntimeError, match=said):
+        lf.solids_out(design, 'g')
+    assert len(leg.bRepBodies) == left and design.designIntent == 1
+    assert all(len(o.component.bRepBodies) for o in leg.occurrences)
 
 
 class LegSide(Side):
