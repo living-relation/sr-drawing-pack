@@ -1,31 +1,43 @@
 """A short text that changes when a Fusion design changes (ADR-298).
 
 Fusion gives every component a revision id that is new after a change to its shape or material (Component.revisionId), but not after
-another description (seen in work Fusion 2026-12-25), so the part number and the description go in themselves. Where parts sit,
-and which are hidden, belong to the design too, so they go in as well. Comparing two stamps says whether a drawing was read
+another description (seen in work Fusion 2026-12-25), so what the parts are called makes a second half (`with_words`). Where parts
+sit, and which are hidden, belong to the design too, so they go in as well. Comparing two stamps says whether a drawing was read
 from the design as it stands now, without exporting it.
+
+The words are never watched while SR Drawing reads: Fusion loads every part's number and description again some time after the
+file got its new name, which is no change of the engineer. The kept stamp has the words as SR Drawing read or wrote them, so a later
+look compares Fusion with what the drawing really has.
 """
 import hashlib
 
 
-def _typed(component, field):
-    try:
-        return getattr(component, field) or ''
-    except Exception:       # noqa: BLE001 - a part whose file is gone gives none
+def with_words(shape, words):
+    """The whole stamp. words: [[part id, part number, description]] (lifecycle_fusion.said)."""
+    return '%s|%s' % (shape, hashlib.sha256(repr([list(w) for w in words]).encode('utf-8')).hexdigest()) if shape else ''
+
+
+def differs(mine, now):
+    """'model' when the shape, the material or what is placed changed between two stamps, 'words' when only a part number or a
+    description did, else ''. A look that had no time for the words is compared without them."""
+    if not mine or not now:
         return ''
+    (shape, _bar, words), (shape_now, _bar, words_now) = mine.partition('|'), now.partition('|')
+    if shape != shape_now:
+        return 'model'
+    return 'words' if words and words_now and words != words_now else ''
 
 
 def stamp(design, inside=False):
-    """The stamp of a design as it stands in Fusion, saved or not; '' when Fusion does not give one. inside: of the parts in it
-    only, without the design's own mark."""
+    """The first half of the stamp: a design as it stands in Fusion, saved or not; '' when Fusion does not give one. inside: of the
+    parts in it only, without the design's own mark."""
     try:
         digest = hashlib.sha256()
         own = design.rootComponent.id if inside else None
         for component in design.allComponents:
             if component.id == own:
                 continue
-            says = (component.id, component.revisionId, _typed(component, 'partNumber'), _typed(component, 'description'))
-            digest.update(repr(says).encode('utf-8'))
+            digest.update(('%s %s|' % (component.id, component.revisionId)).encode('utf-8'))
         for occurrence in design.rootComponent.allOccurrences:
             digest.update(b'1' if occurrence.isLightBulbOn else b'0')
         return digest.hexdigest()
