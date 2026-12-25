@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: f0c4cc6
-Updated: 2026-12-25 -- Claude Code: release 1 is on main (all to ADR-300, 302, 306, 307, 310, 312, 314 to 317). For release 2 on the integration branch: Open from vault, view only unless checked out first (ADR-303)
+Updated: 2026-12-25 -- Claude Code: release 1 (parts, BOM, sizes from the model) is on main since 4:09 AM ET. On the integration branch for release 2: a process prints once it is picked, nothing is assumed (301); handbuilt-cad's view and hole rules (304); Open from vault, view only unless checked out (303)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-25 -- Claude Code: release 1 is on main (all to ADR-300, 302, 3
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-303 (view only from the vault), ADR-315 (a hole is just a hole), ADR-317 (one place decides what a BOM row is)
+- Latest_ADR: ADR-303 (view only from the vault), ADR-317 (one place decides what a BOM row is), ADR-304 (a bent part's holes on the flat pattern only)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
-- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG).
+- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use for release 2).
 - Question_Counter: Y8
