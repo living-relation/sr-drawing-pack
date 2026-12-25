@@ -144,10 +144,10 @@ class Session(object):
         before, was = self.doc, self.sheet_id
         self.doc = doc
         self.source, self.follows = dict(made_from[0]), made_from[1]
-        self._same_model()
         for key, geom in (lines or {}).items():
             if geom is not None:
                 register_view_geometry(key, geom)
+        self._same_model()
         self.dirty = True
         doc = copy.deepcopy(doc)
         for sheet in doc['sheets']:                 # from before its lines came in: they are here now
@@ -188,6 +188,10 @@ class Session(object):
         from sheet2d.drawingfile import model_fingerprint
         recorded = (self.source or {}).get('model_sha256')
         if recorded and self.model_changed(bytes_only=True) and not self.model_changed():
+            from sheet2d.exploded import same_model_again
+            doc = DrawingDocument.from_dict(copy.deepcopy(self.doc))
+            if same_model_again(doc, doc.properties.get(explode_panel.STATES) or [], self.source['step_sha256'], self._fingerprint['sha']):
+                self.doc = doc.to_dict()
             self.source = {'step_name': os.path.basename(self.step), 'step_sha256': self._fingerprint['sha'],
                            'model_sha256': model_fingerprint(self.step)}
 

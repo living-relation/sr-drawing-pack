@@ -82,6 +82,53 @@ def test_a_view_that_prints_out_of_date_is_said_and_stops_save_to_vault(boxes, t
     assert 'rebuild' not in str(ses.scene()['sheet_checks'])
 
 
+def test_a_part_file_with_a_new_name_leaves_the_exploded_view_as_it_is(boxes, tmp_path, monkeypatch):
+    # ADR-123: renaming one linked file blanked the exploded view of an assembly in the test vault
+    from sheet2d.drawingfile import model_fingerprint, step_fingerprint
+    from sheet2d.render import out_of_date
+    ses = _new(boxes, tmp_path, monkeypatch)
+    ses.source = {'step_name': 'boxes.step', 'step_sha256': step_fingerprint(boxes), 'model_sha256': model_fingerprint(boxes)}
+    _plan(ses, _variant(), dict(_variant(), id='parts'))
+
+    def views():
+        doc = DrawingDocument.from_dict(ses.doc)
+        return doc, [el for el in doc.sheets[1]['elements'] if el['type'] == 'view']
+    view = next(el for el in ses.doc['sheets'][1]['elements'] if el['type'] == 'view')
+    view['explode'].update(edited={'0': ses.explode.copy['names'][0]})
+    ses.command('place_text_note', {'text': 'KEEP', 'x': 40, 'y': 60})
+    old = ses.explode.copy['names'][0]
+    with open(boxes, encoding='utf-8') as handle:
+        text = handle.read()
+    renamed = tmp_path / 'renamed.step'
+    renamed.write_text(text.replace("'%s'" % old, "'Motor new'"), encoding='utf-8')
+    ses.step = str(renamed)
+    ses._follow_model()
+    assert not ses.model_changed()
+    ses.explode.start(wait=True)
+    doc, (el,) = views()
+    assert el['explode']['step'] == step_fingerprint(str(renamed)) and not out_of_date(doc, el) and ses.views.linked_due(doc) == []
+    assert ses.scene()['explode']['stale'] == [] and 'rebuild' not in str(ses.scene()['sheet_checks'])
+    # the engineer's edits follow the part under its new name, for the next change of the model
+    _plan(ses, _variant(), dict(_variant(), id='parts'))
+    assert views()[1][0]['explode']['edited'] == {'0': 'Motor new'}
+    for step in ('undo', 'redo'):
+        ses.command(step)
+        doc, (el,) = views()
+        assert not out_of_date(doc, el) and ses.views.linked_due(doc) == [], step
+
+
+def test_a_sub_assembly_view_finds_its_plan_again_under_another_id(boxes, tmp_path, monkeypatch):
+    ses = _new(boxes, tmp_path, monkeypatch)
+    one, two = dict(_variant(), id='g:a', label='Exploded: Motor', partIds=['p0', 'p1']), dict(_variant(), id='g:b', label='Exploded: Rail', partIds=['p2'])
+    _plan(ses, _variant(), one, two)
+    old = dict(ses.explode._explode('g:a'), variant='g:gone')
+    assert ses.explode._again(old)['variant'] == 'g:a'                                  # by its name
+    assert ses.explode._again(dict(old, label='Exploded: Motor new'))['variant'] == 'g:a'  # by its parts
+    assert ses.explode._again(dict(old, variant='parts'))['variant'] == 'all'
+    with pytest.raises(ValueError):
+        ses.explode._again(dict(old, label='Exploded: Pump', shown=[7, 8]))
+
+
 def test_one_part_or_an_older_drawing_gets_none(boxes, tmp_path, monkeypatch):
     ses = _new(boxes, tmp_path, monkeypatch)
     assert 'added' not in _plan(ses, dict(_variant(), paths=[['p0', []]])) and len(ses.doc['sheets']) == 1

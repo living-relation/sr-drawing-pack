@@ -1935,6 +1935,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   this repo private (W4c).
 - Reopen if: the planner becomes private, or the explode file must be the source for drawings once Phase 2 saves
   engineer edits there.
+- Added 2026-12-24 (ASY-0029 in the test vault): Fusion writes every export new, so a renamed linked file, or the same model exported again, counted as
+  another model for exploded views and they went blank until planned again. When the geometry is the same (`model_fingerprint`), plans and lines now move over to
+  the new file (`exploded.same_model_again`). A sub-assembly's view whose plan has another id is found by its name, then by its parts.
 
 ## ADR-128: Only sparkCAD Engineers use the drawing editor; sign in once, kept in memory for 12 hours (2026-12-12, Daniel, X1a)
 - Status: Accepted; its Read-only "view only" mode is replaced by ADR-132 (Read-only users get nothing in the editor).
