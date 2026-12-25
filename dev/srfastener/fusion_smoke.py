@@ -411,7 +411,8 @@ def main(keep=False, out=None, linked_folder_id=None):
             low = 1.0 - g['L']
             check('%s tip depth' % code, abs(bb.minPoint.z - low) < 2e-3, (bb.minPoint.z, low))
             check('%s joint' % code, not any('joint' in n for n in notes), notes)
-            check('%s no notes' % code, not notes, notes)
+            want = ['no countersink'] if fam.get('head') == 'flat' else []      # these holes are plain
+            check('%s notes' % code, len(notes) == len(want) and all(w in n for w, n in zip(want, notes)), notes)
             if comp.features.threadFeatures.count:
                 tf = comp.features.threadFeatures.item(0)
                 shank = g['shank'][0] - g['shank'][1]

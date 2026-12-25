@@ -1,10 +1,10 @@
-"""Reads a picked hole edge, makes or reuses the screw, nut or washer component, places it and joins it (Fusion API).
+"""Reads the picked hole, makes or reuses the screw, nut or washer component, places it and joins it (Fusion API).
 
 Every placed fastener is a real component with a solid body saved in the design, so anyone can open the design
 without the add-in. data/catalog.json is only the size table the add-in builds new parts from.
 
 Stacks: place_stack() puts a screw (or a lone nut or washer) plus any number of nuts and washers on the near side
-(the picked edge, under the screw head) and the far side (the other end of a through hole), in the order given,
+(the picked side, under the screw head) and the far side (the other end of a through hole), in the order given,
 each sitting on the one before. Parts already placed at that edge are stacked on too. A press-in part uses the
 same stack: a mating screw on an internal thread, or a nut and washer on a stud. A mismatched thread is skipped."""
 import re
@@ -14,18 +14,32 @@ import adsk.fusion
 
 from . import fastener_core as fc
 from . import fastener_geom as geom
+from . import fastener_hole as fh
+from . import hole_shape as hs
 
 ATTR = 'srfastener'
 _TOL = 1e-4  # cm
 
 
 class Hole:
-    """centre (Point3D, world), into (unit Vector3D pointing into the material), radius (cm), thread (str|None).
-    frame: Matrix3D taking the edge's own geometry to world, or None when the edge is already in world space."""
+    """centre (Point3D, world: the middle of the mouth), into (unit Vector3D pointing into the material), radius (cm)
+    of the part the screw goes in, thread (str|None).
+    frame: Matrix3D taking the edge's own geometry to world, or None when the edge is already in world space.
+    shape: hole_shape.Shape when the whole hole was read. rims: [(height over the mouth, round edge)] a joint can hold
+    on to. face: the wall a joint holds on to when the hole has no round edge."""
 
-    def __init__(self, edge, centre, into, radius, thread, frame=None):
+    def __init__(self, edge, centre, into, radius, thread, frame=None, shape=None, rims=None, face=None):
         self.edge, self.centre, self.into, self.radius, self.thread = edge, centre, into, radius, thread
-        self.frame = frame
+        self.frame, self.shape, self.face = frame, shape, face
+        self.rims = rims if rims is not None else [(0.0, edge)]
+
+    @property
+    def unclear(self):
+        return self.shape.unclear if self.shape else None
+
+    def rim_near(self, height):
+        """(height, edge) of the round edge nearest a part that sits `height` over the mouth, or None."""
+        return min(self.rims, key=lambda r: abs(r[0] - height)) if self.rims else None
 
 
 def _hole_feature_thread(native, comp):
@@ -71,6 +85,37 @@ def _thread_designation(face):
     except Exception:
         pass
     return None
+
+
+def _tapped_bores(comp):
+    """[(radius, designation)]: the narrowest bore of every tapped Hole feature and threaded face in the component."""
+    out = []
+    groups = [(hf, 'sideFaces') for hf in comp.features.holeFeatures] + [(tf, 'faces') for tf in comp.features.threadFeatures]
+    for feature, where in groups:
+        try:
+            faces = getattr(feature, where)
+            bores = [f for f in (faces.item(i) for i in range(faces.count))
+                     if f.geometry.surfaceType == adsk.core.SurfaceTypes.CylinderSurfaceType]
+            if bores:
+                thin = min(bores, key=lambda f: f.geometry.radius)
+                des = _thread_designation(thin)
+                if des:
+                    out.append((thin.geometry.radius, des))
+        except Exception:
+            continue
+    return out
+
+
+def _copied_thread(face):
+    """Designation for a bore a pattern or mirror repeated: Fusion keeps the thread on the first one only. A tapped
+    bore has its thread's minor diameter (M6x1: 5.035 mm), which no drilled hole has, so the tapped bore of the same
+    size gives the thread; two different ones are not guessed."""
+    try:
+        comp = (face.nativeObject or face).body.parentComponent
+        found = {des for radius, des in _tapped_bores(comp) if abs(radius - face.geometry.radius) < 1e-5}
+        return found.pop() if len(found) == 1 else None
+    except Exception:
+        return None
 
 
 def measure_mount(edge):
@@ -164,40 +209,60 @@ def _to_world_vector(m, v):
     return out
 
 
-def read_hole(edge, flip=False, design=None):
-    circle = adsk.core.Circle3D.cast(edge.geometry)
+def _picked(pick):
+    """(edge or face, clicked point or None) of a pick: the entity alone, or the two together."""
+    return pick if isinstance(pick, tuple) else (pick, None)
+
+
+def read_hole(pick, flip=False, design=None):
+    """The hole at a picked edge or face. Any edge or wall of a hole gives the same one (fastener_hole.read). A round
+    edge that is on no hole wall is read by itself. flip: the part turns round in place, at the round edge that was
+    picked, else at the mouth."""
+    entity, point = _picked(pick)
+    if design is None:
+        design = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
+    m = frame_to_world(design, entity)
+    if point is not None:
+        back = m.copy() if m is not None else None
+        point = fh.clicked(entity, [point] + ([_to_world_point(back, point)] if back is not None and back.invert() else []))
+    got = fh.read(entity, point, _thread_designation, _copied_thread)
+    if got is None:
+        return None if fh.is_face(entity) else _read_edge(entity, flip, m)
+    shape, centre, into, rims = got.shape, got.mouth, got.into, got.edges
+    if flip:
+        into.scaleBy(-1)
+        ring = None if fh.is_face(entity) else fh.circle(entity)
+        if ring is not None:
+            centre, rims = ring.center, [(0.0, entity)]
+        else:
+            rims = rims[:1]
+    return Hole(rims[0][1] if rims else None, _to_world_point(m, centre), _to_world_vector(m, into), shape.body_r,
+                shape.thread, m, None if flip else shape, rims, got.face)
+
+
+def _read_edge(edge, flip, m):
+    """A round edge that belongs to no hole wall (the rim of a boss, the edge of a thin disc)."""
+    circle = fh.circle(edge)
     if circle is None:
-        arc = adsk.core.Arc3D.cast(edge.geometry)
-        if arc is None:
-            return None
-        centre, normal, radius = arc.center, arc.normal, arc.radius
-    else:
-        centre, normal, radius = circle.center, circle.normal, circle.radius
-    normal = normal.copy()
+        return None
+    centre, normal, radius = circle.center, circle.normal.copy(), circle.radius
     normal.normalize()
-    into, thread = None, None
+    into = None
     for i in range(edge.faces.count):
         face = edge.faces.item(i)
-        st = face.geometry.surfaceType
-        if st in (adsk.core.SurfaceTypes.CylinderSurfaceType, adsk.core.SurfaceTypes.ConeSurfaceType):
+        if face.geometry.surfaceType in (adsk.core.SurfaceTypes.CylinderSurfaceType, adsk.core.SurfaceTypes.ConeSurfaceType):
             v = centre.vectorTo(face.pointOnFace).dotProduct(normal)
             if abs(v) > _TOL:
                 into = normal.copy()
                 if v < 0:
                     into.scaleBy(-1)
-            if st == adsk.core.SurfaceTypes.CylinderSurfaceType:
-                thread = thread or _thread_designation(face)
-            if into is not None:
                 break
     if into is None:  # no wall found: point away from the planar face's side we can't see; user can flip
         into = normal.copy()
         into.scaleBy(-1)
     if flip:
         into.scaleBy(-1)
-    if design is None:
-        design = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
-    m = frame_to_world(design, edge)
-    return Hole(edge, _to_world_point(m, centre), _to_world_vector(m, into), radius, thread, m)
+    return Hole(edge, _to_world_point(m, centre), _to_world_vector(m, into), radius, None, m)
 
 
 def world_matrix(hole, offset=0.0):
@@ -223,9 +288,10 @@ def _attr(comp, name):
     return a.value if a else None
 
 
-def stack_offset(design, hole):
-    """How far (cm) out of the hole the next part's seat is: the top of the SR nuts and washers already stacked
-    on this hole's axis, starting at the hole face and touching each other."""
+def stack_top(design, hole):
+    """How far (cm) out of the hole's mouth the top of the SR nuts and washers already stacked there is, or None when
+    there are none: those on the hole's axis that touch each other, the first one on the mouth or, in a counterbore
+    or countersink, somewhere above the start of the hole's body."""
     out = hole.into.copy()
     out.scaleBy(-1)
     spans = []
@@ -246,13 +312,20 @@ def stack_offset(design, hole):
         if radial2 > 1e-6:
             continue
         spans.append((along, along + t))
-    top = 0.0
+    lowest = -(hole.shape.body_depth if hole.shape else 0.0) - 1e-3
+    top = None
     for lo, hi in sorted(spans):
-        if lo > top + 1e-3:
+        if lo < lowest:
+            continue
+        if lo > (1e-3 if top is None else top + 1e-3):
             break
-        if lo > -1e-3:
-            top = max(top, hi)
+        top = hi if top is None else max(top, hi)
     return top
+
+
+def stack_offset(design, hole):
+    """Where the next part's seat is on a flat face: the top of the parts already stacked there, else 0."""
+    return stack_top(design, hole) or 0.0
 
 
 def _owned_by(design, comp):
@@ -614,7 +687,8 @@ def join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
 
 
 def _join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
-    """Rigid joint between the part's seat edge and the hole edge, `offset` cm out of the hole (stacking).
+    """Rigid joint between the part's seat edge and the nearest round edge of the hole. `offset`: how far out of the
+    hole's mouth the seat is (stacking), cm, negative inside a counterbore or countersink.
     Tries both flip states and both offset signs and keeps the one that lands where world_m says."""
     if design.designType != adsk.fusion.DesignTypes.ParametricDesignType:
         notes.append('no joint: design is in direct modeling mode')
@@ -626,7 +700,16 @@ def _join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
             return None
         key = adsk.fusion.JointKeyPointTypes.CenterKeyPoint
         g1 = adsk.fusion.JointGeometry.createByCurve(screw_edge, key)
-        g2 = adsk.fusion.JointGeometry.createByCurve(hole.edge, key)
+        rim = hole.rim_near(offset)
+        if rim is not None:
+            offset -= rim[0]
+            g2 = adsk.fusion.JointGeometry.createByCurve(rim[1], key)
+        else:       # a hole through a slanted or curved face: no round edge, so its wall holds the part
+            g2 = adsk.fusion.JointGeometry.createByNonPlanarFace(hole.face, adsk.fusion.JointKeyPointTypes.StartKeyPoint)
+            held = _to_world_point(hole.frame, g2.origin)
+            offset += hole.centre.vectorTo(held).dotProduct(hole.into)
+        if abs(offset) < 1e-6:
+            offset = 0.0
         joint = None
         tries = [(f, sg) for f in (False, True) for sg in ((1.0, -1.0) if offset else (1.0,))]
         for flipped, sign in tries:
@@ -664,7 +747,7 @@ def far_side(hole):
     axis = hole.into
     best = None
     try:
-        edges = hole.edge.body.edges
+        edges = (hole.edge or hole.face).body.edges
     except Exception:
         return None
     for e in edges:
@@ -703,11 +786,82 @@ def far_side(hole):
     return Hole(e, centre, into, c.radius, hole.thread, hole.frame)
 
 
+def _next_plate(design, far):
+    """The hole that goes on in the part lying against this end of the hole, as a Hole seen from here, or None. Looked
+    for in the active component, the one the new parts go in."""
+    comp, active = design.activeComponent, design.activeOccurrence
+    at, back = far.centre.copy(), active.transform2.copy() if active is not None else None
+    if back is not None and back.invert():
+        at.transformBy(back)
+    faces = comp.findBRepUsingPoint(at, adsk.fusion.BRepEntityTypes.BRepFaceEntityType, 2.0 * far.radius, True)
+    for i in range(faces.count):
+        face = faces.item(i)
+        if face.geometry.surfaceType != adsk.core.SurfaceTypes.PlaneSurfaceType:
+            continue
+        if _attr((face.nativeObject or face).body.parentComponent, 'kind'):     # an SR part on this hole already
+            continue
+        m = frame_to_world(design, face)
+        ok, n = face.evaluator.getNormalAtPoint(face.pointOnFace)
+        if not ok or _to_world_vector(m, n).dotProduct(far.into) < 0.999:
+            continue
+        for edge in face.edges:
+            c = adsk.core.Circle3D.cast(edge.geometry)
+            if c is not None and _to_world_point(m, c.center).distanceTo(far.centre) < 1e-3:
+                into = far.into.copy()
+                into.scaleBy(-1)
+                return Hole(edge, _to_world_point(m, c.center), into, c.radius, far.thread, m)
+    return None
+
+
+def outer_side(design, hole):
+    """far_side() of everything the hole goes through: past each part that lies against the last one with a hole on the
+    same axis. None when the last one is blind. Read like a picked hole, so a nut goes down in its counterbore."""
+    far = far_side(hole)
+    for _ in range(50):
+        plate = _next_plate(design, far) if far is not None else None
+        if plate is None:
+            break
+        far = far_side(plate)
+    seen = read_hole(far.edge, False, design) if far is not None else None
+    if seen is not None and seen.into.dotProduct(far.into) > 0.999 and seen.centre.distanceTo(far.centre) < 1e-3:
+        far.shape, far.rims = seen.shape, seen.rims
+    return far
+
+
 def _finish_from_pn(pn):
     for key, code in sorted(fc._FIN_CODE.items(), key=lambda kv: -len(kv[1])):
         if (pn or '').endswith(' ' + code):
             return key
     return None
+
+
+def _hardware(comp):
+    """What an SR part is, from what was written on its component: {'code', 'size', 'finish', 'length', 'kind'}."""
+    fin = _attr(comp, 'finish_key') or _finish_from_pn(_attr(comp, 'part_number'))
+    try:
+        length = float(_attr(comp, 'length')) if _attr(comp, 'length') else None
+    except ValueError:
+        length = None
+    return {'code': _attr(comp, 'family'), 'size': _attr(comp, 'size'), 'finish': fin, 'length': length,
+            'kind': _attr(comp, 'kind')}
+
+
+def _as_item(cat, h):
+    """_hardware() as a fastener_core stack item, or None for a type this version does not know."""
+    try:
+        return fc.item(cat, h['code'], h['size'], h['finish'], h['length'])
+    except (KeyError, TypeError):
+        return None
+
+
+def picked_part(cat, pick):
+    """The SR screw, nut or washer the picked edge or face belongs to, as a stack item, or None."""
+    try:
+        entity = _picked(pick)[0]
+        h = _hardware((entity.nativeObject or entity).body.parentComponent)
+    except Exception:
+        return None
+    return _as_item(cat, h) if h['kind'] in ('screw', 'nut', 'washer') else None
 
 
 def hardware_at(design, hole, reach=15.0):
@@ -727,13 +881,7 @@ def hardware_at(design, hole, reach=15.0):
         along = v.dotProduct(axis)
         if abs(along) > reach or max(v.dotProduct(v) - along * along, 0.0) > 1e-6:
             continue
-        fin = _attr(comp, 'finish_key') or _finish_from_pn(_attr(comp, 'part_number'))
-        try:
-            length = float(_attr(comp, 'length')) if _attr(comp, 'length') else None
-        except ValueError:
-            length = None
-        out.append({'code': _attr(comp, 'family'), 'size': _attr(comp, 'size'), 'finish': fin, 'length': length,
-                    'kind': k, 'along': along})
+        out.append(dict(_hardware(comp), along=along))
     return out
 
 
@@ -741,12 +889,10 @@ def existing_items(cat, design, hole):
     """hardware_at() as fastener_core stack items (unknown types are skipped)."""
     items = []
     for h in hardware_at(design, hole):
-        try:
-            it = fc.item(cat, h['code'], h['size'], h['finish'], h['length'])
-        except (KeyError, TypeError):
-            continue
-        it['existing'] = True
-        items.append(it)
+        it = _as_item(cat, h)
+        if it is not None:
+            it['existing'] = True
+            items.append(it)
     return items
 
 
@@ -808,19 +954,20 @@ def check_targets(placed, notes, design=None):
 
 
 def _hole_along(hole, distance_cm):
-    """Same hole edge, with the seat moved `distance_cm` along `into` and the part's head pointing that way."""
+    """Same hole, with the seat moved `distance_cm` along `into` and the part's head pointing that way."""
     centre = hole.centre.copy()
     step = hole.into.copy()
     step.scaleBy(distance_cm)
     centre.translateBy(step)
     into = hole.into.copy()
     into.scaleBy(-1)
-    return Hole(hole.edge, centre, into, hole.radius, hole.thread, hole.frame)
+    return Hole(hole.edge, centre, into, hole.radius, hole.thread, hole.frame, None, hole.rims, hole.face)
 
 
 def _place_press(app, design, cat, main, rows, hole, thread, notes, occs):
     """The PEM sits on the install face. Allowed mates then sit on the end the rule names."""
-    occs.append(_place_one(app, design, cat, main, hole, 0.0, thread, notes))
+    base = seat_of(main, hole)[0]
+    occs.append(_place_one(app, design, cat, main, hole, base, thread, notes))
     issues = fc.press_stack_issues(cat, main, rows)
     for _, msg in issues:
         notes.append(msg)
@@ -830,14 +977,14 @@ def _place_press(app, design, cat, main, rows, hole, thread, notes, occs):
         mate = rows[place['index']]
         end = place['end']
         if end == 'out':
-            occs.append(_place_one(app, design, cat, mate, hole, place['offset_cm'], thread, notes))
+            occs.append(_place_one(app, design, cat, mate, hole, base + place['offset_cm'], thread, notes))
         elif end == 'tip':
-            dist = place['distance_cm']
+            dist = place['distance_cm'] - base
             occs.append(_place_one(app, design, cat, mate, _hole_along(hole, dist), 0.0, thread, notes,
-                                   join_hole=hole, join_off=dist))
+                                   join_hole=hole, join_off=-dist))
         else:
             if far_hole is None:
-                far_hole = far_side(hole)
+                far_hole = outer_side(design, hole)
                 far_base = stack_offset(design, far_hole) if far_hole is not None else 0.0
             if far_hole is None:
                 notes.append('nut or washer skipped: no far side found (blind hole?)')
@@ -845,45 +992,80 @@ def _place_press(app, design, cat, main, rows, hole, thread, notes, occs):
             occs.append(_place_one(app, design, cat, mate, far_hole, far_base + place['offset_cm'], thread, notes))
 
 
+def seat_of(it, hole):
+    """(how far out of the hole's mouth the part's seat is, cm; what does not suit the hole, or None)."""
+    return hs.seat(it, hole.shape)
+
+
 def _thickness(it):
     return fc.part_geometry(it['fam'], it['row'], it.get('length'))['thickness']
 
 
+def holes_at(cat, picks, flip=False, design=None, kind='screw'):
+    """([Hole for every hole and side picked, once each], [what to say about the other picks]). A screw already in place
+    is no hole: its head's width says nothing about the part that is wanted. kind: the part to place."""
+    holes, seen, missed, notes = [], set(), 0, []
+    for pick in picks:
+        part = picked_part(cat, pick)
+        if part is not None and part['kind'] == 'screw':
+            notes.append(fc.on_screw_note(part, kind))
+            continue
+        hole = read_hole(pick, flip, design)
+        if hole is None:
+            missed += 1
+            continue
+        key = tuple(round(v, 4) + 0.0 for p in (hole.centre, hole.into) for v in (p.x, p.y, p.z))
+        if key not in seen:
+            seen.add(key)
+            holes.append(hole)
+    if missed:
+        notes.append('skipped %d pick(s) that are not on a hole' % missed)
+    return holes, notes
+
+
 def place_stack(app, design, cat, main, rows, edges, flip=False, thread=True):
-    """Place `main` (a screw, nut or washer item, or None) and the stack `rows` on every picked edge.
-    rows: items with 'side' 'near' (picked edge side, under the screw head) or 'far' (other end of the hole), each
+    """Place `main` (a screw, nut or washer item, or None) and the stack `rows` on every picked hole.
+    edges: the picks, each an edge or a face, or (edge or face, clicked point); two picks on the same side of one
+    hole count once.
+    rows: items with 'side' 'near' (picked side, under the screw head) or 'far' (other end of the hole), each
     side listed from the part outward. Returns (occurrences, notes)."""
     occs, notes = [], []
     del _PLACED[:]
-    for edge in edges:
-        hole = read_hole(edge, flip, design)
-        if hole is None:
-            notes.append('skipped a non-circular edge')
-            continue
+    holes, skipped = holes_at(cat, edges, flip, design, main['kind'] if main else rows[0]['kind'] if rows else 'screw')
+    notes += skipped
+    for hole in holes:
         if main is not None and main['kind'] == 'press-in':
             _place_press(app, design, cat, main, rows, hole, thread, notes, occs)
             continue
         near = [r for r in rows if r.get('side', 'near') == 'near']
         far = [r for r in rows if r.get('side') == 'far']
-        off = stack_offset(design, hole)
+        top = stack_top(design, hole)
         if main is not None and main['kind'] == 'screw' and main['fam'].get('head') not in _STACKS and near:
             notes.append('near-side nuts/washers skipped: a %s screw does not sit on a washer' % main['fam']['head'])
             near = []
-        for it in near:
+        for it in near + ([main] if main is not None else []):
+            off, note = seat_of(it, hole)
+            if note:
+                notes.append(note)
+            if top is not None and (it['kind'] != 'screw' or it['fam'].get('head') in _STACKS):
+                off = max(off, top)
             occs.append(_place_one(app, design, cat, it, hole, off, thread, notes))
-            off += _thickness(it)
-        if main is not None:
-            stacks = main['kind'] != 'screw' or main['fam'].get('head') in _STACKS
-            occs.append(_place_one(app, design, cat, main, hole, off if stacks else 0.0, thread, notes))
+            if it is not main:
+                top = off + _thickness(it)
         if far:
-            fh = far_side(hole)
-            if fh is None:
+            other = outer_side(design, hole)
+            if other is None:
                 notes.append('far-side nuts/washers skipped: no far side found (blind hole?)')
             else:
-                off2 = stack_offset(design, fh)
+                top2 = stack_top(design, other)
                 for it in far:
-                    occs.append(_place_one(app, design, cat, it, fh, off2, thread, notes))
-                    off2 += _thickness(it)
+                    off2, note = seat_of(it, other)
+                    if note:
+                        notes.append(note)
+                    if top2 is not None:
+                        off2 = max(off2, top2)
+                    occs.append(_place_one(app, design, cat, it, other, off2, thread, notes))
+                    top2 = off2 + _thickness(it)
     check_targets(_PLACED, notes, design)
     del _PLACED[:]
     return occs, notes

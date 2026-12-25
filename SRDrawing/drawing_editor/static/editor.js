@@ -1815,7 +1815,7 @@ function openVault() {
     vaultShop();
     vaultBought();
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
-      'Fix it in Fusion, then click Rebuild.') + '\n' + v.blocked.slice(0, 5).join('\n') +
+      v.fix_in_fusion ? 'Fix it in Fusion, save the design, then click Rebuild.' : '') + '\n' + v.blocked.slice(0, 5).join('\n') +
       (v.blocked.length > 5 ? '\nThe rest is in the Checks tab' : '') : '', true);
     vaultBusy(false, !!scene.view_only);
     vaultOpen(v.checkout.url);
@@ -2818,7 +2818,7 @@ function rebuildTells(html, bad) {
 function rebuildEnded(report, drawing) {
   if (report.problem) rebuildTells(esc(report.problem), true);
   else if (drawing) { rb.said = report.said ? esc(report.said) + ' ' : ''; rebuildTells(rb.said + 'Drawing the views again…'); }
-  else rebuildTells(esc(report.said));
+  else rebuildTells(esc(report.said || 'The views are drawn again.'));      // never empty: say('') asks for the kept words again
 }
 
 function viewsUpdated(r) {

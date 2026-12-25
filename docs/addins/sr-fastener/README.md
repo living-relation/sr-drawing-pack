@@ -34,13 +34,23 @@ Do not also put a junction or a copy of `SRFastener` in Fusion's `API\AddIns` fo
   "Match size to first hole" (on every time the dialog opens), "Flip direction", "Cosmetic thread" (screws
   only), "Stack nuts/washers", a Hole line (size, tapped or not, what is already in it), a Warnings line and a
   read-only BOM preview.
-- **Placing:** pick one or more circular hole edges (the top edge of a hole or of a countersink).
-  Each screw is centred on the hole, points into the material, and gets a rigid joint to the hole edge.
-- **Nuts and washers alone:** pick Nuts or Washers as the Part and pick the hole edge on the side where the
+- **Placing:** pick one or more holes, anywhere on the side the head goes: the outer edge, the countersink, the
+  counterbore's wall or floor, a chamfer, the threaded or drilled wall. Every spot gives the same screw in the same
+  place. On a through hole the side you pick is the head side; "Flip direction" turns the part round in place. Picking one
+  hole twice places one part. Each part is centred on the hole and gets a rigid joint to the edge it sits on.
+- **Where it sits:** a flat head in the countersink; any other head, a nut or a washer on the counterbore's floor when
+  it fits in, else on the face; a set screw at the start of the thread. A line under Warnings says when the head does
+  not suit the hole (a flat head with no countersink, a head too wide for the counterbore). It never blocks.
+- **Nuts and washers alone:** pick Nuts or Washers as the Part and pick the hole on the side where the
   part goes (bottom edge of a through hole for a nut on the thread end). Parts placed on the same edge stack
   on top of the ones already there.
+- **Order:** a washer under the head goes in before the screw, or together with it as a stack; the dialog says so
+  before you pick. A screw that is already in place hides its hole, so picking the screw places nothing: the size is
+  set from its thread, not from its head, and the Hole line says what to do. A nut can go on afterwards from the far
+  end of the hole. Picking a washer or nut that is in place puts the next part on top of it, in its size.
 - **Stack:** tick "Stack nuts/washers" to get a small table with **+**, **−**, **Up** and **Down** buttons.
-  Each row has Side (near = the picked edge, under the screw head; far = the other end of the hole), Part
+  Each row has Side (near = the side you picked, under the screw head; far = the other end of the hole, behind every
+  plate it goes through), Part
   (nut or washer), Type, the matching size, and Material. **+** adds a row, **−** removes the highlighted row
   (or the newest one if none is highlighted), Up and Down reorder. Each side stacks from the part outward, top
   row first. The table grows and shrinks with the rows (the dialog window keeps its height and scrolls).
@@ -57,7 +67,12 @@ Components project or any shared folder. To use the tool on another PC, install 
 ## Sizing, warnings and matching materials
 
 - **Screws** take their size from the first picked hole: the hole's thread if it is tapped (a Fusion thread
-  feature or a Hole feature set to Tapped), otherwise a clearance or tap-drill fit to its diameter.
+  feature or a Hole feature set to Tapped, cosmetic or modeled; a pattern or mirror copy of a tapped hole takes the
+  thread of the first), otherwise a clearance or tap-drill fit to the narrowest diameter, the one the screw goes
+  through, never the head recess.
+- **A size you choose stays.** Picking holes never changes it; tick "Match size to first hole" again to let the hole
+  pick.
+- **An unclear hole** (three or more different diameters and no thread, or two threads) picks no size and says so.
 - **Nuts and washers** take their size from the screw first, whether the screw is in the dialog or already in
   the hole. Only with no screw do they size from the hole. They never size from other nuts or washers. Stack
   rows only offer types that come in the screw's size.
@@ -264,7 +279,9 @@ The same stack box adds the mating part. A clinch nut, floating nut or standoff 
 
 The mounting hole size, hole tolerance and minimum sheet thickness are shown in the dialog when you pick a size. They are also saved as design user parameters and part attributes. They are not written into the BOM description.
 
-Warnings: hole off the PEM size, sheet thinner than the minimum (and thicker than the maximum where PEM gives a range), centerline-to-edge under the minimum, and sheet harder than the family's maximum. Type a sheet thickness, an edge distance and a hardness (HRB) to see them; a picked hole fills the first two when it can.
+The size is the one whose PEM hole is closest to the picked hole. Two sizes that share a hole (M2.5 and M3 clinch nuts), or a hole more than 10% off every size: none is picked and the Hole line says which ones.
+
+Warnings: hole off the PEM size and by how much, sheet thinner than the minimum (and thicker than the maximum where PEM gives a range), centerline-to-edge under the minimum, and sheet harder than the family's maximum. Type a sheet thickness, an edge distance and a hardness (HRB) to see them; a picked hole fills the first two when it can.
 
 Dimension sources are in [data/pem_sources.md](data/pem_sources.md).
 

@@ -584,6 +584,22 @@ def size_for(cat, fam, screw_ref=None, hole_thread=None, hole_diameter_cm=None):
     return None
 
 
+# Said before anything is picked: a screw's head hides the hole, so a washer cannot go under it afterwards.
+ORDER_NOTE = ('Washer under the head: place it before the screw, or tick Stack nuts/washers to place them together. '
+              'A nut on the far side can go on after the screw.')
+
+
+def on_screw_note(screw, kind_):
+    """What to say when a screw that is already in place was picked instead of a hole. kind_: the part to place."""
+    size = desc_thread(screw['fam'], screw['row'])
+    if kind_ == 'washer':
+        return ('That is the screw, not its hole. A washer under its head goes in first: take the screw out, place the %s '
+                'washer, then the screw, or tick Stack nuts/washers to place them together.' % nominal(screw['row']))
+    if kind_ == 'nut':
+        return 'That is the screw, not its hole. For its %s nut pick the far end of the hole.' % size
+    return 'That screw (%s) is already in place. Pick a hole.' % size
+
+
 def match_group(cat, finish_key):
     f = cat['finishes'].get(finish_key, {})
     return f.get('match', finish_key)
@@ -797,8 +813,8 @@ def press_warnings(spec, hole_mm=None, sheet_mm=None, edge_mm=None, hardness_hrb
         lo = spec['hole'] - spec['hole_minus']
         hi = spec['hole'] + spec['hole_plus']
         if hole_mm < lo - 1e-6 or hole_mm > hi + 1e-6:
-            out.append('Mounting hole %.3f mm is off the PEM hole %.3f mm +%g/-%g.'
-                       % (hole_mm, spec['hole'], spec['hole_plus'], spec['hole_minus']))
+            out.append('Mounting hole %.3f mm is %.3f mm off the PEM hole %.3f mm +%g/-%g.'
+                       % (hole_mm, abs(hole_mm - spec['hole']), spec['hole'], spec['hole_plus'], spec['hole_minus']))
     if sheet_mm is not None and sheet_mm < spec['min_sheet'] - 1e-6:
         out.append('Sheet %.3f mm is thinner than the PEM minimum %.3f mm.' % (sheet_mm, spec['min_sheet']))
     if sheet_mm is not None and spec.get('max_sheet') is not None and sheet_mm > spec['max_sheet'] + 1e-6:
@@ -811,16 +827,26 @@ def press_warnings(spec, hole_mm=None, sheet_mm=None, edge_mm=None, hardness_hrb
     return out
 
 
+PEM_REACH = 0.10     # a hole further than this share of its size from every PEM hole fits none
+
+
 def press_size_for(fam, hole_diameter_cm):
-    """Size whose published hole window contains this hole, or None."""
+    """(the size whose PEM hole is closest to this hole, or None, what to say about it). None when two sizes are
+    equally close, which some are because they share one hole, or when the hole is far from every size."""
     if not hole_diameter_cm:
-        return None
+        return None, ''
     mm = hole_diameter_cm * 10.0
-    for row in fam['sizes']:
-        spec = mount_spec(fam, row, row['lengths'][0])
-        if spec['hole'] - spec['hole_minus'] - 1e-6 <= mm <= spec['hole'] + spec['hole_plus'] + 1e-6:
-            return row['size']
-    return None
+    near = sorted((abs(mm - spec['hole']), spec['hole'], row['size']) for row, spec in
+                  ((row, mount_spec(fam, row, row['lengths'][0])) for row in fam['sizes']))
+    off, hole, size = near[0]
+    if off > PEM_REACH * hole:
+        return None, 'No PEM size is close to this hole: the closest, %s, takes %.2f mm. Pick the size yourself.' % (size, hole)
+    same = [n for n in near if n[0] < off + 0.01]
+    if len(same) > 1:
+        holes = sorted({'%.2f mm' % n[1] for n in same})
+        return None, '%s fit this hole equally well (%s). Pick the one you want.' % (
+            ' and '.join(n[2] for n in same), ' and '.join(holes))
+    return size, ''
 
 
 def press_geometry(fam, row, length):

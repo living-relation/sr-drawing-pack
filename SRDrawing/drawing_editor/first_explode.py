@@ -15,7 +15,7 @@ import math
 from sheet2d.commands import execute
 from sheet2d.exploded import _clean_label
 from sheet2d.model import DrawingDocument
-from sheet2d.partpick import bom_key_of
+from sheet2d.partpick import bom_key_of, names_apart
 from sheet2d.viewsheet import view_geometry
 from vieweng.explode_copy import solid_boxes
 
@@ -55,7 +55,7 @@ def _views(ses):
     whole = (found.get('parts') if count <= MOST else None) or found.get('all') or found.get('parts')
     if whole is None or len(whole.get('paths') or []) < 2:
         return []
-    keys, names = {}, ses.explode.copy['names']
+    keys, names = {}, names_apart(ses.step, doc, ses.explode.copy['names'])
     for name in set(names):
         keys[name] = bom_key_of(doc, name)
     every = {row.get('key') for row in doc.bom if row.get('shown', True)}
@@ -187,7 +187,7 @@ def landed(ses, doc, vid, parts):
         return off_the_assembled_view(doc, ses.step)
     drawing = DrawingDocument.from_dict(doc)
     has = {e.get('bom_key') for s in doc['sheets'] for e in s.get('elements') or [] if e.get('type') == 'balloon'}
-    names = ses.explode.copy['names']
+    names = names_apart(ses.step, drawing, ses.explode.copy['names'])
     left = {}
     for i, name in enumerate(names):
         key = bom_key_of(drawing, name)
