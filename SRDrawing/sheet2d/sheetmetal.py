@@ -86,6 +86,10 @@ def _resolve(d, units, taps=None):
     cut = answers.get('cut') if answers.get('cut') in G.CUT_PROCESSES else None
     flat = facts.get('flat') or own.get('flat')
     bends, blank = placed_flat(flat) if flat else ([], None)
+    if len(facts.get('radii') or []) > 1 and facts.get('flat') and own.get('flat'):
+        from .flatface import bend_radii_of
+        for b, r in zip(bends, bend_radii_of(facts['flat'], own['flat'])):
+            b['r'] = r
     row, hits = None, []
     stock = _stock(answers, material, cut)
     if answers.get('stock') or cut in ('saw', 'machined') or (material and not G.MATERIALS[material['key']]['table']):
@@ -455,9 +459,9 @@ def stamp(props):
 
 
 def mixed_radii(st):
-    """The inside radii when the bends use more than one: the flat pattern does not say which bend has which."""
+    """The inside radii when the bends use more than one and nobody can tell which bend has which."""
     if st['bends'] and all(b.get('r') is not None for b in st['bends']):
-        return []           # unfolded from the model: each bend has its own
+        return []           # from the bent model, on Fusion's flat pattern too when the two are one blank (ADR-329)
     radii = st['facts'].get('radii') or []
     return radii if len(radii) > 1 else []
 
@@ -493,7 +497,7 @@ def bend_note(st):
     elif None in said:          # never a made-up radius (rule 78)
         return ('ALL BENDS %s\u00b0. ' % angs[0] if len(angs) == 1 else 'BEND ANGLES PER BEND TABLE. ') + 'INSIDE RADIUS NOT READ FROM THE MODEL.'
     elif len({num(r, u, kind='rad') for r in said}) > 1:
-        r = 'INSIDE RADII PER BEND TABLE.'
+        return ('ALL BENDS %s\u00b0. ' % angs[0] if len(angs) == 1 else 'BEND ANGLES PER BEND TABLE. ') + 'INSIDE RADII PER BEND TABLE.'
     else:
         r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]), u, kind='rad')
     if len(angs) == 1:
