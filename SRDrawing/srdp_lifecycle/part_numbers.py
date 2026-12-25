@@ -281,9 +281,32 @@ def plan(records):
     return rows
 
 
-def request_numbers(rows, client, user):
+SKIP_LIMIT = 60     # numbers of one kind passed over in one click; the longest run in the hub was 18 (2026-12-24)
+
+
+def _free(numbers, kind, client, user, used):
+    """The numbers, with each one that a file in the Fusion hub has already replaced by the next one the vault gives: Fusion
+    would tie the two files together (ADR-322). A number passed over stays unused."""
+    skipped = 0
+    while used:
+        taken = [i for i, n in enumerate(numbers) if used(n)]
+        if not taken:
+            break
+        skipped += len(taken)
+        if skipped > SKIP_LIMIT:
+            raise VaultError('the next %d %s numbers are all in use in Fusion already' % (skipped, kind))
+        more = list(client.reserve(kind, len(taken), user) or [])
+        if len(more) != len(taken):
+            raise VaultError('vault gave %d %s numbers for %d components' % (len(more), kind, len(taken)))
+        for i, n in zip(taken, more):
+            numbers[i] = n
+    return numbers
+
+
+def request_numbers(rows, client, user, used=None):
     """{component id: number}, one vault call per kind. Raises VaultError and returns nothing if the vault is
     missing or its answer is short, of the wrong kind, malformed or repeated: no number is ever made up here.
+    used(number): true when a file in the Fusion hub has it already; the next one is taken then.
 
     Every VaultError raised here carries `taken`, {component id: number} of the earlier kinds the vault had already
     handed out before the failing call. Those numbers stay reserved in the vault and are never reissued."""
@@ -299,7 +322,7 @@ def request_numbers(rows, client, user):
             numbers = list(client.reserve(kind, len(ids), user) or [])
             if len(numbers) != len(ids):
                 raise VaultError('vault gave %d %s numbers for %d components' % (len(numbers), kind, len(ids)))
-            for number in numbers:
+            for number in _free(numbers, kind, client, user, used):
                 if kind_of_number(number) != kind:
                     raise VaultError('vault gave %r for a %s component' % (number, kind))
                 if number in seen:

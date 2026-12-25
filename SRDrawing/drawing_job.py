@@ -319,7 +319,8 @@ def step(state, work, side, render_mode='Exact Lines'):
                     'parts': [{'id': r['id'], 'name': r.get('name') or r.get('fusion_name') or '', 'solids': r['solids'],
                                'holds': r['holds_parts']} for r in ours]}
         # number + description from the file name where Fusion's fields are blank
-        numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user, design_id=design_id)
+        numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user, design_id=design_id,
+                                          used=getattr(side, 'number_used', None))
         # written once, with the new name (a write takes Fusion seconds)
         numbers = {} if locked else dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))

@@ -87,6 +87,15 @@ def _used(send, hub, number):
     return 'by the file "%s"' % name if name else 'by a file that Fusion does not name, maybe one in the trash'
 
 
+def in_use(number, send=None, hub=None):
+    """Which file in the hub has the number, '' when it is free or Fusion's cloud does not answer: a number is not passed
+    over for that, and `ready` asks again before it is written."""
+    try:
+        return _used(send or _send, hub or _hub, number)
+    except Exception:  # noqa: BLE001
+        return ''
+
+
 def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None):
     """'' when the component's record is its own, so a write stays in this file; else why nothing may be written. number: the
     part number it is about to get. A component that shares its record takes that number first, which gives it a record of
