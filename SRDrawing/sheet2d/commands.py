@@ -716,6 +716,8 @@ def _cmd_place_balloon(doc, args):
     if existing is None and 'bom_key' not in fields:
         raise ValueError('bom_key is required')
     el = _upsert(doc, sheet_id, 'balloon', args.get('id'), fields, ('x', 'y', 'ax', 'ay', 'bom_key'))
+    if 'ax' in fields or 'link' in fields:
+        el.pop('off', None)             # its leader points somewhere else now (partpick.rejoin)
     owner, _el = find_element(doc, el['id'])
     _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
     return {'id': el['id'], 'bom_key': el.get('bom_key'), 'item': item_of(doc, el.get('bom_key'))}
@@ -1890,6 +1892,7 @@ def _cmd_update_views(doc, args):
 def _cmd_sheet_metal(doc, args):
     """Answer a sheet metal question (key, value), or just report the state (ADR-158)."""
     from . import flatsheet, formedpart, sheetmetal
+    before = sheetmetal.state(doc.properties)
     if args.get('facts'):
         sheetmetal.set_facts(doc, args['facts'])
     if args.get('step') and sheetmetal.data_of(doc.properties) and (
@@ -1898,6 +1901,7 @@ def _cmd_sheet_metal(doc, args):
         sheetmetal.set_unfolded(doc, unfold_step(args['step'], sheetmetal.state(doc.properties)['k']))
     if args.get('unfold_again'):
         sheetmetal.forget_side(doc)
+    flatsheet.follow_bends(doc, before)
     if args.get('key'):
         sheetmetal.answer(doc, args['key'], args.get('value'))
     if args.get('notes'):

@@ -3,11 +3,11 @@
 When the model's STEP fingerprint is not the one the drawing was made from, every view is drawn again from the new
 STEP where it stands: its position (frame centre), scale, display, quality, links and label are
 kept; only its lines and frame size change. Section views are cut again; detail views follow their parent.
-Exploded views wait for the explode planner's new plan (the editor plans again by itself, ADR-123) and are then
-reattached the same way.
+Exploded views wait for the explode planner's new plan (the editor plans again by itself, ADR-123).
 
 Annotations are found again on the new lines (sheet2d.anchors.reattach): kept where the geometry did not move,
-moved with it where it did, and flagged lost (with a drawing check) where it is gone.
+moved with it where it did, and flagged lost (with a drawing check) where it is gone. A balloon goes by its part, not by
+a line (sheet2d.partpick.rejoin), on an exploded view as soon as its new lines are in.
 """
 import json
 import math
@@ -110,7 +110,12 @@ def update_views(doc, step, workers=None, features=None):
         for k in ('kept', 'moved', 'lost'):
             report[k].extend(got[k])
     A.reanchor(doc)
+    from .partpick import put_back, rejoin
+    found = {vid: rejoin(step, doc, vid) for vid in frames if vid not in waiting}
+    off = [i for vid, got in found.items() for i in put_back(doc, vid, got)]
+    report['bubbles'] = {vid: got[''] for vid, got in found.items() if got.get('')}      # the session finds these bubbles a free spot
     report['notes'] = refresh_hole_notes(doc, step, features)
+    report['lost'] += [i for i in off if i not in report['lost']]
     from . import partdims
     if any(sheet.get('id') == partdims.SHEET for sheet in doc.sheets):      # ADR-160: new holes and distances
         from vieweng.holes import round_faces_of, step_faces_of
@@ -119,6 +124,8 @@ def update_views(doc, step, workers=None, features=None):
     if weldment.data_of(doc.properties) is not None:      # ADR-161: new lengths and cut angles
         from vieweng.cutlist import cuts_of
         weldment.mark(doc, True, cuts_of(step))
+    from .ownsize import lost as lost_sizes
+    report['lost'] += ['%s (%s)' % (el.get('id'), typed) for _sheet, el, typed in lost_sizes(doc)]      # typed on a size that went (ADR-295)
     report['step_sha256'] = step_fingerprint(step)
     return report
 
@@ -187,10 +194,3 @@ def _refit(doc, vids):
         cy = float(el['y']) + float(el['h']) / 2.0
         el['w'], el['h'] = round((u1 - u0) * s, 4), round((v1 - v0) * s, 4)
         el['x'], el['y'] = round(cx - el['w'] / 2.0, 4), round(cy - el['h'] / 2.0, 4)
-
-
-def reattach_exploded(doc, view_id, old_size=None, old_idx=None):
-    """After an exploded view is drawn from its new plan: find its annotations again."""
-    report = A.reattach(doc, view_id, old_size, old_idx)
-    A.reanchor(doc)
-    return report
