@@ -111,6 +111,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - In the editor a dimension there can be renamed or hidden. A hole that opens only at the bottom, back or left brings that view
   onto the sheet (ADR-244), or onto a second one when the first gets too small to read (ADR-251); a hole no view shows is flagged.
 - A hole in an angled face is sized and placed in an auxiliary view square to that face (`VIEW A`, with its arrow and the face's angle in the view it is projected from), never on a view that shows it at an angle (ADR-305).
+  A countersink that cuts the edge of that face keeps its callout and the view stays whole. After a change a callout that would lie on another size goes to a clear place; Checks names any text over a turned size (ADR-328).
 - A hole prints THRU only when it is open at both ends. Two blind holes drilled toward each other are two holes, each called out from its own side, and a floor of any thickness makes a hole blind (ADR-288).
 - Each hole is called out once, in a view that shows its open end. Two equal blind holes on one line, and equal steps on both faces, are said once with `BOTH SIDES`. A hole that no view can show gets a section along it, on a sheet of its own, with its callout. Checks lists a second leader on a hole (ADR-309).
 - Save to vault also stops while a view prints "Out of date" in place of its lines; Checks names it with a Rebuild button (ADR-114).
@@ -140,6 +141,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - No flat pattern in Fusion: the blank is worked out from the bent model, or the drawing says why it cannot be. With one, the two are compared (ADR-268).
   The sheet names each bend location, says when 0,0 is off the metal and which side it shows, and prints sizes as other drawings do, the bend allowance and deduction one place finer (ADR-273, ADR-295).
   A bend's inside radius prints once, in the note; bends with different radii each have an `R INSIDE` callout on the formed views, and the outside radius never prints (ADR-327).
+  Then the bend table gives each bend's own inside radius and allowance, read from the bent model. Hole leaders on the flat pattern keep off bend lines and words (ADR-329).
   MATERIAL prints the model's own words; a radius nobody read prints NOT READ and a K the model did not give is marked assumed (ADR-313).
   Every size prints with the decimals typed in Fusion, else the model's exact number, else 1 place in mm and 2 in inches (ADR-295). A place on a flat pattern that depends
   on a bend always prints those normal places. The engineer can add zeros to any one size for a tighter row of the tolerance block; the number stays the model's (ADR-326).
