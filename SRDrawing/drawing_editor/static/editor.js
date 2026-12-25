@@ -2805,7 +2805,7 @@ function viewsUpdated(r) {
   if (r.error) { rebuildTells('The views were not updated: ' + esc(r.error), true); return; }
   var lost = r.lost || [];
   rebuildTells(said + 'Views drawn again: ' + (r.redrawn || []).length + '. ' +
-      (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note found its edge again.') +
+      (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note ' + ((r.waiting || []).length ? 'on the other views ' : '') + 'found its edge again.') +
       ((r.waiting || []).length ? ' Exploded views are planned again from the model.' : ''));
   bomAsk();
 }

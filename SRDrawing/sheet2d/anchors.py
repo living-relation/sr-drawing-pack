@@ -1083,5 +1083,9 @@ NAMES = {'dim': 'dimension', 'hole': 'hole callout', 'balloon': 'balloon', 'note
 
 
 def anchor_warnings(doc):
+    from .model import item_of
     return ['%s %s lost its model geometry after the model changed: pick it again or delete it'
-            % (NAMES.get(el.get('type'), el.get('type')), el.get('id')) for el, _s, _k in lost_annotations(doc)]
+            % (NAMES.get(el.get('type'), el.get('type')), el.get('id')) for el, _s, _k in lost_annotations(doc)] + \
+        ['The balloon for BOM item %s points at a part that does not show in its view: put one on another view or delete it'
+         % item_of(doc, el.get('bom_key')) for sheet in doc.sheets for el in sheet.get('elements') or []
+         if el.get('type') == 'balloon' and el.get('off')]
