@@ -104,13 +104,16 @@ def overlap_stops(found):
 
 
 def vault_stops(doc):
-    """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227)."""
+    """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227), and a part whose process
+    nobody picked, so its tolerance block is empty (ADR-301)."""
     from sheet2d.bomlink import rows_without_number
+    from sheet2d.model import PROCESS_OPEN, process_open
+    out = [PROCESS_OPEN.rstrip('.')] if process_open(doc.properties) else []
     rows = rows_without_number(doc)
     if not rows:
-        return []
+        return out
     items = [str(row.get('item')) for row in rows]
-    return ["BOM item%s %s: no part number. Every part needs a Spark part number or a maker's number: set it in Fusion "
+    return out + ["BOM item%s %s: no part number. Every part needs a Spark part number or a maker's number: set it in Fusion "
             'and click Rebuild, or type the maker\'s number in MFR P/N on the drawing'
             % ('' if len(items) == 1 else 's', _some(items))]
 
@@ -152,11 +155,12 @@ def drafting(doc, skip=(), slopes=None):
     """Drafting practice (`sheet2d.draftcheck`), one line each: sizes on a 3D view on every drawing, the rest on a part's. A check that
     breaks says so, so no line always means looked at and fine. slopes: the model's, once they are read."""
     from sheet2d.draftcheck import angles_not_true, on_3d_views, problems
+    from sheet2d.formedpart import repeats
 
     def name(sheet, el):
         return _name(doc, sheet, el) or 'A label'
     try:
-        found = on_3d_views(doc, name) + angles_not_true(doc, name, slopes) + problems(doc, name, skip)
+        found = on_3d_views(doc, name) + repeats(doc, name) + angles_not_true(doc, name, slopes) + problems(doc, name, skip)
     except Exception as exc:        # a line that says so, never an editor that does not open
         return [{'text': 'The drafting check did not run on this drawing (%s); report it' % (exc or type(exc).__name__),
                  'sheet': doc.sheets[0].get('id'), 'id': None, 'kind': 'view'}]

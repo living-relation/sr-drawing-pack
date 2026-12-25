@@ -227,7 +227,7 @@ def no_number_blockers(bare):
     vault, or onto a parts list, without one."""
     if not bare:
         return []
-    names = list(dict.fromkeys((r.get('name') or r.get('fusion_name') or 'a part with no name') + _same_as_name(r) for r in bare))
+    names = list(dict.fromkeys((r.get('name') or r.get('fusion_name') or 'a part with no description') + _same_as_name(r) for r in bare))
     return ['%d part%s no part number: %s. %s' % (len(names), ' has' if len(names) == 1 else 's have', ', '.join(names),
                                                  NO_NUMBER)]
 
@@ -358,8 +358,8 @@ def fix_note(work):
         return ''
     names, bare = any(r['rename'] for r in rows), any(r['needs_material'] for r in rows)
     return 'Click SR Drawing in Fusion again and %s in the window that opens' % (
-        'approve the names and pick the materials' if names and bare else
-        'approve the new names' if any(r.get('misnamed') for r in rows) else 'approve the descriptions' if names else 'pick the material' if bare else 'approve sparkCAD\'s material')
+        'approve the file names and pick the materials' if names and bare else
+        'approve the new file names' if any(r.get('misnamed') for r in rows) else 'approve the descriptions' if names else 'pick the material' if bare else 'approve sparkCAD\'s material')
 
 
 def handover_record(work):
@@ -378,7 +378,7 @@ def handover_record(work):
         raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion, then click Rebuild')
     blockers = vault_blockers(work)
     if blockers:
-        raise package.PackageError('fix this in Fusion, then click SR Drawing again and approve the names and '
+        raise package.PackageError('fix this in Fusion, then click SR Drawing again and approve the file names and '
                                    'materials if it asks (a linked part: in its own design). %s' % '; '.join(blockers))
     step, bom = work.get('step'), work.get('bom_json')
     if not step or not os.path.isfile(step):

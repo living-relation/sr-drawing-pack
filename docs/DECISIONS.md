@@ -5335,6 +5335,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_hole_use.py`.
 - Reopen if: the owner asks for it.
 
+## ADR-301: SR Drawing shows what is in the model and assumes nothing (2026-12-24, Daniel in words; changes ADR-166, ADR-221; the wording rule is his of the same day)
+- Context, the owner's words: "Everything should come from the model if it's not in the model don't draw it don't annotate it don't guess." and "Always keep an eye out for these assumptions." On words:
+  "let's not call it name we should refer to it as description. The only time name should be mentioned [...] is when talking about a file name".
+- Decision:
+  - The standing rule: SR Drawing shows what is in the model. It never assumes a tolerance, a size, a hole's use or anything else the engineer decides. What isn't in the model isn't drawn, or the engineer types it.
+  - The process stays a suggestion in the picker, marked as one (E8a), but nothing prints until the engineer presses Use these. Until then the tolerance block has no rows: it prints
+    TOLERANCES: NOT SET, PROCESS NOT PICKED, on a PDF too. Checks says so, and Save to vault stops. The general rows would be a tolerance nobody chose. A process written in the part's description counts as chosen: the engineer wrote it.
+  - SR Export's hole callout for a tapped hole gives the size the hole is modeled at, not the thread table's drill. The table's drill stays in the data file under its own field, with its source.
+  - Words on screen: a part has a part number and a description; "name" only for a file name. Code names and saved data keep theirs.
+- Rejected: dropping the suggestion (the owner chose it, E8a); treating a process in the file name or the material as chosen.
+- Tests: `tests/test_part_guess_and_browse.py`, `tests/addins/srexport/test_sidecar.py`.
+- Reopen if: the owner asks for it. Waiting on handbuilt-cad's rules: BACKLOG 2026-12-24 (ADR-301).
+
 ## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
 - Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
   isometric, trimetric or exploded view.
@@ -5351,6 +5364,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not yet: an automatic callout on a rim that no view looks straight into (ADR-285) goes with the auxiliary view (rule 21c), the next pieces from the same handbuilt-cad change.
 - Tests: `tests/test_no_sizes_on_3d_views.py`.
 - Reopen if: handbuilt-cad's rule 49 says something else about notes an engineer places by hand.
+
+## ADR-304: A bent part's holes are on the flat pattern sheet only, and every bent size is on the formed views (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 80 and 81; replaces the held ADR-287, changes ADR-158, ADR-160, ADR-285)
+- Context: Daniel's rule: a bent part's holes and features are sized on the flat pattern only. A bent part had its holes sized twice, on the Dimensions sheet and on the flat pattern sheet, and the far end of an angled
+  flange had no size at all.
+- Decision:
+  - Holes are cut before bending, so the FLAT PATTERN sheet sizes and places them. The callout there has all the hole needs: thread, counterbore, countersink (`FAR SIDE` from the side shown) and
+    the engineer's own tolerance and words. A tapped hole gives the size to cut first. Slots, cutouts and corner radii of the blank are there too.
+  - The formed views show the holes with no callout and no place. They give what bending makes: how far each flange reaches, where it stands, and the bend radius. The view that looks along the bend
+    comes first. The end of an angled flange gets its place along both axes, because one alone leaves its length open; handbuilt-cad's engine takes either one.
+  - Smart dimension refuses a callout or diameter on such a hole in a formed view. A length by hand to one stays, with a line in Checks. Checks also lists a bent size nothing gives.
+  - Each hole is found on the blank by its place. When that is not possible (Fusion's flat pattern is of another shape, or looks alike from both sides) and it matters, the flat callout says
+    `SEE SHEET 1`, the formed view keeps its callout, and Checks says why.
+  - A bent part with no flat pattern sheet keeps its callouts on the formed views, and gets them back if a new model cannot be laid flat. A part with no bend has no second set of sizes.
+  - An older drawing changes when its model is laid flat again (Update views). The engineer's own tolerance and words move to the flat callout.
+  - Note 1 on both sheets says where the holes are sized.
+- Read for this: https://fiveflute.com/guide/mastering-drawings-top-tips-for-creating-better-sheet-metal-part-drawings gives a flat pattern for reference only, with the formed part fully sized. The owner's rule wins.
+- Rejected: holes on both sheets (two places to change, and two that can differ).
+- Tests: `tests/test_formed_views.py`, `tests/test_flat_hole_callouts.py`, `tests/test_unfold.py`.
+- Reopen if: a hole has to be drilled after bending, so its place must be held on the formed part.
 
 ## ADR-306: DATE in the title block is the approval date, and nothing goes out blank (2026-12-24, Daniel; replaces the drawn date of ADR-121, ADR-209 and ADR-289; adds to ADR-126)
 - Context: DATE printed the day the drawing was made, so sparkCAD had no place for the approval date. A drawing whose REV was filled but whose rev log was empty could be released with no Rev A row.
