@@ -767,9 +767,10 @@ def write_numbers(design, numbers, known=None):
     return problems
 
 
-def shared_by(design, comp, number, moved=False):
+def shared_by(design, comp, number, moved=False, given=None):
     """Why nothing may be written to the part: another file would change too (srdp_lifecycle.own_record, ADR-322).
-    moved: the part had this number inside the assembly before it got a file of its own."""
+    moved: the part had this number inside the assembly before it got a file of its own. given(): called once the part got
+    the number, although the rest has to wait."""
     from srdp_lifecycle.own_record import ready
     from srdp_lifecycle.part_numbers import is_vault_number
 
@@ -778,7 +779,12 @@ def shared_by(design, comp, number, moved=False):
     top = comp.id == design.rootComponent.id
     keeps = ('first', 'copy') if moved or (top and is_vault_number(number) and own_number(design) == number) else (
         ('first',) if is_vault_number(number) and not is_copy(design) else ())
-    return ready(comp, design, number, keeps=keeps, had=had, given=lambda: note_numbered(design, comp, number))
+
+    def got():
+        note_numbered(design, comp, number)
+        if given is not None:
+            given()
+    return ready(comp, design, number, keeps=keeps, had=had, given=got)
 
 
 def _forget(known, cid, shared):
