@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: caa75f4
+Last_Verified_SHA: d963d02
 Updated: 2026-12-25 -- Claude Code: release 1 (parts, BOM, sizes from the model) is on main since 4:09 AM ET. For release 2: a process prints once picked, nothing assumed (301); sheet metal and weld lines only from the model or engineer (313); handbuilt-cad's view and hole rules (304)
 
 ## Current Goal
