@@ -164,6 +164,10 @@ class _Side(object):
     def locked(self):
         return _lock.locked(self.design) if _lock else ''
 
+    def solids_out(self, cid):
+        from lifecycle_fusion import solids_out
+        return solids_out(self.design, cid)
+
     def split_order(self, ids):
         from lifecycle_fusion import split_order
         return split_order(self.design, ids)
@@ -284,6 +288,11 @@ def begin(note='', info=''):
         _message('Open a design first.')
         return None
     from lifecycle_fusion import has_bodies
+    from srdp_lifecycle.lost_parts import lost_message, lost_parts
+    lost = lost_message(lost_parts(design.rootComponent), 'SR Drawing')
+    if lost:                            # Fusion lists none of the design's parts then, so nothing after this could run (ADR-292)
+        _message(lost)
+        return None
     if not has_bodies(design):          # before the vault is asked: an empty design must not use up a part number
         _message('There is nothing to draw yet: this design has no bodies. Open or model a part, then click SR Drawing '
                  'again.')
@@ -536,16 +545,19 @@ class _Step(adsk.core.CustomEventHandler):
                     _queue(drawing_job.answered(state, found), work, side)
                 rename_dialog.ask(_app_ui()[1], state['rows'], side.material_names, named)
                 return
-            if state['phase'] == 'split_ask':       # ADR-214: one question, then the parts become linked files
+            asks = {'split_ask': (drawing_job.split_question, drawing_job.split_answered),       # ADR-214, ADR-316
+                    'solids_ask': (drawing_job.solids_question, drawing_job.solids_answered)}.get(state['phase'])
+            if asks:
+                question, answered = asks
                 yes = False
                 if not _asked_before(side, state):
                     if side is _rebuilding:
                         _door.tell('asking', 'Fusion asks about parts inside this file. Answer it there')
-                    yes = _app_ui()[1].messageBox(drawing_job.split_question(state), CMD_NAME,
+                    yes = _app_ui()[1].messageBox(question(state), CMD_NAME,
                                                   adsk.core.MessageBoxButtonTypes.YesNoButtonType,
                                                   adsk.core.MessageBoxIconTypes.QuestionIconType) == adsk.core.DialogResults.DialogYes
                     _answered(side, state, yes)
-                _queue(drawing_job.split_answered(state, yes), work, side)
+                _queue(answered(state, yes), work, side)
                 return
             first = ''
             if drawing_job.sheet_ready(state):

@@ -45,6 +45,8 @@ def progress(state):
     if phase == 'rename':
         return 'SR Drawing: renaming part %d of %d' % (min(state['start'] + 1, len(state['approved'])),
                                                        len(state['approved']))
+    if phase == 'solids':
+        return 'SR Drawing: putting solids in components of their own'
     if phase == 'split' and state.get('saving'):
         return 'SR Drawing: saving the design in Fusion'
     if phase == 'split' and state.get('go') and state['start'] >= len(state['parts']):
@@ -111,6 +113,38 @@ def split_parts(records):
     return [{'id': r['id'], 'name': r.get('name') or '', 'description': r.get('description') or '',
              'around': r.get('around') or []}
             for r in (records or [])[1:] if r.get('in_file') and not r.get('fastener_pn')]
+
+
+def solids_question(state):
+    """What the engineer is asked when a part has a solid of its own beside the parts in it (ADR-316)."""
+    lines = ['  %s: %s of its own, and in it %s' % (p['name'], '%d solids' % p['solids'] if p['solids'] > 1 else 'a solid',
+                                                   flow.named(p['holds'])) for p in state['parts']]
+    return ('A parts list can\'t count %s right, because %s both a part and a holder of other parts:\n\n%s%s\n\n'
+            'Put the solid in a component of its own now, at the same place? Several solids in one part stay together as '
+            'one part. The new part gets a number of its own; what held it keeps its number and becomes a sub-assembly.\n\nNo: nothing changes and the drawing is still made, but '
+            'Save to vault stays blocked.') % (
+        'this' if len(lines) == 1 else 'these', 'it is' if len(lines) == 1 else 'each is',
+        '\n'.join(lines[:10]), '\n  and %d more' % (len(lines) - 10) if len(lines) > 10 else '')
+
+
+def solids_answered(state, yes):
+    """The state after the engineer answered 'solids_ask': Yes moves them, then the parts are read again from the start."""
+    if yes:
+        return dict(state, phase='solids')
+    return dict(fresh_state(), solids=[])
+
+
+def _solids(state, side):
+    """One step of moving own solids out: one part a step. What Fusion refuses is said and leaves that part as it was."""
+    parts, at, problems = state['parts'], state.get('start') or 0, list(state.get('problems') or [])
+    if at == len(parts):
+        return dict(fresh_state(), solids=problems)
+    try:
+        side.solids_out(parts[at]['id'])
+    except Exception as e:  # noqa: BLE001 - said in the editor; the drawing is still made
+        problems.append('%s: its own solid was not put in a component of its own (%s). Look at the part in Fusion before '
+                        'you save.' % (parts[at]['name'], flow._first_line(e)))
+    return dict(state, start=at + 1, problems=problems)
 
 
 def split_question(state):
@@ -256,7 +290,7 @@ def step(state, work, side, render_mode='Exact Lines'):
         if hasattr(side, 'read_some'):
             read, parts = side.read_some()
             if read < parts:
-                return {'phase': 'prepare', 'start': read, 'of': parts}
+                return dict(state, start=read, of=parts)
         read = side.records()
         client, user, note = side.vault()
         design_id = side.file()
@@ -265,6 +299,11 @@ def step(state, work, side, render_mode='Exact Lines'):
             client, note = None, 'Nothing was changed in Fusion. ' + locked
         elif not design_id:         # closed without saving, it would take its numbers with it (ADR-207)
             client, note = None, note or NOT_SAVED
+        ours = [r for r in flow.mixed(read) if r.get('is_root') or r.get('in_file')]
+        if ours and 'solids' not in state and design_id and not locked and hasattr(side, 'solids_out'):
+            return {'phase': 'solids_ask', 'start': 0,          # before a number is taken for it
+                    'parts': [{'id': r['id'], 'name': r.get('name') or r.get('fusion_name') or '', 'solids': r['solids'],
+                               'holds': r['holds_parts']} for r in ours]}
         # number + description from the file name where Fusion's fields are blank
         numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user, design_id=design_id)
         # written once, with the new name (a write takes Fusion seconds)
@@ -280,7 +319,7 @@ def step(state, work, side, render_mode='Exact Lines'):
             'records': records,
             'checks': preflight.check(records),
             'numbers': numbers,
-            'number_problems': numbered['problems'] + part_numbers.shared_notes(read),
+            'number_problems': (state.get('solids') or []) + numbered['problems'] + part_numbers.shared_notes(read),
             'vault_note': note or numbered['vault_note'],
             'vault_descriptions': vault_sync.kept(records, said), 'vault_drives': drives, 'vault_materials': changes,
             'render_mode': render_mode,
@@ -330,6 +369,10 @@ def step(state, work, side, render_mode='Exact Lines'):
         flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
                                    number_problems=data['number_problems'] + problems))
         return {'phase': 'split', 'start': 0}
+    if phase == 'solids':
+        return _solids(state, side)
+    if phase == 'solids_ask':
+        raise ValueError('waiting for the engineer: call solids_answered() first')
     if phase == 'split':
         return _split(state, work, side)
     if phase == 'split_ask':
