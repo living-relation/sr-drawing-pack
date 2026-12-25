@@ -5477,7 +5477,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     printed part. Our engine still writes no DXF (ADR-127).
   - The process note picks which one, once the engineer has filled it in or accepted the suggestion. Save to vault shows "Made with this save" or "Not needed"; the engineer can always change it. "Coming later" and "Add file" are gone.
   - A part that is bent, cut or printed never goes without its file silently: the window says so in red, and so it does when the process note is empty.
-  - A needed file that is missing stops the save with the reason and what to do. So does a file changed after Fusion wrote it, or one from another model than the STEP.
+  - A needed file that is missing stops the save with the reason and what to do, and Checks names it before that. A file changed after Fusion wrote it, or one from another model than the STEP, stops it too.
+  - Rebuild says when a shop file is new or gone, also when the shape stayed the same (seen in work Fusion 2026-12-25).
   - A plate with a countersink, a pocket or an engraving has no single outline. The engineer draws a sketch named "Cut file" in the model and Fusion writes that one. It goes before
     every other source, also a flat pattern. A sketch that lost its link to the model is refused.
   - A plate's outline needs a sketch, which Fusion takes back at once inside a transaction (tried in work Fusion 2026-12-24: design, timeline and Undo unchanged). It is always the side seen from
