@@ -26,5 +26,5 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, ADR-288. On the int
 - Branch_States: generated
 - Latest_ADR: ADR-304 (a bent part's holes on the flat pattern only), ADR-307 (typed maker's number in the record), ADR-306 (DATE is the approval date)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
-- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/slant-views-1224 and living-relation/flat-hole-words-1224 (held, BACKLOG).
+- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113).
 - Question_Counter: Y8

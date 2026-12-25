@@ -356,7 +356,7 @@ None.
 - 2026-12-24 (seen in work Fusion, a box made thicker from 12 to 20 mm): after **Update views** the 3D view grew into the revision table. Checks says so, but the view should get a smaller scale or move by itself.
 - 2026-12-24 (own window, ADR-276): not looked at yet because the work PC was locked: whether the window takes the keyboard from Fusion, and the taskbar icon with two drawings open.
 - 2026-12-24 (Next, tenth look in work Fusion and a check of the older drawings): holes in angled faces (ADR-285, now ADR-305 with their places and the angle) and rounding (ADR-282) are built. A step in a face that is not square to the hole asks for a note. The strut PRT-0352 needs Update views and a new save. Not tried yet in SR Drawing's own window: the first download, typing right after a click, the taskbar icon.
-- 2026-12-24 (Next, ADR-305): the held branch living-relation/slant-views-1224 is replaced by ADR-305, but for one thing still to bring over: the "model changed" line that comes back after Undo of Update views.
+- 2026-12-24 (Next, ADR-305): one thing from PR 364 (ADR-286, taken out again, replaced by ADR-305) is still to bring over: the "model changed" line that comes back after Undo of Update views.
 - 2026-12-24 (Later, ADR-309): sections along holes that lie in one plane could share a sheet; the place of such a hole could be dimensioned by itself.
 - 2026-12-24 (Next, ADR-295): in work Fusion, type 2.150 and 5.0 by hand in the dimension box and look at the finished drawing (set through the API, both keep their zeros).
 - 2026-12-24 (Next, ADR-295): the editor's tolerance box for every number of a callout and for sizes in tables, ordinates and the flat pattern (the drawing side is built, `sheet2d/ownsize.py`).
