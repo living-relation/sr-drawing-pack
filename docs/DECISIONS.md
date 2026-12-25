@@ -5218,6 +5218,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_typed_sizes.py`, `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: Fusion's typed text turns out to follow a setting of the person who opens the file.
 
+## ADR-296: File name, part number and description are three separate properties; a blank Description stops Save to vault (2026-12-24, Daniel; adds to ADR-090, ADR-226)
+- Context: Daniel: "The file name, the part number, the description, all separate properties"; "We shouldn't allow parts to have no description so those things should get flagged so that the file name is fixed in the hub", "Or the property gets fixed". A description that was only in the file name filled the parts list, so nobody saw that Fusion's Description was blank.
+- Decision:
+  - Every part, made or bought, whose Description property is blank stops Save to vault, like a blank part number. One line names them all by the file to open. A description in the file name does not fill the property.
+  - A made part in the open design is fixed in the Rename window: the description comes from its file name, the engineer approves it.
+  - SR Fastener hardware brings its own description. Hardware named by type, size and material (ADR-201) passes too: its name is the description.
+  - A bought part with its own file gets a warning in Checks when the file name lacks the maker's number or says nothing about what it is: one line, five names and a count. It never stops a save and nothing is renamed. Signs a file name cannot hold ("/") do not count.
+  - The file-name rules go by the linked file's own name in the hub (57 files read in 0.01 s on a real machine), not by the name the assembly still shows after a rename.
+  - Words: "name" is only a file name; otherwise part number or description.
+- On that machine 6 of 57 linked files had a blank Description.
+- Rejected: filling the property from the file name without asking (a wrong file name would become the description).
+- Tests: `tests/test_descriptions.py`.
+- Reopen if: a real assembly cannot be saved because of parts Spark cannot edit.
+
 ## ADR-297: The part number tells the BOM's parts apart, not the name (2026-12-24, Daniel; adds to ADR-134)
 - Context: when a model changes, the drawing's rows were matched by name first. Another part that took over a name also took over the maker's number an engineer had typed for the old one.
 - Decision (Daniel): "that different part that shares the name should have a different part number anyway", and "you cannot just look at names because every fastener has the same name you have to look at
@@ -5229,6 +5243,49 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   no description so those things should get flagged so that the file name is fixed in the hub": DESCRIPTION takes only the Description property and a blank one shows as missing. Not built yet: BACKLOG, with the one BOM maker.
 - Tests: `tests/test_same_name_other_part.py`; `tests/test_bom_locked.py` had one motor change its maker's number and keep the typed one, which was this fault.
 - Reopen if: engineers often correct a part's number in Fusion and miss its balloon.
+
+## ADR-299: A picked screw gives its thread's size, and the washer goes in first (2026-12-24, Claude Code; on Daniel's word of 2026-12-24; adds to ADR-312)
+- Context: a placed screw hides its hole, so a washer or nut added later is picked on the screw's head, and its size came from the head's width. Daniel: "that should be something that's noted
+  on the tool so that people can put parts down in the correct order".
+- Decision:
+  - Before anything is picked the dialog says: washer under the head before the screw, or both together with Stack nuts/washers; a nut on the far side can go on afterwards.
+  - An SR Fastener screw picked instead of a hole places nothing. A washer or nut takes its size from that screw's thread, and the dialog says what to do next.
+  - A picked SR washer or nut gives its own thread size, not its width, and the next part goes on top of it as before.
+  - Placed screws are never moved.
+- Rejected for now: putting the nut on the far side of the picked screw by itself. It would need the screw's own hole found again, and picking the far end of the hole works.
+- Tests: `tests/addins/srfastener/test_dialog_holes.py`; live: `dev/srfastener/fusion_hole_smoke.py`.
+- Reopen if: engineers miss placing the nut from a picked screw.
+
+## ADR-300: A press-in part takes the closest PEM size (2026-12-24, Claude Code; on Daniel's word of 2026-12-24; adds to ADR-312)
+- Context: a size was picked only when the hole was inside the maker's tolerance, so a hole 0.1 mm off got none. Daniel: the tool "is just using the closest correct dimension", and the hole's size is
+  the engineer's.
+- Decision:
+  - The size whose PEM hole is closest to the picked hole is set. Warnings says how far off the hole is when it is outside the maker's tolerance. Nothing is blocked.
+  - Two sizes equally close (M2.5 and M3 clinch nuts share one hole; before, M2.5 was picked without a word), or a hole more than 10% from every size: none is picked, and the Hole line says why.
+- Tests: `tests/addins/srfastener/test_press.py`, `test_dialog_holes.py`.
+- Reopen if: Daniel wants one of two sizes that share a hole picked by itself.
+
+## ADR-312: SR Fastener reads the whole hole, wherever it is picked (2026-12-24, Claude Code; on Daniel's word of 2026-12-24; adds to ADR-138)
+- Context: only the picked edge was read. The outer edge of a countersink or counterbore gave a size from the head recess. The inner edge of a countersink or chamfer could put the screw in
+  upside down and miss the thread. Daniel: "the SR fastener tool just has to work regardless of where you pick on the hole".
+- Decision:
+  - Any edge, wall or counterbore floor of a hole gives the same size and the same seat. The walls on the picked spot's axis are followed through the part: bores, countersinks, chamfers,
+    fillets, floors and the flanks of a modeled thread. Among faces, only those of holes light up under the mouse.
+  - Size: the thread, else the narrowest diameter. A cone that widens less than 1.5 times is a chamfer, not a countersink. A pattern or mirror copy takes the thread of the tapped bore of
+    exactly its size (as ADR-172). A part of the hole over 4 times wider than the bore is a pocket the hole starts in.
+  - Head side: the picked end of a through hole; the open end of a blind one; on the bore's wall the end with the recess, else the nearer end. Flip direction turns the part round in
+    place, as before.
+  - Seat: a flat head in the countersink; other heads, nuts and washers on the counterbore's floor when they fit, else on the face; a set screw at the start of the thread. The joint
+    holds the round edge the part sits on.
+  - Far side: the far nuts and washers go behind the last part the hole goes through, not between two plates (seen in work Fusion on 2026-12-24). A part counts when it lies against the one
+    before with a round hole on the same axis. A blind last part gives the "no far side" note. A counterbore on that side takes the nut on its floor when it fits.
+  - Three or more different diameters with no thread, or two threads: no size is picked and the dialog says why.
+  - A size the engineer chose is never changed by a pick, until Match size to first hole is ticked again.
+  - A head that does not suit the hole gets a line under Warnings and is placed anyway. Head type and length stay the engineer's.
+  - Stacks land as before: `tests/addins/srfastener/test_stacks_unchanged.py` was recorded with the old code.
+- Rejected: telling the engineer to pick only the inside edge (Daniel: the inside is often the thread, and people pick various edges).
+- Tests: `tests/addins/srfastener/test_hole_pick.py`, `test_dialog_holes.py`; live: `dev/srfastener/fusion_hole_smoke.py`.
+- Reopen if: a real hole is read wrong, or Fusion makes a modeled thread's faces another way.
 
 ## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
 - Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an

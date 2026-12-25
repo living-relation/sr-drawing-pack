@@ -387,13 +387,14 @@ def test_the_stamp_follows_every_part_and_what_is_hidden():
     assert model_stamp.stamp(object()) == ''
 
 
-def test_what_sr_drawing_writes_itself_is_no_change_of_the_engineer():
+@pytest.mark.parametrize('phase', ['rename', 'number', 'split', 'solids'])
+def test_what_sr_drawing_writes_itself_is_no_change_of_the_engineer(phase):
     now = ['r1']
     steady = model_stamp.Steady(lambda: now[0])
     steady.before('prepare')
-    steady.before('rename')
+    steady.before(phase)
     now[0] = 'r2'
-    steady.after('rename')
+    steady.after(phase)
     steady.before('step')
     assert steady.end() == ('r2', False)
     now[0] = 'r3'                               # the engineer

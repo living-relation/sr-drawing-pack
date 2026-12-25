@@ -64,7 +64,7 @@ class ExplodeViews(object):
         self._run += 1
         run = self._run
         self._stop_process()
-        self.error = self.seconds = self.copy = self.plan = None
+        self.error = self.seconds = self.copy = self.plan = self.sha = None
         self.version += 1
         if self.session.step is None:
             self.state = NO_MODEL

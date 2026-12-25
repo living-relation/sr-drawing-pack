@@ -1673,7 +1673,9 @@ class Session(object):
         printed = bool(process and kind(process['text'] or process['suggested']) == 'printed')
         from .sheetchecks import listed_parts, overlap_stops, vault_stops
         doc = DrawingDocument.from_dict(self.doc)
-        return {'blocked': flow.vault_blockers(self.work) + vault_stops(doc) + overlap_stops(over),     # shown when the window opens, not after pressing
+        model = flow.vault_blockers(self.work)
+        return {'blocked': model + vault_stops(doc) + overlap_stops(over),      # shown when the window opens, not after pressing
+                'fix_in_fusion': bool(model),       # the rest is put right on the drawing
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work, listed_parts(doc, self.work.get('records') or [])) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
