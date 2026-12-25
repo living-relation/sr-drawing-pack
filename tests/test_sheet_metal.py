@@ -220,9 +220,10 @@ def test_as_modeled_prints_no_tolerances_and_never_reaches_the_vault():
 @pytest.mark.parametrize('units', ['in', 'mm'])
 def test_flat_sheet_text(units):
     from sheet2d.features import num
-    from sheet2d.units import shown_units
+    from sheet2d.units import shown_units, worked
     doc = drawing(units)
     texts, u = _texts(doc), shown_units(doc['properties'])
+    u = worked(u)                                       # both sizes cross a bend: the normal decimals (ADR-326)
     assert 'BLANK %s X %s  (SAME SIDE AS TOP VIEW)' % (num(XT, u), num(YT, u)) in texts
     assert 'BEND TABLE' in texts and 'FLAT PATTERN' in texts
     assert [t for t in texts if t in ('B1', 'B2', 'B3')] == ['B1', 'B2', 'B3'] * 2          # tags and table

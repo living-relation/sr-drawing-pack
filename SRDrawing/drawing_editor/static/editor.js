@@ -2109,10 +2109,15 @@ function ovList() {
   ovShow(shown.length ? '' : 'Nothing found');
 }
 
+function ovBare() {              // to look at, an item with no drawing opens as its model only
+  var i = ovPicked(), bare = !!i && !i.mine && !i.drawing;
+  ['drawing', 'both'].forEach(function (v) { document.querySelector('input[name="ov-what"][value="' + v + '"]').disabled = bare; });
+  return bare;
+}
+
 // What the picked part can open as, said before it is opened.
 function ovShow(none) {
-  var i = ovPicked(), look = !!i && !i.mine, bare = look && !i.drawing;
-  ['drawing', 'both'].forEach(function (v) { document.querySelector('input[name="ov-what"][value="' + v + '"]').disabled = bare; });
+  var i = ovPicked(), look = !!i && !i.mine, bare = ovBare();
   if (bare && !ov.wanted) ov.wanted = ovRadio('ov-what');      // only the model can open; the next part gets the choice back
   if (bare || ov.wanted) document.querySelector('input[name="ov-what"][value="' + (bare ? 'model' : ov.wanted) + '"]').checked = true;
   if (!bare) ov.wanted = '';
@@ -2127,9 +2132,10 @@ function ovShow(none) {
     (bare ? ' It has no drawing yet.' : ''));
 }
 
-function ovBusy(busy, done) {
-  ['open-vault-number', 'open-vault-go'].forEach(function (id) { $(id).disabled = busy || !!done; });
-  document.querySelectorAll('#open-vault-dialog input[type="radio"], #open-vault-list button').forEach(function (el) { el.disabled = busy || !!done; });
+function ovBusy(busy, done) {       // done: something opened, and the window can open the next one
+  ['open-vault-number', 'open-vault-go'].forEach(function (id) { $(id).disabled = busy; });
+  document.querySelectorAll('#open-vault-dialog input[type="radio"], #open-vault-list button').forEach(function (el) { el.disabled = busy; });
+  if (!busy) ovBare();
   $('open-vault-close').textContent = done ? 'Close' : 'Cancel';
 }
 
@@ -2512,9 +2518,7 @@ function dimPanel() {
   var size = (scene.sizes || []).filter(function (d) { return d.id === selDim; })[0];
   if (!dim && !hole && !size) { selDim = null; $('dim-tools').hidden = true; return; }
   $('dim-delete').hidden = !!size;      // it comes from the model
-  // a hole callout's decimals follow the drawing; an angle has no second unit
-  ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).parentNode.hidden = !dim || (dim.measure === 'angle' && id !== 'dim-dec'); });
-  $('s-dim').hidden = !dim;
+  $('s-dim').hidden = !dim || dim.measure === 'angle';      // an angle has no second unit
   $('dim-tools').hidden = false;
   var item = dim || hole || size;
   $('dim-text').textContent = item.text + (item.lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
@@ -2525,7 +2529,6 @@ function dimPanel() {
   });
   if (dim) {
     $('dim-alt').value = dim.alt_units || '';
-    $('dim-dec').value = dim.decimals == null ? '' : dim.decimals;
     $('dim-alt-dec').disabled = !dim.alt_units;
     $('dim-alt-dec').value = dim.alt_decimals == null ? '' : dim.alt_decimals;
   }
@@ -2542,7 +2545,8 @@ function dimDelete() {
 function dimUnits(field, value) {
   var args = {id: selDim};
   args[field] = value === '' ? null : value;
-  run('set_dimension_units', args);
+  if (field === 'decimals') args.part = dimPart.part;
+  run('set_dimension_units', args, null, dimPanel);     // refused: the box shows what is set
 }
 
 function sheetPt(svg, e) {
@@ -3999,7 +4003,7 @@ function dimTolFields(kind) {
   $('dim-tol-b-t').textContent = fit ? 'Lower' : '−';
 }
 
-// A callout has more than one number (a hole and its depth): the engineer picks which one the tolerance is for (ADR-295).
+// A callout has more than one number (a hole and its depth): the engineer picks which one the decimals and the tolerance are for (ADR-295, ADR-326).
 var dimPart = {id: null, part: null};
 
 function dimTolShow(dim, noBox) {
@@ -4013,6 +4017,8 @@ function dimTolShow(dim, noBox) {
     return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>';
   }).join('');
   $('dim-tol-part').value = part.id;
+  $('dim-dec').parentNode.hidden = !part.zeros;
+  $('dim-dec').value = part.decimals == null ? '' : part.decimals;
   var angle = part.angle;
   Array.prototype.forEach.call($('dim-tol-kind').options, function (o) {
     o.hidden = o.disabled = (o.value === 'basic' && (noBox || angle)) || (angle && /^(fit|fit_tol|tol_only)$/.test(o.value));

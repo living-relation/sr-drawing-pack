@@ -761,12 +761,15 @@ NO_SIZE = ('no sizes on a 3D view: give the size in a view that looks straight a
            'a section, or a detail of one)')
 
 
+AT_AN_ANGLE = 'this view shows that round edge at an angle: give its size in a view that looks straight at it (an auxiliary view or a section)'
+
+
 def is_pictorial(place):
     """True for a view that does not look along a model axis (isometric, trimetric, most exploded views, and a detail of
     one). It takes no size, by the program or by hand (handbuilt-cad DRAWING-RULES 49, ADR-302). A section looks straight
-    at its own cut, whichever way it is cut, so it is never one."""
+    at its own cut, whichever way it is cut, and an auxiliary view at its own face (ADR-305), so neither is ever one."""
     basis = view_basis(place)
-    if basis is None or place['geom'].get('section'):
+    if basis is None or place['geom'].get('section') or place['geom'].get('name') == 'auxiliary':
         return False
     toward = basis[0]
     return max(abs(c) for c in toward) < 0.9999
@@ -803,7 +806,7 @@ def measure(doc, sheet, el):
         a = anchors.get('p1')
         if not a or not a.get('r'):
             return None
-        r = float(a['r'])   # an ellipse's long half-axis is the true radius of a circle seen at a slant
+        r = float(a['r'])   # an ellipse's long half-axis is the true radius of a circle seen at an angle
         return round(2 * r if m == 'diameter' else r, 6)
     if m == 'chamfer':
         return el.get('leg')
