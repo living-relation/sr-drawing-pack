@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: eed0be0
-Updated: 2026-12-25 -- Claude Code: for release 2: nothing assumed (301), view only (303, 409), HB's rules (304, 308, 305, 309, 320, 323, 324, 326, 327), shop files (311), metal and weld lines (313), steps (314), shared part numbers (322), Rebuild, balloons (131, 292, 298), one rev (318, 319), lighter big views (186), clear balloon tips (205), numbers of another vault (325)
+Updated: 2026-12-25 -- Claude Code: for release 2: view only (303, 409), rules (301, 304, 305, 308, 309, 320, 323, 324, 326, 327), shop files (311), 313, steps (314), shared numbers (322), Rebuild, balloons (131, 205, 292, 298), one rev (318, 319), big views (186), another vault's numbers (325)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -19,7 +19,7 @@ Updated: 2026-12-25 -- Claude Code: for release 2: nothing assumed (301), view o
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Release 2 (vault and shop files): ADR-301, 303 (what to see in Fusion: BACKLOG), 304, 311, 313, 318 to 320, 322 to 324, in the same hour as the vault update they need, after one look in work Fusion. ADR-325 goes out in that same hour, as the vault then says which numbers it gave out (step 0312).
+- [NEXT] Release 2 (vault and shop files): ADR-301, 303 (what to see in Fusion: BACKLOG), 304, 311, 313, 318 to 320, 322 to 324, in the same hour as the vault update they need, after one look in work Fusion. ADR-325 only after vault step 0312.
 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
