@@ -185,7 +185,7 @@ def test_frame_has_zones_title_and_draft_mark():
     sh = D.Sheet()
     info = {
         'company': 'ALPHA', 'title': 'BRACKET', 'pn': 'N-1', 'rev': 'C',
-        'material': 'SEE BOM', 'scale': '1:2', 'units': 'mm', 'date': '2026-11-19',
+        'material': 'SEE BOM', 'scale': '1:2', 'units': 'mm',
         'drawn': 'DG', 'source': 'part.step', 'size_label': 'B (11x17)', 'size': 'B',
         'revlog': [], 'draft': 3,
     }
@@ -344,7 +344,7 @@ def test_default_tolerance_has_no_edge_break_line():
     sh = D.Sheet()
     D.draw_frame(sh, {
         'project': 'P', 'title': 'T', 'pn': 'N', 'rev': 'A', 'material': 'SEE BOM',
-        'scale': '1:1', 'drawn': 'DG', 'date': '2026-11-19', 'source': 'a.step',
+        'scale': '1:1', 'drawn': 'DG', 'source': 'a.step',
         'tol': 'BREAK SHARP EDGES 0.2-0.4\n' + D.default_tol(), 'revlog': [],
     }, 1, 1)
     texts = '\n'.join(it[3] for it in sh.items if it[0] == 'tx')
@@ -357,7 +357,7 @@ def test_long_tolerance_line_wraps_inside_the_block():
     sh = D.Sheet()
     D.draw_frame(sh, {
         'project': 'P', 'title': 'T', 'pn': 'N', 'rev': 'A', 'material': 'SEE BOM',
-        'scale': '1:1', 'drawn': 'DG', 'date': '2026-11-22', 'source': 'a.step',
+        'scale': '1:1', 'drawn': 'DG', 'source': 'a.step',
         'tol': tol, 'revlog': [],
     }, 1, 1)
     body = [it for it in sh.items if it[0] == 'tx' and 'HOLE' in it[3]][0][3]

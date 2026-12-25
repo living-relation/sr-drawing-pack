@@ -24,7 +24,7 @@ LOCKED = ('item', 'qty', 'pn', 'desc', 'mat', 'shown')
 MODEL_CELLS = ('qty', 'pn', 'desc', 'mfr', 'mat', 'shown')
 CELL_WORDS = {'qty': 'QTY', 'pn': 'PART NUMBER', 'desc': 'DESCRIPTION', 'mfr': 'MFR P/N', 'mat': 'MATERIAL / FINISH',
               'shown': 'SHOWN', 'item': 'ITEM'}
-LOCK_MESSAGE = ('%s is locked to the part file: change it in the model, then click SR Drawing. '
+LOCK_MESSAGE = ('%s is locked to the part file: change it in the model, then click Rebuild. '
                 'Only MFR P/N can be typed on the drawing.')
 
 
@@ -77,9 +77,17 @@ def set_mfr(row, value):
     if value == linked:
         reset_mfr(row)
         return
+    if _VAULT_NUMBER.match(value.upper()):
+        raise ValueError('%s is a Spark part number. MFR P/N takes the maker\'s own number.' % value)
     row['mfr_linked'] = linked
     row['mfr_edited'] = True
     row['mfr'] = value
+
+
+def typed_mfr(doc):
+    """{the part's own maker's number: the one an engineer typed over it}, for the hand-over record (ADR-307)."""
+    return {row['mfr_linked'].strip(): row['mfr'].strip() for row in doc.bom
+            if row.get('mfr_edited') and (row.get('mfr_linked') or '').strip() and (row.get('mfr') or '').strip()}
 
 
 def reset_mfr(row):
@@ -97,41 +105,74 @@ def _norm(value):
     return value
 
 
-def _match(old_rows, new_row, used):
-    """The drawing row a model row belongs to: same component name, else same row key, else same part number."""
-    name = (new_row.get('name') or '').strip()
-    pn = (new_row.get('pn') or '').strip()
-    tests = []
-    if name:
-        tests.append(lambda r: (r.get('name') or '').strip() == name)
-    tests.append(lambda r: r.get('key') == new_row.get('key'))
-    if pn:
-        tests.append(lambda r: (r.get('pn') or '').strip() == pn)
-    for test in tests:
-        for i, row in enumerate(old_rows):
-            if i not in used and test(row):
-                return i
-    return None
+# Spark's own number from the vault, an old number of ours it replaces, and words that stand in for a number to come.
+_VAULT_NUMBER = re.compile(r'^(?:PRT|SUB|ASY|CBL|WIR)-\d{4,}$')
+_OLD_NUMBER = re.compile(r'^[A-Z]{1,5}-\d{2,}[A-Z]?$')
+_STAND_IN = re.compile(r'\bTB[DA]\b', re.I)
+
+
+def model_number(row):
+    """The one number that tells this row's part from every other: its part number, else its maker's number, as the model
+    gives them (never one typed on the drawing). '' where the model has no real one."""
+    for value in (row.get('pn'), linked_mfr(row)):
+        value = ' '.join(str(value or '').split())
+        if value and not _NOT_A_NUMBER.match(value) and not _STAND_IN.search(value):
+            return value
+    return ''
+
+
+def _pairs(old_rows, new_rows):
+    """The index of the drawing row each model row belongs to, None for a new one. The number decides (Daniel 2026-12-24,
+    ADR-297): the same number is the same part and another number is another part, whatever the names say, since names
+    repeat. The name, then the row key, is used only where one of the two has no number yet, or an old number of ours."""
+    old_numbers = [model_number(r) for r in old_rows]
+    out, used = [None] * len(new_rows), set()
+
+    def name_of(row):
+        return (row.get('name') or '').strip()
+
+    def take(test):
+        for n, new in enumerate(new_rows):
+            if out[n] is None:
+                out[n] = next((i for i, old in enumerate(old_rows) if i not in used and test(new, old, old_numbers[i])), None)
+                used.add(out[n])
+
+    def same_number(new, old, number):
+        return bool(number) and model_number(new).casefold() == number.casefold()
+
+    def may_be(new, old, number):
+        now, was = model_number(new), (old.get('pn') or '').strip()
+        return not number or not now or bool(_VAULT_NUMBER.match(now) and _OLD_NUMBER.match(was)
+                                             and not _VAULT_NUMBER.match(was))
+
+    def same_name(new, old):
+        return bool(name_of(new)) and name_of(new) == name_of(old)
+
+    take(lambda new, old, number: same_number(new, old, number) and same_name(new, old))
+    take(same_number)
+    take(lambda new, old, number: may_be(new, old, number) and same_name(new, old))
+    take(lambda new, old, number: may_be(new, old, number) and new.get('key') == old.get('key'))
+    return out
 
 
 def refresh(doc, model_rows):
     """Refresh every locked cell of doc.bom from the model's rows (callouts.rollup_components output).
 
     Rows keep their key, so balloons keep following them, and their item number unless a removed row leaves a gap
-    (then the list is numbered 1..n again). A typed MFR P/N stays; the part's new
-    value goes beside it. New rows are added at the end, rows whose part left the model are removed with their
-    balloons, and each is flagged for the engineer. Returns a report dict; changes the doc in place.
+    (then the list is numbered 1..n again). A typed MFR P/N stays with its part; the part's new
+    value goes beside it. Another part number is another part, so a new row (_pairs). New rows are added at the end,
+    rows whose part left the model are removed with their balloons, and each is flagged for the engineer. Returns a report dict; changes the doc in place.
     """
     old_rows = list(doc.bom)
-    used = set()
+    model_rows = list(model_rows)
+    pairs = _pairs(old_rows, model_rows)
+    used = set(pairs)
     out = []
     added, changed = [], []
-    for new in model_rows:
-        i = _match(old_rows, new, used)
+    for new, i in zip(model_rows, pairs):
         if i is None:
             out.append(('new', new))
             continue
-        used.add(i)
         row = old_rows[i]
         fields, was = [], {}
         for cell in MODEL_CELLS:
@@ -152,9 +193,17 @@ def refresh(doc, model_rows):
                 fields.append(cell)
                 was[cell] = have
                 row[cell] = want
-        for link in ('name', 'thumbnail', 'component'):
+        for link in ('name', 'names', 'thumbnail', 'component'):
             if new.get(link) and row.get(link) != new.get(link):
                 row[link] = new[link]
+        if new.get('boxes'):
+            row['boxes'] = new['boxes']         # where its parts sit: only while several rows share a description
+        else:
+            row.pop('boxes', None)
+        if new.get('sub'):
+            row['sub'] = True
+        else:
+            row.pop('sub', None)
         if new.get('mat_default'):
             row['mat_default'] = new['mat_default']
         else:

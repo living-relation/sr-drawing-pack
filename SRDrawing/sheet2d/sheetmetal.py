@@ -125,7 +125,7 @@ def _resolve(d, units):
             'text': 'The model fails %d sheet metal check%s. The drawing never changes the model. What do you want to '
                     'do?' % (len(st['problems']), '' if len(st['problems']) == 1 else 's'),
             'list': [problem_text(p, units) for p in st['problems']],
-            'choices': [['fix', 'Fix the model in Fusion, then click SR Drawing again'],
+            'choices': [['fix', 'Fix the model in Fusion, then click Rebuild'],
                         ['draft', 'Print a marked draft that shows each problem'],
                         ['override', 'Draw it as modeled, with no tolerances or standards']]})
         st['mode'] = mode or 'draft'        # unanswered: never looks releasable
@@ -344,10 +344,10 @@ def release_problems(props):
             ASKED[q['key']] for q in st['questions'] if not q['answer'] and q['key'] != 'mode')]
     if not st['flat']:
         why = st['unfolded'].get('error')
-        return ['%s; in Fusion use Create Flat Pattern, save, and click SR Drawing again' % (
+        return ['%s; in Fusion use Create Flat Pattern, then click Rebuild' % (
             'the bent model cannot be laid flat (%s)' % why if why else 'the model has no flat pattern')]
     if st['problems']:
-        return ['the model fails %d sheet metal check(s) and this is %s; fix the model and click SR Drawing again, or accept each one as designed' % (
+        return ['the model fails %d sheet metal check(s) and this is %s; fix the model and click Rebuild, or accept each one as designed' % (
             len(st['problems']), 'an as-modeled drawing' if st['mode'] == 'override' else 'a draft')]
     return []
 
@@ -453,11 +453,11 @@ def bend_note(st):
     u = bent(st['units'])     # the radius as modeled (rule 83, ADR-295)
     angs = sorted({degrees_text(b['angle']) for b in st['bends']})
     if mixed_radii(st):
-        r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, u) for x in mixed_radii(st))
-    elif len({num(bend_radius(st, b), u) for b in st['bends']}) > 1:
+        r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, u, kind='rad') for x in mixed_radii(st))
+    elif len({num(bend_radius(st, b), u, kind='rad') for b in st['bends']}) > 1:
         r = 'INSIDE RADII PER BEND TABLE.'
     else:
-        r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]) if st['bends'] else st['radius'], u)
+        r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]) if st['bends'] else st['radius'], u, kind='rad')
     if len(angs) == 1:
         return 'ALL BENDS %s\u00b0, %s' % (angs[0], r)
     return 'BEND ANGLES PER BEND TABLE. ALL BENDS %s' % r

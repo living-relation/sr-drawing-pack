@@ -8,8 +8,8 @@ Each problem is one warning line; export still works, as for every other check.
 """
 import math
 from .canvas import DIM_TEXT_H, TOL_W, balloon_radius, note_flag_box, revlog_rect
-from .callouts import balloon_counts
-from .model import FRAME_MARGIN, TITLE_H, TITLE_W, item_of, note_number, table_rows, title_height
+from .callouts import _through, balloon_counts
+from .model import FRAME_MARGIN, TITLE_H, TITLE_W, item_of, layout_bom, note_number, table_rows, title_height
 
 PAD = 0.05
 
@@ -31,6 +31,13 @@ def keepouts(doc, sheet, index, width, height):
            ('the tolerance block', (width - m - TITLE_W - TOL_W, m, width - m - TITLE_W, m + TITLE_H))]
     out.append(('the rev log', revlog_rect(table_rows(doc.revlog, REVLOG_MAX_ROWS), x1=width - m, y1=height - m)))
     return out
+
+
+def bom_rect(seg):
+    """(x0, y0, x1, y1) of one piece of the parts list, from `layout_bom`."""
+    from .canvas import BOM_COLS, BOM_COLS_COMPACT
+    wide = sum(BOM_COLS_COMPACT if seg.get('anchor') == 'bottom_left' else BOM_COLS)
+    return seg['x1'] - wide, seg['bottom'], seg['x1'], seg['ytop']
 
 
 def caption_box(doc, sheet, el):
@@ -257,9 +264,11 @@ def printed_on_blocks(doc, rendered=None):
 
 
 def balloon_warnings(doc):
-    """Warnings for balloons that overlap, leader tips closer than 2.4 mm, and leaders that cross, per view."""
-    out = []
+    """Warnings for balloons that overlap, leader tips closer than 2.4 mm, leaders that cross or run through another
+    balloon, and leaders over the parts list (ADR-292), per view."""
+    out, segments = [], layout_bom(doc)['segments']
     for index, sheet in enumerate(doc.sheets):
+        tables = [bom_rect(seg) for seg in segments if seg.get('sheet') == sheet.get('id') and seg.get('rows')]
         by_view = {}
         for el in sheet.get('elements') or []:
             if el.get('type') == 'balloon':
@@ -273,4 +282,11 @@ def balloon_warnings(doc):
                                ('crossings', 'balloon leader pair(s) cross')):
                 if counts[key]:
                     out.append('%s: %d %s' % (where, counts[key], words))
+            through = sum(any(o is not p and _through(p, o, radius) for o in placed) for p in placed)
+            if through:
+                out.append('%s: %d balloon leader(s) run through another balloon' % (where, through))
+            over = [el for el, p in zip(els, placed) if any(_crosses(p[:2], p[2:], t) for t in tables)]
+            if over:
+                items = sorted({str(item_of(doc, el.get('bom_key')) or '?') for el in over}, key=lambda t: (len(t), t))
+                out.append('%s: the leader of balloon %s runs over the parts list' % (where, ', '.join(items)))
     return out

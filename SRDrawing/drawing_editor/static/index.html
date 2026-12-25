@@ -26,6 +26,9 @@
   #topbar { border-bottom: 1px solid var(--line); min-width: 0; }
   .cmds { display: flex; gap: 2px; flex: none; }
   .cmds button, #bottom button { border-color: transparent; background: transparent; }
+  .cmds #rebuild.due { border-color: #c98400; background: #fff3cd; }     /* the model is newer than the drawing */
+  .cmds #rebuild.busy .ic { animation: turn 1.2s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
   #file { flex: 1; min-width: 0; text-align: center; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #file.dirty::after { content: " (not saved)"; color: var(--bad); font-weight: 400; }
   #who { flex: 0 1 auto; min-width: 0; max-width: 240px; display: flex; align-items: center; gap: 4px; color: var(--soft); font-size: 12px; }
@@ -220,6 +223,13 @@
   #vault-bought-list { max-height: 9rem; overflow-y: auto; margin: 4px 0; padding-left: 20px; }
   .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   #sm-dialog { max-width: 30rem; }
+  #bom-dialog { width: 640px; }
+  #bom-dialog-lists { max-height: 52vh; overflow-y: auto; }
+  #bom-dialog h3 { font-size: 13px; margin: 8px 0 4px; }
+  #bom-dialog table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  #bom-dialog th, #bom-dialog td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  #bom-dialog tr.sub td { font-weight: 600; }
+  #bom-dialog details { margin-top: 10px; }
   body.proc-first #sheet { visibility: hidden; }
   #sm-dialog label { display: block; margin: 6px 0; }
   .step-other input { width: 70%; }
@@ -354,7 +364,7 @@
   dialog h2, dialog h2:first-child { font-size: 15px; margin: 0 0 10px; }
   dialog .actions { margin-top: 12px; }
   @media (max-width: 1180px) { #ribbon .group:not(:first-child) button span { display: none; } #ribbon .group:not(:first-child) button { min-width: 36px; } }
-  @media (max-width: 1240px) { .cmds button span { display: none; } #ribbon button { min-width: 46px; padding: 2px 3px; } #ribbon .group { padding: 3px 4px 15px; } #who { max-width: 130px; } }
+  @media (max-width: 1240px) { .cmds button:not(#rebuild) span { display: none; } #ribbon button { min-width: 46px; padding: 2px 3px; } #ribbon .group { padding: 3px 4px 15px; } #who { max-width: 130px; } }
 </style>
 </head>
 <body>
@@ -425,6 +435,7 @@
     <button id="pdf" type="button" title="Export every sheet as one PDF"><svg class="ic"><use href="#i-pdf"/></svg><span>PDF</span></button>
     <button id="undo" type="button" title="Undo (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
     <button id="redo" type="button" title="Redo (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg><span>Redo</span></button>
+    <button id="rebuild" type="button" title="Rebuild (Ctrl+B). Reads the model as it stands in Fusion, saved or not, and updates the properties, the BOM and every view. Places, notes and typed values stay"><svg class="ic"><use href="#i-refresh"/></svg><span>Rebuild</span></button>
   </div>
   <span id="file"></span>
   <span id="who"></span>
@@ -615,8 +626,9 @@
         <ul id="bom-review"></ul>
         <div class="actions"><button id="bom-review-all" type="button"><svg class="ic"><use href="#i-ok"/></svg><span>Mark all checked</span></button></div>
       </div>
+      <p id="bom-waits" class="muted" title="This list shows the parts inside the sub-assemblies. Rebuild shows the new list first, one row for each sub-assembly" hidden>Old list of every part: click Rebuild</p>
       <details class="sec" id="s-bom-item" open>
-        <summary title="Grey cells come from the part file: change them in the model, then click SR Drawing">Item</summary>
+        <summary title="Grey cells come from the part file: change them in the model, then click Rebuild">Item</summary>
         <div class="bom-item"><img id="thumb" alt=""><p id="part" class="muted"></p></div>
         <div id="bom-cells" hidden>
           <table class="cells"><tbody id="bom-cell-rows"></tbody></table>
@@ -710,7 +722,7 @@
     <section class="pane" data-pane="checks" role="tabpanel" hidden>
       <div id="model-changed" hidden>
         <strong id="update-why">The model changed</strong>
-        <button id="update-views" type="button" class="primary" title="Draws every view again where it stands. Dimensions and notes follow their model edges; any whose edge is gone is marked"><svg class="ic"><use href="#i-refresh"/></svg><span>Update views</span></button>
+        <span>Click Rebuild at the top</span>
       </div>
       <p id="checks-none" class="empty"><svg class="ic"><use href="#i-ok"/></svg>No problems found</p>
       <div id="checks-box" hidden><h2>Problems</h2><ul id="checks" class="bad-list"></ul></div>
@@ -814,7 +826,7 @@
     <details id="vault-bought" hidden>
       <summary id="vault-bought-head"></summary>
       <ul id="vault-bought-list"></ul>
-      <p class="muted">Their part numbers are not vault numbers. Does Spark make one? Clear its Part Number in Fusion, save the design, then click SR Drawing again.</p>
+      <p class="muted">Their part numbers are not vault numbers. Does Spark make one? Clear its Part Number in Fusion, then click Rebuild.</p>
     </details>
     </div>
     <p id="vault-msg" role="status"></p>
@@ -850,6 +862,23 @@
     <div class="actions">
       <button id="sm-ok" type="button" class="primary">Use this</button>
       <button value="cancel">Later</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="bom-dialog">
+  <form method="dialog">
+    <h2>New parts list</h2>
+    <p id="bom-dialog-text"></p>
+    <div id="bom-dialog-lists">
+      <h3>New list</h3>
+      <table><thead><tr><th>Item</th><th>Qty</th><th>Number</th><th>Description</th></tr></thead><tbody id="bom-dialog-new"></tbody></table>
+      <details><summary id="bom-dialog-gone-head"></summary>
+      <table><thead><tr><th>Was item</th><th>Qty</th><th>Number</th><th>Description</th></tr></thead><tbody id="bom-dialog-gone"></tbody></table></details>
+    </div>
+    <p id="bom-dialog-typed" class="bad" hidden></p>
+    <div class="actions">
+      <button id="bom-dialog-ok" type="button" class="primary">Use the new list</button>
+      <button value="cancel">Keep the old list</button>
     </div>
   </form>
 </dialog>

@@ -23,7 +23,6 @@ from .revs import (
     check_letter_matches,
     drawn_by,
     initials_problems,
-    rev_a_date,
     table_rows,
 )
 
@@ -41,6 +40,7 @@ VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_prese
                 'projection', 'units_from')
 # Save to vault's part type and shop files answer, kept with the drawing (ADR-166; values in srdp_lifecycle.package).
 DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
+                   'bom_by_file',                                        # the BOM has one row per sub-assembly file, ADR-317
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
@@ -57,7 +57,7 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_
                    'callouts_beside',                                    # callouts stand beside the views; absent: as last issued, ADR-263
                    'first_explode')                                      # the first exploded view is still to come, ADR-201
 TITLE_FIELDS = (
-    'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
+    'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'drawn', 'approved',
     'approved_date', 'source', 'tol',
 )
 
@@ -70,9 +70,7 @@ _EMPTY_PROPS = {
     'material': 'SEE BOM',
     'scale': '',
     'units': '',        # set from the model (ADR-135); never assumed
-    'date': '',
     'drawn': '',
-    'drawn_date': '',
     'approved': '',
     'approved_date': '',
     'source': '',
@@ -294,7 +292,7 @@ def props_with_process(doc):
     (ADR-166, ADR-168). An assembly mixes part types, so it gets the general block whatever its note says, unless it is a
     harness or a circuit board (ADR-208)."""
     text = process_text(doc)[0]
-    if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 for row in doc.bom):      # one row placed once is a part
+    if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 or row.get('sub') for row in doc.bom):      # one row placed once is a part
         return dict(doc.properties, process=text if process_kind(text) in ('harness', 'pcb') else 'ASSEMBLY')
     return dict(doc.properties, process=text, thin_mm=thinnest_mm(doc)) if text else doc.properties
 
@@ -380,8 +378,6 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
         info['scale'] = '-'
     if not info.get('drawn'):
         info['drawn'] = drawn_by(doc.revlog) or ''
-    if info.get('drawn') and not info.get('drawn_date'):
-        info['drawn_date'] = rev_a_date(doc.revlog) or ''
     spec = size_of(doc, sheet.get('size') or 'B')
     info['size_label'] = spec.get('label') or sheet.get('size') or 'B'
     info['size'] = sheet.get('size') or 'B'

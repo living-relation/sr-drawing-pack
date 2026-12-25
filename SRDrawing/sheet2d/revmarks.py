@@ -35,7 +35,6 @@ from .revs import (
     parse_rev,
     release_entries,
     to_ddmmyy,
-    to_iso,
 )
 
 TEXT_H = 3.0          # letter height in the triangle, sheet mm
@@ -331,9 +330,10 @@ def draft_letters(doc):
 
 
 def vault_copy(doc_dict):
-    """The drawing as the vault's PDF prints it: a draft rev-log date is blank, for the approval date stamp, and so is
-    REV: only the vault knows whether it releases as A or A.01 (ADR-011, ADR-126), and it stamps a blank box only."""
-    out = dict(doc_dict, properties=dict(doc_dict.get('properties') or {}, rev=''))
+    """The drawing as the vault's PDF prints it: a draft rev-log date is blank, for the approval date stamp, and so are
+    APPROVED BY, DATE (ADR-306) and REV: only the vault knows whether it releases as A or A.01 (ADR-011, ADR-126), and it
+    stamps a blank box only."""
+    out = dict(doc_dict, properties=dict(doc_dict.get('properties') or {}, rev='', approved='', approved_date=''))
     out['revlog'] = [dict(r, date='') if r.get('draft') else dict(r) for r in doc_dict.get('revlog') or []]
     return out
 
@@ -374,11 +374,9 @@ def cmd_new_rev(doc, args):
     doc.revlog = release_entries(doc.revlog, letter, str(args.get('desc') or ''), by, args.get('date') or _today())
     doc.rev_drafts = draft_letters(doc) | {letter}
     doc.properties['rev'] = letter
+    doc.properties['approved'] = doc.properties['approved_date'] = ''       # the new rev is not approved yet (ADR-306)
     if letter == 'A':
         doc.properties['drawn'] = by
-        # Kept apart from the row, whose date the vault's PDF leaves blank for the approval date.
-        if not doc.properties.get('drawn_date'):
-            doc.properties['drawn_date'] = to_iso(doc.revlog[-1].date)
     return {'rev': letter, 'by': by, 'date': doc.revlog[-1].date, 'draft_date': True,
             'needs_marker': letter != 'A'}
 

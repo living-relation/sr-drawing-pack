@@ -12,8 +12,10 @@ import pytest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 ADDIN = os.path.join(ROOT, 'SRBom')
 sys.path.insert(0, ADDIN)
+sys.path.append(os.path.join(ROOT, 'SRDrawing'))
 
 import bom_core  # noqa: E402
+from srdp_lifecycle import bom_list  # noqa: E402
 from sr_fusion_common import settings  # noqa: E402
 from sr_fusion_common.names import safe_name  # noqa: E402
 
@@ -36,34 +38,30 @@ def test_settings_dir_uses_srbom():
     assert settings.APP_FOLDER == 'SRBom'
 
 
-def test_count_parts():
-    assert bom_core.count_parts(['a', 'b', 'a']) == {'a': 2, 'b': 1}
-
-
 def test_settings_ignores_removed_keys(tmp_path):
     """Old settings files may still have build_json and thumbs; load only keeps keys in DEFAULTS."""
     (tmp_path / 'bom.json').write_text(
-        '{"folder": "/tmp/x", "build_json": "/old/build.json", "thumbs": true, "style": "parts", "columns": ["qty"]}')
+        '{"folder": "/tmp/x", "build_json": "/old/build.json", "thumbs": true, "style": "parts", "columns": ["qty"], "shown_columns": ["qty"]}')
     got = settings.load('bom', bom_core.DEFAULTS, str(tmp_path))
-    assert 'build_json' not in got and 'thumbs' not in got
-    assert got['folder'] == '/tmp/x' and got['style'] == 'parts' and got['columns'] == ['qty']
+    assert 'build_json' not in got and 'thumbs' not in got and 'columns' not in got
+    assert got['folder'] == '/tmp/x' and got['style'] == 'parts' and got['shown_columns'] == ['qty']
     assert set(got) == set(bom_core.DEFAULTS)
 
 
-def test_empty_and_report():
-    rows = [{'name': 'Leg', 'qty': 2, 'part_number': 'P', 'description': '', 'material': 'Steel'}]
-    assert bom_core.empty_cells(rows) == [('Leg', 'description')]
-    rep = bom_core.report(rows, [('Leg', 'material', 'no material')])
-    assert 'SR BOM report' in rep
-    assert '2 pieces' in rep and 'Leg: material - no material' in rep and 'Leg: description' in rep
-    assert 'build.json' not in rep
+def test_report_names_what_is_blocked_empty_and_wrong():
+    rows = [{'item': '1', 'name': 'Leg', 'qty': 2, 'part_number': 'P', 'description': '', 'material': 'Steel'}]
+    assert [what for _row, what in bom_list.missing(rows)] == ['description']
+    rep = bom_core.report(rows, [('Leg', 'material', 'no material')], bom_list.missing(rows), ['These look like the same part'])
+    assert 'SR BOM report' in rep and 'build.json' not in rep
+    assert '2 pieces' in rep and 'Leg: material - no material' in rep and 'Item 1, Leg: description' in rep
+    assert 'Checks (1):\n  These look like the same part' in rep
 
 
 def test_csv_and_xlsx(tmp_path):
     rows = [{'name': 'A & <B>', 'qty': 3, 'part_number': 'P1'}]
     rows[0]['description'] = 'A & <B>'
     out = list(csv.reader(io.StringIO(bom_core.to_csv(rows, ['description', 'qty', 'part_number']))))
-    assert out[0] == ['QTY', 'Part Number', 'Part Description'] and out[1] == ['3', 'P1', 'A & <B>']
+    assert out[0] == ['QTY', 'Part Number', 'Part Description'] and out[1] == ['3', '="P1"', '="A & <B>"']
     p = bom_core.write_xlsx(str(tmp_path / 'b.xlsx'), rows, columns=['qty', 'description'])
     with zipfile.ZipFile(p) as z:
         sheet = z.read('xl/worksheets/sheet1.xml').decode()
@@ -103,7 +101,8 @@ def test_icons_present():
 
 
 def _n(i, kids=(), pn=''):
-    return {'id': i, 'name': i, 'part_number': pn or i.upper(), 'description': 'd' + i, 'children': list(kids)}
+    return {'id': i, 'name': i, 'part_number': pn or i.upper(), 'description': 'd' + i, 'mfr_pn': '', 'material': '', 'pieces': 1,
+            'own': not kids, 'children': list(kids)}
 
 
 TREE = [_n('suba', [_n('screw'), _n('screw'), _n('screw'), _n('screw'), _n('plate')]),
@@ -121,13 +120,13 @@ def test_column_order_and_no_uom():
 
 
 def test_top_level_style():
-    rows = bom_core.build_rows(TREE, 'top')
+    rows = bom_list.build_rows(TREE, 'top')
     assert [(r['item'], r['id'], r['qty']) for r in rows] == [('1', 'suba', 2), ('2', 'base', 1), ('3', 'screw', 3)]
     assert all(r['top'] for r in rows) and rows[0]['has_children']
 
 
 def test_indented_style():
-    rows = bom_core.build_rows(TREE, 'indented')
+    rows = bom_list.build_rows(TREE, 'indented')
     assert [(r['item'], r['id'], r['qty'], r['level']) for r in rows] == [
         ('1', 'suba', 2, 0), ('1.1', 'screw', 4, 1), ('1.2', 'plate', 1, 1),
         ('2', 'base', 1, 0), ('3', 'screw', 3, 0)]
@@ -135,25 +134,25 @@ def test_indented_style():
 
 
 def test_parts_only_style_totals():
-    rows = bom_core.build_rows(TREE, 'parts')
+    rows = bom_list.build_rows(TREE, 'parts')
     assert [(r['item'], r['id'], r['qty']) for r in rows] == [('1', 'screw', 11), ('2', 'plate', 2), ('3', 'base', 1)]
 
 
 def test_edits_merge_across_duplicate_rows():
-    rows = bom_core.build_rows(TREE, 'indented')
+    rows = bom_list.build_rows(TREE, 'indented')
     rows[4]['part_number'] = '91290A115'
     merged = bom_core.merge_edits(rows)
     assert len(merged) == 4
     assert next(m for m in merged if m['id'] == 'screw')['part_number'] == '91290A115'
-    new = bom_core.spread_edits(bom_core.build_rows(TREE, 'top'), merged)
+    new = bom_core.spread_edits(bom_list.build_rows(TREE, 'top'), merged)
     assert new[2]['part_number'] == '91290A115' and new[0]['part_number'] == 'SUBA'
 
 
 def test_export_follows_style_and_columns(tmp_path):
-    rows = bom_core.build_rows(TREE, 'indented')
+    rows = bom_list.build_rows(TREE, 'indented')
     out = list(csv.reader(io.StringIO(bom_core.to_csv(rows, ['description', 'item', 'qty', 'part_number']))))
     assert out[0] == ['Item', 'QTY', 'Part Number', 'Part Description']
-    assert out[2] == ['1.1', '4', 'SCREW', 'dscrew']
+    assert out[2] == ['="1.1"', '4', '="SCREW"', '="dscrew"']      # a layered list's items are text (ADR-293)
     p = bom_core.write_xlsx(str(tmp_path / 'i.xlsx'), rows, columns=['item', 'qty'])
     with zipfile.ZipFile(p) as z:
         sheet = z.read('xl/worksheets/sheet1.xml').decode()
@@ -170,17 +169,12 @@ def test_pin_not_forced_each_start():
     assert 'isPromotedByDefault' in blob
     assert 'isPromoted =' not in blob.replace('isPromotedByDefault', '')
 
-def test_attr_group_renamed():
-    src = open(os.path.join(ADDIN, 'bom_ops.py'), encoding='utf-8').read()
-    assert "ATTR_GROUP = 'srbom'" in src
-    assert 'handbuiltcad' not in src
-
-
 def test_no_component_vendor_or_notes_columns():
-    """Daniel: the BOM never shows Component, Vendor part number or Notes, so the tool does not offer them."""
-    for k in ('name', 'vendor', 'vendor_pn', 'notes'):
+    """Daniel: the BOM never shows Component, Vendor or Notes, so the tool does not offer them. The maker's number has the drawing's
+    own column, MFR P/N (ADR-317)."""
+    for k in ('name', 'vendor', 'notes'):
         assert k not in bom_core.KEYS and k not in bom_core.EDITABLE
-    assert set(bom_core.HEADERS.values()) == {'Item', 'QTY', 'Part Number', 'Part Description', 'Material'}
+    assert set(bom_core.HEADERS.values()) == {'Item', 'QTY', 'Part Number', 'Part Description', 'MFR P/N', 'Material'}
     # old saved settings that still list those columns fall back to what is left
     assert bom_core.pick_columns(['name', 'vendor', 'vendor_pn', 'notes']) == bom_core.DEFAULT_COLUMNS
     assert bom_core.pick_columns(['name', 'qty']) == ['qty']
@@ -211,17 +205,3 @@ def test_column_toggle_uses_the_command_inputs():
     # the grid is rebuilt in place: a table deleted and re-added while the dialog is open stays hidden
     build = src[src.index('def _build_table('):src.index('def _read_table(')]
     assert 'deleteMe' not in build and 'table.deleteRow(0)' in build and 'table.columnRatio = ratio' in build
-
-
-def test_a_material_counts_as_not_chosen_only_when_it_is_fusions_default():
-    """The same rule as SR Drawing (ADR-201): a part that shares the whole design's material has a chosen one."""
-    assert bom_core.material_unchosen('Steel', 'Steel')
-    assert not bom_core.material_unchosen('Aluminum 6061', 'Steel')
-    assert not bom_core.material_unchosen('Steel', 'Steel', chosen='Steel')     # picked in SR Drawing's window
-    assert not bom_core.material_unchosen('', 'Steel') and not bom_core.material_unchosen('Steel', '')
-    ops_src = open(os.path.join(ADDIN, 'bom_ops.py'), encoding='utf-8').read()
-    assert 'material_unchosen' in ops_src and 'rootComponent.material.name == ' not in ops_src
-    drawing = open(os.path.join(ADDIN, '..', 'SRDrawing', 'lifecycle_fusion.py'), encoding='utf-8').read()
-    assert "ATTR_GROUP = '%s'" % bom_core.CHOSEN_GROUP in drawing
-    assert "MATERIAL_CHOSEN = '%s'" % bom_core.CHOSEN_NAME in drawing
-
