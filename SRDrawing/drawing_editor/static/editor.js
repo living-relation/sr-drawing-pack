@@ -788,7 +788,7 @@ function exPlan(box) {
     if (m.data.error) { ex.error = m.data.error; run('explode_plan', {error: m.data.error}); return; }
     run('explode_plan', {plan: m.data.plan}, function (made) {
       if (made && made.added) say('Exploded view added on ' + made.added + '.');
-      // Views planned for another version of the model, or by another planner version, take the new plan
+      // Views planned for another version of the model, by another planner version or for the old parts list take the new plan
       // (their hand lines stay).
       if (scene.explode && scene.explode.stale.length && !ex.replanned) {
         ex.replanned = true;
@@ -1799,16 +1799,17 @@ function procAsk() {
   var p = scene.process, choices = p.choices.slice();
   procPicked = p.steps.slice();
   procPicked.forEach(function (s) {
-    if (!choices.some(function (c) { return c[0] === s; })) choices.unshift([s, s + (p.text ? '' : ' (from the model)')]);
+    if (!choices.some(function (c) { return c[0] === s; })) choices.unshift([s, s]);
   });
   $('sm-title').textContent = 'How is this part made?';
   $('sm-text').textContent = (p.also ? 'Its cut and bends are set under Sheet metal. Tick what else is done to it.' : 'Tick every step.') +
+    (p.suggested ? ' The suggestion is only a guess from the model: nothing prints until you press Use these.' : '') +
     ' The tolerance block takes the looser value on each row.';
   $('sm-list').innerHTML = '';
   $('sm-choices').innerHTML = choices.map(function (c) {
     var on = procPicked.indexOf(c[0]) >= 0;
     return '<label><input type="checkbox" name="sm-step" value="' + esc(c[0]) + '"' + (on ? ' checked' : '') + '> ' +
-      (on && !p.text ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
+      (on && !p.text ? '\u2b50 ' : '') + esc(c[1]) + (on && !p.text ? ' (suggested)' : '') + '</label>';
   }).join('') + '<label class="step-other">Other <input id="sm-step-other" type="text" autocomplete="off" placeholder="type a step"></label>';
   $('sm-ok').setAttribute('data-key', PROC_KEY);
   $('sm-accept').hidden = true;
@@ -1925,6 +1926,10 @@ function sheetMetal() {
         return '<option value="' + esc(c[0]) + '"' + (c[0] === q.answer ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
       }).join('') + '</select></label>';
   }).join('');
+  $('sm-grain-row').hidden = !s.grains.length;
+  $('sm-grain').innerHTML = [['', 'None']].concat(s.grains).map(function (g) {
+    return '<option value="' + esc(g[0]) + '"' + (g[0] === s.grain ? ' selected' : '') + '>' + esc(g[1]) + '</option>';
+  }).join('');
   $('sm-accepted').innerHTML = s.accepted.map(function (a, i) {
     return '<li' + (a.lost ? ' class="lost"' : '') + ' title="' + esc(a.reason) + '">' + (a.lost ? 'No longer matches the model: ' : '') +
       esc(a.text) + ' <button type="button" data-sm-back="' + i + '">Take back</button></li>';
@@ -2040,6 +2045,7 @@ function smAnswer(key, value) {
 }
 
 $('sm-ask').addEventListener('click', smAsk);
+$('sm-grain').addEventListener('change', function (e) { run('sheet_metal', {key: 'grain', value: e.target.value || null}); });
 $('sm-answers').addEventListener('change', function (e) {
   var key = e.target.getAttribute('data-sm');
   if (key) smAnswer(key, e.target.value);
@@ -2805,7 +2811,7 @@ function viewsUpdated(r) {
   if (r.error) { rebuildTells('The views were not updated: ' + esc(r.error), true); return; }
   var lost = r.lost || [];
   rebuildTells(said + 'Views drawn again: ' + (r.redrawn || []).length + '. ' +
-      (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note found its edge again.') +
+      (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note ' + ((r.waiting || []).length ? 'on the other views ' : '') + 'found its edge again.') +
       ((r.waiting || []).length ? ' Exploded views are planned again from the model.' : ''));
   bomAsk();
 }
@@ -3619,9 +3625,7 @@ function weldmentPanel() {
   $('wm-why').hidden = w.on || !w.suggested;
   $('wm-why').textContent = w.suggested ? 'Looks welded: ' + w.suggested + '. Tick the box if it is.' : '';
   if (!w.on) return;
-  $('wm-material').innerHTML = w.materials.map(function (m) {
-    return '<option value="' + esc(m[0]) + '"' + (m[0] === w.material ? ' selected' : '') + '>' + esc(m[1]) + '</option>';
-  }).join('');
+  ['process', 'quality'].forEach(function (k) { if ($('wm-' + k) !== document.activeElement) $('wm-' + k).value = w[k]; });
   if ($('wm-notes').contains(document.activeElement)) return;
   $('wm-notes').innerHTML = w.notes.map(function (n) {
     var id = ' data-wmn="' + esc(n.key) + '"';
@@ -3635,7 +3639,8 @@ $('wm-on').addEventListener('change', function (e) {
   var on = e.target.checked;
   run('weldment', {on: on}, function () { say(on ? 'Weldment on. The BOM is now a cut list.' : 'Weldment off. Undo brings its weld symbols back.'); });
 });
-$('wm-material').addEventListener('change', function (e) { run('weldment', {material: e.target.value}); });
+$('wm-process').addEventListener('change', function (e) { run('weldment', {process: e.target.value}); });
+$('wm-quality').addEventListener('change', function (e) { run('weldment', {quality: e.target.value}); });
 $('wm-table').addEventListener('change', function (e) { run('weldment', {weld_table: e.target.checked}); });
 $('wm-notes').addEventListener('change', function (e) {
   var key = e.target.getAttribute('data-wmn'), text = e.target.value.trim();
