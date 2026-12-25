@@ -1308,35 +1308,10 @@ def sources_md():
     return '\n'.join(out)
 
 
-PRESSIN = os.path.join('SRDrawing', 'sheet2d', 'pressin.json')     # SR Drawing's own copy: each add-in stands alone (ADR-138)
-
-
-def pressin_json():
-    """What a sheet metal drawing needs of every press-in part number: the maker's hole, sheet and edge limits (ADR-266)."""
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    sys.path.insert(0, os.path.join(root, 'SRFastener'))
-    import fastener_core as fc
-    cat = json.loads(render())
-    sources, rows = [], []
-    for fam in cat['press_in']:
-        for row in fam['sizes']:
-            for length in row['lengths']:
-                spec, bom = fc.mount_spec(fam, row, length), fc.bom_fields(cat, fam, row, length, fam['finishes'][0])
-                if spec['citation'] not in sources:
-                    sources.append(spec['citation'])
-                rows.append([bom['part_number'], bom['description'], spec['hole'], spec['hole_plus'], spec['hole_minus'], spec['min_sheet'],
-                             spec.get('max_sheet'), spec['edge'], spec['max_hrb'], sources.index(spec['citation'])])
-    head = {'about': "Press-in parts for sheet metal drawings, mm. Written by tools/srfastener/build_catalog.py from SR Fastener's "
-                     'catalog: never edit it by hand.',
-            'columns': ['pn', 'desc', 'hole', 'plus', 'minus', 'min_t', 'max_t', 'min_edge', 'max_hrb', 'source'], 'sources': sources}
-    return json.dumps(head, indent=1)[:-2] + ',\n "rows": [\n' + ',\n'.join('  ' + json.dumps(r) for r in rows) + '\n ]\n}\n'
-
-
 def written():
     """{file: its text} of everything this script writes; tools/check.py compares each one."""
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    return {path(): render(), os.path.join(root, 'docs', 'addins', 'sr-fastener', 'SOURCES.md'): sources_md(),
-            os.path.join(root, PRESSIN): pressin_json()}
+    return {path(): render(), os.path.join(root, 'docs', 'addins', 'sr-fastener', 'SOURCES.md'): sources_md()}
 
 
 if __name__ == '__main__':

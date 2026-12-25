@@ -342,7 +342,6 @@ None open.
 - [built 2026-12-23, ADR-247] 2026-12-23 (Next, ADR-244): the bottom view on the Dimensions sheet measures from the back edge (38.0) while the top view measures the same hole from the front edge (12.0); a machinist can misread it. Measure both from the same edge.
 - 2026-12-23 (ADR-260, Next): try in work Fusion with sparkCAD step 0293 live: a card change offered and written, Not now then a save that replaces the card, a blank that wipes nothing, and whether the F3D of an assembly with linked parts is written (if always, require it too).
 - 2026-12-23 (Next, ADR-263): draw the FH-200 and AOI parts with the new drafting checks and read every line in Checks; only made-up parts were drawn so far.
-- 2026-12-23 (Later, ADR-266): press-in parts are metric only (inch PEM sizes are not in SR Fastener's catalog), and one part number per hole size.
 - 2026-12-23 (Later, sweep of the AOI parts): the network jack (RJ45, a bought part with a broken face in its file) stops the drawing with an error when it is drawn alone; 139 other parts of the AOI and the fuel hanger draw. Found before ADR-266, in the view engine's hidden-line step.
 - 2026-12-23 (Next, ADR-268): in work Fusion, a bent part with no flat pattern gets its flat pattern sheet, and one with a flat pattern gets no "is not what the bent model gives" warning.
 - 2026-12-24 (ADR-269, seen in work Fusion on a made-up bent part and block): a bend line cut by a notch is drawn straight across the notch opening; end it at the metal. "ASTM B209" sits almost on the bottom line of the MATERIAL box.
