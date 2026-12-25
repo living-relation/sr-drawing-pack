@@ -5173,6 +5173,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - Fusion keeps no tolerance on a sketch or hole dimension, only the text typed. The text's decimals are read with the model ("2.150 mm" has three), by SR Export's code. They are also in its `<name>.bom.json`
     as `typed_sizes`, with the fingerprint of the STEP they belong to. The decimals pick the row of the tolerance block.
+  - A number with more than 6 decimals is one Fusion filled in itself (a 10 mm depth in an inch design reads "0.3937007874 in"), not a typed one: it prints as the next line says. Seen in work Fusion on 2026-12-24.
   - No typed number (a STEP file, a formula, a sum): the model's exact number, up to 3 places in mm and 4 in inches; a 64th prints 4 places, a half going up (9/32 is .2813). A size exact in the other unit keeps
     its row of the block (5.41 mm is .213, 3/16 in is 4.76).
   - Neither: 1 place in mm, 2 in inches. These are also the fewest: a plain 10 prints 10.0 mm (waits for the owner's answer in handbuilt-cad's project).
@@ -5290,7 +5291,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     says how far (that frame's legs: every slot lines up, two inside roundings are 0.12 mm apart).
   - A part whose Fusion file was deleted stops SR BOM with the names (ADR-292). SR BOM writes only the cells that were changed.
   - With the SRDrawing folder missing or damaged SR BOM shows one plain message and makes no list: never half of one.
-- Not yet: SR Drawing's own list still comes from `generate_sheet.component_rows`. It moves over once question A7 (BACKLOG) is answered.
+- Decided, comes as its own pull request after Rebuild (ADR-298): Daniel 2026-12-24 (question A7) chose "One row for every sub-assembly" for a
+  drawing's list too: a sub-assembly that is its own file is one row and one balloon, and its parts are on its own drawing.
 - Rejected: a copy of the rule files in SRBom (eight files that must stay equal); SR Drawing loading SRBom (the engine release has no SRBom).
 - Not tried in Fusion yet: SR BOM's window with this reader, and the time the solid comparison takes on a big machine.
 - Tests: `tests/test_bom_list.py`, `tests/addins/srbom/test_reads_with_sr_drawing.py`.
