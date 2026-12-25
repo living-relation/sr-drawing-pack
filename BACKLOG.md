@@ -1,7 +1,7 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-None open.
+- **K9 Hidden command for the cut file:** after a click on SR Drawing, Fusion shows a just saved flat or bent part as changed, so the engineer saves again for nothing. The way that leaves no mark runs a hidden command in Fusion (no button, window or message), and ADR-072 allows no second command without Daniel's OK. a) ⭐ allow this one hidden command · b) keep the helper sketch and run Fusion's own Undo (it could undo the engineer's own last step) · c) leave the false "changed" mark. (2026-12-25; first being tried with SR Drawing's one existing command, which would need no answer.)
 
 ## Queue
 
