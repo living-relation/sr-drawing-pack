@@ -187,12 +187,13 @@ def pick(name, n, clear=True):
 
 
 def pick_screw():
-    """Picks the head of the first placed screw."""
+    """Picks a round edge on the head of the first placed screw: the dialog does not take its outer face."""
+    fp = _dialog().fp
     sel = _inputs().itemById('holes')
     sel.clearSelection()
     for occ in adsk.fusion.Design.cast(app.activeProduct).rootComponent.occurrences:
-        for f in occ.bRepBodies.item(0).faces if occ.bRepBodies.count else ():
-            if f.geometry.surfaceType == adsk.core.SurfaceTypes.CylinderSurfaceType and sel.addSelection(f):
+        for e in fp.fh.edges_of(occ.bRepBodies.item(0)) if fp._attr(occ.component, 'kind') == 'screw' else ():
+            if fp.fh.circle(e) and sel.addSelection(e):
                 adsk.doEvents()
                 return {'picked': occ.name, 'dialog': read()}
     return 'no screw'
