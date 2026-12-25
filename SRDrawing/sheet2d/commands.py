@@ -1885,6 +1885,7 @@ def _cmd_update_views(doc, args):
 def _cmd_sheet_metal(doc, args):
     """Answer a sheet metal question (key, value), or just report the state (ADR-158)."""
     from . import flatsheet, formedpart, sheetmetal
+    before = sheetmetal.state(doc.properties)
     if args.get('facts'):
         sheetmetal.set_facts(doc, args['facts'])
     if args.get('step') and sheetmetal.data_of(doc.properties) and (
@@ -1893,6 +1894,7 @@ def _cmd_sheet_metal(doc, args):
         sheetmetal.set_unfolded(doc, unfold_step(args['step'], sheetmetal.state(doc.properties)['k']))
     if args.get('unfold_again'):
         sheetmetal.forget_side(doc)
+    flatsheet.follow_bends(doc, before)
     if args.get('key'):
         sheetmetal.answer(doc, args['key'], args.get('value'))
     if args.get('notes'):

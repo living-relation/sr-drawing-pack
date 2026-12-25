@@ -121,6 +121,8 @@ def update_views(doc, step, workers=None, features=None):
     if weldment.data_of(doc.properties) is not None:      # ADR-161: new lengths and cut angles
         from vieweng.cutlist import cuts_of
         weldment.mark(doc, True, cuts_of(step))
+    from .ownsize import lost as lost_sizes
+    report['lost'] += ['%s (%s)' % (el.get('id'), typed) for _sheet, el, typed in lost_sizes(doc)]      # typed on a size that went (ADR-295)
     report['step_sha256'] = step_fingerprint(step)
     return report
 
