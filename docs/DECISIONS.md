@@ -2074,6 +2074,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   drawn, `partpick.rejoin` looks which part is under each arrow. One that is not on its own BOM item goes to that item's best spot. Its bubble, when the program placed it, goes
   along to a free spot, and so does one that a part now covers; a bubble the engineer placed or dragged keeps its distance from its arrow, and takes a free spot only when a part or the
   edge of the paper is there. The picture of the parts is centred on what shows: before, one end of an exploded view could be cut off it and count as free paper. All in the Rebuild's one undo step. A part that does not show in the view any more: a line in Checks, never a silent arrow.
+  Fixed the same day: when the exploded view's own middle moved with the parts, a bubble the engineer had placed ended up that much off its spot (12 mm in the test). And Checks asked to pick a balloon again that was on its part.
   Tests: `tests/test_balloons_follow_parts.py`.
 
 ## ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD (2026-12-12, Daniel; replaces ADR-130 and ADR-128's view-only mode)
@@ -5806,6 +5807,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - When the view follows its changed face, a callout that now lies on a text, a line or the face goes to the nearest clear place. The others stay where the engineer or the program put them.
   - Checks judges turned words too: `HOLE 45.0` beside a turned view counts like any other text (rule 13a). Before, only level and upright words were looked at.
   - A new view keeps 12 mm free under its name, unless the sheet has no room for that.
+  - Found in the next look (2026-12-25, after release 2):
+    - A hole whose middle is on the edge of its face, or just past it, still goes into that face. At 30 degrees rounding put it outside: a new drawing had a scrap of the outline, no hole places, no angle and nothing in Checks.
+    - An edge drawn up to 0.03 mm off level counts as level. At 30 and at 33 degrees the angle had nothing to be measured from and was left off, on a new drawing too.
+    - After a change the name of the view goes below its hole places again.
+    - Checks says when the angle of such a face, or the places of its holes, are nowhere on the drawing.
 - A view already on a drawing does not move for the free paper; its callouts are looked at when its face or its holes change.
 - Tests: `tests/test_angled_face_changes.py`.
 - Reopen if: a hole that reaches past its face should be drawn cut off at the edge.
