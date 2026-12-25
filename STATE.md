@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: fc65743
-Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, ADR-288. On the integration branch: ADR-289, 290, BOM and approval date (ADR-293, 297, 306, 307), sizes with the decimals typed in Fusion (ADR-295), no sizes on 3D views (ADR-302). Coming: handbuilt-cad's rules 21c, 21d, 80, 81 (they replace the held ADR-286, ADR-287).
+Last_Verified_SHA: a64b68e
+Updated: 2026-12-25 -- Claude Code: on main: all to ADR-285, ADR-288 to 290, 293, 295, 297, 302, 306, 307. On the integration branch: bought parts and big assemblies (ADR-291, 292), one number on two parts (ADR-310). Coming: handbuilt-cad's rules 21c, 21d, 80, 81 (they replace ADR-286, 287).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, ADR-288. On the int
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-307 (typed maker's number in the record), ADR-306 (DATE is the approval date), ADR-295 (sizes print as modeled)
+- Latest_ADR: ADR-310 (one number on two parts), ADR-307 (typed maker's number in the record), ADR-295 (sizes print as modeled)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/slant-views-1224 and living-relation/flat-hole-words-1224 (held, BACKLOG).
 - Question_Counter: Y8
