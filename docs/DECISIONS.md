@@ -5213,6 +5213,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_typed_sizes.py`, `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: Fusion's typed text turns out to follow a setting of the person who opens the file.
 
+## ADR-296: File name, part number and description are three separate properties; a blank Description stops Save to vault (2026-12-24, Daniel; adds to ADR-090, ADR-226)
+- Context: Daniel: "The file name, the part number, the description, all separate properties"; "We shouldn't allow parts to have no description so those things should get flagged so that the file name is fixed in the hub", "Or the property gets fixed". A description that was only in the file name filled the parts list, so nobody saw that Fusion's Description was blank.
+- Decision:
+  - Every part, made or bought, whose Description property is blank stops Save to vault, like a blank part number. One line names them all by the file to open. A description in the file name does not fill the property.
+  - A made part in the open design is fixed in the Rename window: the description comes from its file name, the engineer approves it.
+  - SR Fastener hardware brings its own description. Hardware named by type, size and material (ADR-201) passes too: its name is the description.
+  - A bought part with its own file gets a warning in Checks when the file name lacks the maker's number or says nothing about what it is: one line, five names and a count. It never stops a save and nothing is renamed. Signs a file name cannot hold ("/") do not count.
+  - The file-name rules go by the linked file's own name in the hub (57 files read in 0.01 s on a real machine), not by the name the assembly still shows after a rename.
+  - Words: "name" is only a file name; otherwise part number or description.
+- On that machine 6 of 57 linked files had a blank Description.
+- Rejected: filling the property from the file name without asking (a wrong file name would become the description).
+- Tests: `tests/test_descriptions.py`.
+- Reopen if: a real assembly cannot be saved because of parts Spark cannot edit.
+
 ## ADR-297: The part number tells the BOM's parts apart, not the name (2026-12-24, Daniel; adds to ADR-134)
 - Context: when a model changes, the drawing's rows were matched by name first. Another part that took over a name also took over the maker's number an engineer had typed for the old one.
 - Decision (Daniel): "that different part that shares the name should have a different part number anyway", and "you cannot just look at names because every fastener has the same name you have to look at

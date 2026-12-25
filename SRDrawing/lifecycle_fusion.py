@@ -342,6 +342,7 @@ def component_records(design, known=None):
         source = design if rec['is_root'] else linked.get(rec['id'])
         if source is not None:
             _by_note(rec, source)
+            rec['file_name'] = file_name(source)     # the hub's own: a part's name can stay behind when its file is renamed (ADR-296)
             if not rec['is_root']:
                 rec['from_file'] = raw_file_id(source)      # one number on two files: preflight.clashes (ADR-310)
     if is_copy(design):
@@ -647,6 +648,8 @@ def rename_file(design, new):
     from its file, so the saved file is renamed; assemblies that use it follow by themselves (Fusion links by file id, not
     by name). Fusion shows the new name a moment later (file_renamed). Returns [(old name, problem)]."""
     old = design.rootComponent.name
+    if file_name(design) == new['name'] == old:         # only the description was missing
+        return []
     try:
         doc = design.parentDocument
         if doc.isSaved:
