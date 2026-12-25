@@ -22,7 +22,6 @@ SR Drawing, joined with their full history. Their old repos are archived; nothin
   (dims, lengths, thread, alloy) and `tests/addins/srfastener/test_sources.py` checks at least one row per table.
   Never invent a value; mark an unconfirmed one `TBD`. Regenerate `SRFastener/data/catalog.json` and
   `docs/addins/sr-fastener/SOURCES.md` with `python tools/srfastener/build_catalog.py`; never edit them by hand.
-  It also writes `SRDrawing/sheet2d/pressin.json`, SR Drawing's copy of the press-in numbers (ADR-266).
 - SR Fastener part numbers follow the shop hardware codes only (type code + size + length + finish; washers add the
   outside diameter, nuts carry only size and thread). Never use a McMaster or other vendor number as a part number,
   component name or description; vendor numbers are cited only in `SOURCES.md`. Finishes are `18-8 SS`,
