@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: a562984
-Updated: 2026-12-25 -- Claude Code: release 1 is on main since 4:09 AM ET. For release 2: nothing assumed (301), view only from the vault (303), HB's view and hole rules (304, 308), shop files (311), metal and weld lines (313), shared part numbers (322), Rebuild and balloons (131, 292, 298)
+Last_Verified_SHA: a2b5580
+Updated: 2026-12-25 -- Claude Code: release 1 is on main. For release 2: nothing assumed (301), view only from the vault (303, 409), HB's view and hole rules (304, 308), shop files (311), metal and weld lines (313), steps (314), shared part numbers (322), Rebuild, balloons (131, 292, 298)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -12,7 +12,7 @@ Updated: 2026-12-25 -- Claude Code: release 1 is on main since 4:09 AM ET. For r
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
   arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); every decision in the file up to ADR-317 but ADR-311.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-317, with ADR-311 (shop files made from the model in the same save, release 2); SparkCAD system map (Build plan, Phase 1)
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-317, with ADR-311 (shop files made from the model in the same save, release 2; making them leaves a just saved design unmarked); SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
