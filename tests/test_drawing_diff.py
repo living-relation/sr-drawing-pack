@@ -7,7 +7,7 @@ from sheet2d import drawingdiff
 from sheet2d.commands import execute
 from sheet2d.model import DrawingDocument
 from sheet_metal_sample import drawing, facts
-from test_model_rule import _editor, _width
+from test_model_rule import _editor, _views_done, _width
 
 
 def _says(then, now, same=True):
@@ -121,6 +121,49 @@ def test_on_a_changed_model_the_sizes_moved_and_that_is_no_changed_tolerance(pla
     assert _says(ses.doc, now) == 'tolerance' and _says(ses.doc, now, same=False) == 'clerical'
 
 
+def _hole_u(ses):
+    return next(e for s in ses.doc['sheets'] for e in s['elements'] if e['type'] == 'hole')
+
+
+def test_a_callout_that_goes_is_layout_unless_it_gives_a_thread(plate):
+    ses, _name = plate
+    hole = _hole_u(ses)['id']
+    gone = copy.deepcopy(ses.doc)
+    _drop(gone, hole)
+    assert _says(ses.doc, gone) == 'clerical'
+    then = copy.deepcopy(ses.doc)
+    _item(then, hole)['feature']['thread'] = {'designation': 'M10x1.5', 'class': '6H', 'length': 10.0, 'through': True, 'major': 10.0}
+    assert _says(then, gone) == _says(gone, then) == 'thread'       # the thread is nowhere else for the shop
+    two = copy.deepcopy(then)
+    two['sheets'][-1]['elements'].append(dict(_item(then, hole), id='again'))
+    assert _says(then, two) == 'clerical'
+
+
+def test_a_note_that_points_at_something_else(plate):
+    ses, _name = plate
+    key = ses.doc['notes'][-1]['key']
+    edge = {'kind': 'edge', 'u': 0.0, 'v': 10.0, 'a': [0.0, 40.0], 'b': [0.0, 0.0], 't': 0.25}
+    flag = {'id': 'f1', 'type': 'note_flag', 'note_key': key, 'x': 20, 'y': 20, 'ax': 27, 'ay': 160, 'anchors': {'a': edge},
+            'bind': {'view': 'v_top', 'cx': 127.2, 'cy': 185.2, 's': 2.0, 'uc': 50.0, 'vc': 20.0}}
+    then = copy.deepcopy(ses.doc)
+    then['sheets'][0]['elements'].append(flag)
+    slid = copy.deepcopy(then)
+    _item(slid, 'f1').update(x=30, anchors={'a': dict(edge, v=30.0, t=.75, a=edge['b'], b=edge['a'])})
+    assert _says(then, slid) == 'clerical'                           # the same edge
+    other = copy.deepcopy(then)
+    _item(other, 'f1')['anchors'] = {'a': {'kind': 'circle', 'u': 30.0, 'v': 20.0, 'r': 5.0}}
+    more = copy.deepcopy(then)
+    more['sheets'][0]['elements'].append(dict(copy.deepcopy(_item(other, 'f1')), id='f2'))
+    assert [_says(then, d) for d in (other, more, ses.doc)] == ['note'] * 3
+
+
+def test_a_toleranced_size_taken_to_another_side_of_a_hole(plate):
+    ses, name = plate
+    now = copy.deepcopy(ses.doc)
+    _item(now, name)['anchors']['p2']['cond'] = 'max'
+    assert _says(ses.doc, now) == 'tolerance'
+
+
 @pytest.mark.parametrize('new,why', [
     (dict(TAP, designation='M6x0.75'), 'thread'), (dict(TAP, length=12.0), 'thread'), (dict(TAP, left=True), 'thread'),
     (dict(TAP, a=[20, 10, 0], b=[20, 10, 15]), 'thread'), (dict(TAP, **{'class': '5H'}), 'thread'),
@@ -185,3 +228,22 @@ def test_the_answer_is_for_exactly_these_words(plate):
     assert _says(ses.doc, now) == 'note'
     assert drawingdiff.reason_text(None, {}) == 'unknown'
     assert drawingdiff.sentence(['a tolerance', 'a note', 'the finish']) == 'A tolerance, a note and the finish'
+
+
+def test_the_same_model_read_again_changes_nothing(tmp_path, monkeypatch):
+    """A Rebuild, a save, another view scale and moved items: all of it is a decimal."""
+    ses = _editor(tmp_path, monkeypatch)
+    ses.command('add_note', {'text': 'BLACK ANODIZE'})
+    name = _width(ses)
+    ses.command('set_dimension_tol', {'id': name, 'tol': {'kind': 'limits', 'plus': 0.2, 'minus': 0.1}})
+    then = copy.deepcopy(ses.doc)
+    ses.command('save')
+    ses = _editor(tmp_path, monkeypatch, mark='two')
+    ses.command('update_views', {})
+    _views_done(ses)
+    assert _says(then, ses.doc) == 'clerical'
+    front = next(e for e in ses.doc['sheets'][0]['elements'] if e.get('label') == 'FRONT')
+    ses.command('set_view_scale', {'id': front['id'], 'scale': '1:1'})
+    ses.command('drag_view', {'id': front['id'], 'dx': 12, 'dy': 5})
+    ses.command('move_annotation', {'id': name, 'at': {'x': 90, 'y': 260}})
+    assert _says(then, ses.doc) == 'clerical'

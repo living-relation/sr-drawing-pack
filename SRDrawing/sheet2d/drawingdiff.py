@@ -47,7 +47,7 @@ def _where(el, same_model):
         return _saved([el.get('type'), el.get('id')])
     axes = {'h': 'u', 'v': 'v'}.get(el.get('orient'), 'uv')
     return _saved([el.get('view') or (el.get('bind') or {}).get('view'), el.get('type'), el.get('measure'), axes,
-                   sorted(_spot(a, axes) for a in anchors.values()) if anchors else el.get('id')])
+                   sorted(_spot(a, axes) + [a.get('cond') or ''] for a in anchors.values()) if anchors else el.get('id')])
 
 
 def _tolerances(doc, same_model):
@@ -80,8 +80,50 @@ def _tolerance_changed(then, now, same_model):
 
 
 def _block(doc):
-    from .annotate import block_text
-    return block_text(dict(doc.properties, process=None)) if 'process' in doc.properties else block_text(doc.properties)
+    """The tolerance box as it prints."""
+    from .model import resolved_title
+    return resolved_title(doc, doc.sheets[0], 1, len(doc.sheets)).get('tol') if doc.sheets else ''
+
+
+def _target(el):
+    """What a leader's tip is on: the edge or the hole, wherever on it the tip stands."""
+    tip = (el.get('anchors') or {}).get('a') or {}
+    on = sorted([tip['a'], tip['b']]) if tip.get('kind') == 'edge' else [_spot(tip), tip.get('r')]
+    return [(el.get('bind') or {}).get('view') or el.get('view'), [[round(float(v or 0), 2) for v in p] if isinstance(p, list) else p for p in on]]
+
+
+def _pointed(doc):
+    """Every note that points at the model: its words with what the tip is on. A flag at another hole asks for something else."""
+    from .richtext import plain_text
+    notes, out = {n.get('key'): n.get('text') for n in doc.notes}, []
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            if el.get('type') == 'note_flag':
+                out.append([_words(notes.get(el.get('note_key'))), _target(el)])
+            elif el.get('type') == 'text_note' and el.get('anchors'):
+                out.append([_words(plain_text(el.get('paras') or [])), _target(el)])
+    return out
+
+
+def _pointer_moved(then, now):
+    """True when words both drawings have point at something else, or at more or fewer places."""
+    a, b = _pointed(then), _pointed(now)
+    both = {w for w, _on in a} & {w for w, _on in b} | set(_texts(then)) & set(_texts(now))
+    return sorted(_saved(p) for p in a if p[0] in both) != sorted(_saved(p) for p in b if p[0] in both)
+
+
+def _called_threads(doc):
+    """The threads the callouts give. A callout's place and count are layout; the thread itself is not (it is not in the model
+    file, so a drawing without it asks for a plain hole)."""
+    out = set()
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            if el.get('type') == 'hole':
+                own = (el.get('feature') or {}).get('thread')
+                if own or el.get('thread'):
+                    out.add(_saved([own.get(k) for k in ('designation', 'class', 'left')] + [round(float(own.get('length') or 0), 2),
+                                    bool(own.get('through'))] if own else _words(el['thread'])))
+    return out
 
 
 def _process(doc):
@@ -176,6 +218,7 @@ def _words(text):
 
 def _texts(doc):
     """Counter of everything written in words on the drawing: notes, words round a size, names of ordinates."""
+    from .formats import template_for
     from .model import process_text
     from .modelrule import own_of
     from .richtext import plain_text
@@ -191,6 +234,8 @@ def _texts(doc):
                 if el.get('type') in ('dim', 'hole', 'flat_item', 'part_dims', 'part_tables'):
                     out += [target.get(k) for k in ('before', 'after', 'below')]
             out += [e.get('name') for e in el.get('edits') or []]
+    out += [b.get('text') for size in {s.get('size') or 'B' for s in doc.sheets} for more in (False, True)
+            for b in template_for(doc, size, more).get('boxes') or [] if b.get('field') == 'static']
     out = Counter(t for t in map(_words, out) if t)
     out.pop(_words(process_text(doc)[0]), None)         # `_process` has it
     return out
@@ -219,6 +264,8 @@ def compare(then, now, same_model=True):
     released drawing (modelrule.settle done)."""
     out = [name for name, of in (('process', _process), ('weld', _welds), ('hardware', _hardware)) if of(then) != of(now)]
     out += [name for name, changed in (('thread', _thread_changed), ('flat', _flat_changed)) if changed(then, now)]
+    if same_model:      # on another model every place moved, and that is a new letter already
+        out += ['thread'] * (_called_threads(then) != _called_threads(now)) + ['note'] * _pointer_moved(then, now)
     if _tolerance_changed(then, now, same_model) or 'process' not in out and _block(then) != _block(now):
         out.append('tolerance')
     words = []
