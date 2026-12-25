@@ -233,6 +233,7 @@ def _set_family(inputs, level):
 class _Hole:
     """What the dialog knows about the first picked hole. part: the SR screw, nut or washer that was picked instead of
     the hole itself; sizes then come from its thread, never from its width."""
+    unread = False
 
     def __init__(self, hole=None, screw=None, existing=(), part=None):
         self.hole, self.screw, self.existing, self.part = hole, screw, list(existing), part
@@ -343,6 +344,8 @@ def _hole_note(inputs):
         box.text = msg
     except Exception as e:
         box.text = 'Could not read that hole: %s' % e
+        _st.hole = _Hole()
+        _st.hole.unread = True
     _refresh_stack(inputs)
 
 
@@ -676,6 +679,8 @@ def _stack_items(inputs):
 
 def _warnings(inputs, h=None):
     h = h or getattr(_st, 'hole', None) or _Hole()
+    if h.unread:
+        return ['the hole could not be read, so the size is not from it']
     if _st.kind == 'press-in' and _st.code and _st.size and _st.length is not None:
         spec = fc.mount_spec(_st.family(), _st.row(), _st.length)
         hole_mm = (h.dia * 10.0) if h and h.dia else None

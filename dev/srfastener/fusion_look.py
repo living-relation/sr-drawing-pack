@@ -5,7 +5,7 @@ the Fusion lock; answers go to <clone>/_look/<step>.json (never committed) and a
     g = {}; exec(open(r'<clone>\\dev\\srfastener\\fusion_look.py').read(), g); g['step']('holes')
 
 Order: docs, swap_in, holes, stack, smoke, pictures, new_part, then the dialog, close_mine, swap_out. Fusion refuses a script
-while a dialog is open, so everything done in the dialog goes in one list, which runs by itself after the script has ended:
+while a dialog is open, so everything done in the dialog goes in one list, run by one script, and the list ends with cancel or insert:
 
     g['play']('csk', [('dialog', 'screw', 'SFH-M', 'M4', 10), ('pick', 'countersunk', 0), ('cancel',)])
 
@@ -15,7 +15,6 @@ import importlib.util
 import json
 import os
 import sys
-import threading
 import time
 import traceback
 
@@ -226,7 +225,8 @@ def insert():
 
 
 def cancel():
-    return ui.commandDefinitions.itemById('SelectCommand').execute()
+    """Not by starting Select: Fusion then runs the open command first, and places the screw."""
+    return ui.terminateActiveCommand()
 
 
 def placed():
@@ -258,31 +258,13 @@ def step(name, *args, **kw):
     return text
 
 
-class _Tick(adsk.core.CustomEventHandler):
-    def notify(self, args):
-        todo = KEEP['play']
-        if todo['steps']:
-            name, *rest = todo['steps'].pop(0)
-            text = '%s %s\n%s' % (name, rest, step(name, *rest))
-        elif not todo['done']:
-            todo['done'], text = True, 'END'
-        else:
-            return
-        with open(todo['log'], 'a', encoding='utf-8') as f:
-            f.write(text + '\n')
-
-
-def play(name, steps, every=2.0):
-    """Runs the steps one by one from Fusion's own event loop, `every` seconds apart, dialog open or not."""
-    if KEEP.get('play') and not KEEP['play']['done']:
-        raise RuntimeError('the last list is still running')
-    app.unregisterCustomEvent('srfLookTick')
-    KEEP['play'] = {'steps': list(steps), 'done': False, 'log': os.path.join(OUT, name + '.log')}
-    KEEP['tick'] = _Tick()
-    app.registerCustomEvent('srfLookTick').add(KEEP['tick'])
-
-    def beat(count):
-        for _ in range(count):
-            time.sleep(every)
-            app.fireCustomEvent('srfLookTick')
-    threading.Thread(target=beat, args=(len(steps) + 1,), daemon=True).start()
+def play(name, steps):
+    """Runs the steps one after another in this one script, with time for Fusion's own events in between."""
+    with open(os.path.join(OUT, name + '.log'), 'a', encoding='utf-8') as f:
+        for do, *rest in list(steps) + [('docs',)]:
+            f.write('%s %s\n%s\n' % (do, rest, step(do, *rest)))
+            f.flush()
+            for _ in range(20):
+                adsk.doEvents()
+                time.sleep(0.05)
+        f.write('END\n')

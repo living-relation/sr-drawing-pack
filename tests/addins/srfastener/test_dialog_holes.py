@@ -131,6 +131,20 @@ def test_a_pick_that_is_no_hole(dialog):
     assert inputs['holeinfo'].text.startswith('The first pick is not on a hole.') and sr._st.size == 'M3'
 
 
+def test_a_hole_that_cannot_be_read_is_not_called_a_match(dialog, monkeypatch):
+    sr, inputs = dialog
+    inputs.pick(rim(part('chamfered and tapped')))
+    changed(sr, inputs, 'holes')
+    assert inputs['warn'].text == 'Hardware matches.'
+
+    def broken(*args):
+        raise RuntimeError('no answer from Fusion')
+    monkeypatch.setattr(sr.fp, 'read_hole', broken)
+    changed(sr, inputs, 'holes')
+    assert inputs['holeinfo'].text == 'Could not read that hole: no answer from Fusion'
+    assert inputs['warn'].text == 'Check: the hole could not be read, so the size is not from it'
+
+
 def test_only_hole_walls_light_up(dialog):
     sr, _inputs = dialog
     body = part('counterbored')
