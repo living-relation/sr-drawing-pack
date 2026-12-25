@@ -70,6 +70,7 @@ READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
                      'open_vault_window', 'vault_items', 'model_opening')
 NOTHING_NEW = 'Nothing changed in the model.'
+NOT_SHOWN = 'The model changed, but nothing that this drawing shows.'
 TITLE_WORDS = {'pn': 'part number', 'title': 'description', 'material': 'material'}      # the title block's, from the model
 SKETCH_NEW = 'The "Cut file" sketch changed.'       # the shape did not (ADR-319)
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
@@ -301,15 +302,19 @@ class Session(object):
         from generate_sheet import _belongs, start_step_copy
         if (self.path or '') != drawing or self.view_only():
             return {'problem': 'Another drawing was opened meanwhile. Click Rebuild again.'}
-        before, made_from, shop = copy.deepcopy(self.doc), copy.deepcopy(self._made_from()), self._shop()
+        from srdp_lifecycle.part_numbers import shared_notes
+        before, made_from, shop, stamp = copy.deepcopy(self.doc), copy.deepcopy(self._made_from()), self._shop(), self.read_stamp()
         if self.path:
             _belongs(folder, self.path)
         if not self.new_read(folder, self.path):
             return {'problem': 'The model from Fusion could not be read. Click Rebuild again.'}
         start_step_copy(folder)
-        said = [self._rebuild_step(before, made_from), self._shop_news(shop)]
+        said = [self._rebuild_step(before, made_from), self._shop_news(shop)] + \
+            [text for _name, text in shared_notes((self.read_work or {}).get('records') or [])[:1]]        # a number that is not taken
         self._look_at_rev()
-        return {'said': ' '.join(t for t in said if t and not (t in (NOTHING_NEW, SKETCH_NEW) and said[1]))}
+        if said[0] == NOTHING_NEW and stamp and self.read_stamp() not in ('', stamp):
+            said[0] = NOT_SHOWN
+        return {'said': ' '.join(t for t in said if t and not (t in (NOTHING_NEW, NOT_SHOWN, SKETCH_NEW) and any(said[1:])))}
 
     def _shop_news(self, was):
         """What this read did for the part's shop file, when that is news (ADR-311): a sketch named "Cut file" changes nothing
