@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: a2b5580
-Updated: 2026-12-25 -- Claude Code: for release 2: nothing assumed (301), view only from the vault (303, 409), HB's view and hole rules (304, 308, 305, 309, 320), shop files (311), metal and weld lines (313), steps (314), shared part numbers (322), Rebuild, balloons (131, 292, 298)
+Updated: 2026-12-25 -- Claude Code: for release 2: nothing assumed (301), view only from the vault (303, 409), HB's view and hole rules (304, 308, 305, 309, 320, 323), shop files (311), metal and weld lines (313), steps (314), shared part numbers (322), Rebuild, balloons (131, 292, 298)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-25 -- Claude Code: for release 2: nothing assumed (301), view o
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-320 (angled flanges fully sized), ADR-309 (each hole called out once), ADR-305 (a view square to each angled face with holes)
+- Latest_ADR: ADR-323 (extension lines may cross), ADR-320 (angled flanges fully sized), ADR-309 (each hole called out once)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use for release 2).
 - Question_Counter: Y8
