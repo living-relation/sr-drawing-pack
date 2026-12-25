@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: d963d02
-Updated: 2026-12-25 -- Claude Code: release 1 (parts, BOM, sizes from the model) is on main since 4:09 AM ET. For release 2: nothing assumed (301); sheet metal and weld lines from the model or engineer (313); HB's view and hole rules (304); no writing to a part number another file shares (322)
+Last_Verified_SHA: 61ef851
+Updated: 2026-12-25 -- Claude Code: release 1 is on main since 4:09 AM ET. For release 2: nothing assumed (301); sheet metal and weld lines from the model or engineer (313); HB's view and hole rules (304); no writing to a part number another file shares (322); a big machine's view takes a quarter less memory (186)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
