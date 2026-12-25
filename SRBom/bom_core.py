@@ -135,10 +135,25 @@ def write_xlsx(path, rows, sheet='BOM', columns=None):
     return path
 
 
+FIELDS = {'part_number': 'part number', 'mfr_pn': 'MFR P/N', 'all': 'every change'}
+SAID = 5        # lines the message box names; the rest is in the report file
+
+
+def not_written(blocked, most=SAID):
+    """What could not be written and why, for the message box: one line for each part and reason. blocked: as in `report`."""
+    found = {}
+    for name, field, why in blocked:
+        found.setdefault((name, why), []).append(FIELDS.get(field, field))
+    lines = ['%s (%s): %s' % (name, ', '.join(dict.fromkeys(fields)), why) for (name, why), fields in found.items()]
+    if len(lines) > most:
+        lines[most:] = ['%d more in the report file.' % (len(lines) - most)]
+    return lines
+
+
 def report(rows, blocked, missing=(), checks=()):
     """blocked: [(name, field, reason)]; missing: [(row, what it lacks)]; checks: lines on what to put right."""
     lines = ['SR BOM report', '', 'Parts: %d rows, %d pieces' % (len(rows), sum(int(r.get('qty') or 0) for r in rows))]
-    lines += ['', 'Blocked (%d):' % len(blocked)] + ['  %s: %s - %s' % b for b in blocked]
+    lines += ['', 'Blocked (%d):' % len(blocked)] + ['  %s: %s - %s' % (name, FIELDS.get(field, field), why) for name, field, why in blocked]
     lines += ['', 'Checks (%d):' % len(checks)] + ['  %s' % c for c in checks]
     lines += ['', 'Still empty (%d):' % len(missing)] + ['  Item %s, %s: %s' % (r['item'], r['name'], what) for r, what in missing]
     return '\n'.join(lines) + '\n'

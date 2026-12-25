@@ -33,3 +33,5 @@ If no design is open, the add-in asks you to open one first. If a part's Fusion 
 
 - Linked (external) components cannot be edited here; the report tells you to edit them in their own design.
 - A material must match a library name exactly, or it is reported as blocked.
+- The message after **Apply + export** names each part that was not written and why (five at most, the rest is in the report). A copied file that
+  just got its own part number takes the other cells a minute later: open SR BOM again and type them again.
