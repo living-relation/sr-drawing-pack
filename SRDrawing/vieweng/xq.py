@@ -3008,6 +3008,7 @@ class _Depth(object):
                     image[y0:y0 + th, x0:x0 + tw] = self._tile(
                         toward, right, up, ext_r, ext_u, width, height, x0, y0, tw, th)
         picture = self.shade(toward, right, up, ext_r, ext_u, width, height) if shaded else None
+        self.win.Finalize()     # its memory is not held while the lines are made; the next view opens it again (ADR-186)
         return (image, *self._mapper(toward, right, up, ext_r, ext_u, width, height), picture)
 
     def shade(self, toward, right, up, ext_r, ext_u, width, height):
@@ -3081,7 +3082,7 @@ class _Depth(object):
         matrix = cam.GetCompositeProjectionTransformMatrix(width / float(height), -1, 1)
         M = np.array([[matrix.GetElement(i, j) for j in range(4)] for i in range(4)])
 
-        def to_win(pts):
+        def part(pts):
             ext = np.empty((len(pts), 4))  # the same array np.c_[pts, ones] makes, without its slow indexing
             ext[:, :3] = pts
             ext[:, 3] = 1.0
@@ -3091,9 +3092,17 @@ class _Depth(object):
                     (ndc[:, 1] + 1) / 2 * height - 0.5,
                     (ndc[:, 2] + 1) / 2)
 
+        def to_win(pts):
+            if len(pts) <= SAMPLES_AT_ONCE:
+                return part(pts)
+            return tuple(np.concatenate(axis) for axis in zip(*(part(pts[s]) for s in _slices(len(pts)))))
+
         dz = 1.0 / (4 * self.radius)
         px = 2 * scale / height
         return to_win, dz, px
+
+
+SAMPLES_AT_ONCE = 1000000   # the front view of a real machine has 14 million: tested in one go they took 1.6 GB (2026-12-24)
 
 
 # The nearest depth in each pixel's 3 x 3 block, made once per depth picture when enough samples are tested against
@@ -3126,9 +3135,17 @@ def _near_max(image, count):
     return entry[1]
 
 
+def _slices(count):
+    """Slices of at most SAMPLES_AT_ONCE that cover `count` samples."""
+    return [slice(i, i + SAMPLES_AT_ONCE) for i in range(0, count, SAMPLES_AT_ONCE)]
+
+
 def _visible(points, image, to_win, tol, win=None):
     """True per sample in front of (or on) the depth picture. win: to_win(points) when the caller has it."""
     import numpy as np
+    if len(points) > SAMPLES_AT_ONCE:       # each sample is judged by itself, so the answer is the same (ADR-186)
+        return np.concatenate([_visible(points[s], image, to_win, tol, win=win and tuple(w[s] for w in win))
+                               for s in _slices(len(points))])
     height, width = image.shape
     x, y, z = win if win is not None else to_win(points)
     xi = np.clip(np.rint(x).astype(int), 0, width - 1)
