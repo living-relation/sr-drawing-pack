@@ -134,6 +134,11 @@ class Lock(object):
         here = lifecycle_fusion.file_id(design)
         return bool(saved and here and saved != here) and not lifecycle_fusion.file_note(design)['ok']
 
+    def is_item(self, design, number):
+        """True when this design is that vault item itself, not a copy of it (ADR-298)."""
+        found, copy = self.identity(design)
+        return found == number and not copy and not self._other_file(design, self.states.get(number)[0])
+
     # ---- for the SR Drawing click ----
     def locked(self, design):
         """Why SR Drawing may not write numbers or names into this design, or ''. Asks sparkCAD now."""

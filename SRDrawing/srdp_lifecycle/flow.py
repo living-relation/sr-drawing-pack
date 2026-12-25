@@ -126,8 +126,7 @@ def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=N
             out['f3d'] = export_f3d(os.path.join(folder, name + '.f3d'))
         except Exception as e:  # noqa: BLE001
             out['f3d_problem'] = _first_line(e)
-            out['problems'].append('The F3D of the model was not written (%s). sparkCAD needs it: click SR Drawing in '
-                                   'Fusion again' % out['f3d_problem'])
+            out['problems'].append('The F3D of the model was not written (%s). sparkCAD needs it: click Rebuild' % out['f3d_problem'])
     return out
 
 
@@ -272,7 +271,7 @@ def built_blockers(records):
     if not records:
         return []
     root, out = records[0], []
-    out += ['Fusion preference not in place: %s. Set it in Fusion, then click SR Drawing again' % line
+    out += ['Fusion preference not in place: %s. Set it in Fusion, then click Rebuild' % line
             for line in root.get('settings_missing') or []]
     if root.get('configured'):
         out.append('%s: this file has configurations. The vault takes one design per file: save each configuration '
@@ -313,7 +312,7 @@ def f3d_blockers(work):
         return []
     lost = work.get('f3d') and not os.path.isfile(work['f3d'])
     why = work.get('f3d_problem') or ('the file is gone' if lost else '')
-    return ['The F3D of the model was not written (%s). Click SR Drawing in Fusion again' % why] if why else []
+    return ['The F3D of the model was not written (%s). Click Rebuild' % why] if why else []
 
 
 def fix_note(work):
@@ -342,7 +341,7 @@ def handover_record(work):
                     model_sha256=ho.model_fingerprint(step))
     records = work.get('records') or []
     if not records:
-        raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion and click SR Drawing')
+        raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion, then click Rebuild')
     blockers = vault_blockers(work)
     if blockers:
         raise package.PackageError('fix this in Fusion, then click SR Drawing again and approve the names and '
@@ -350,7 +349,7 @@ def handover_record(work):
     step, bom = work.get('step'), work.get('bom_json')
     if not step or not os.path.isfile(step):
         raise package.PackageError('the STEP for the vault was not written when the drawing was made; '
-                                   'click SR Drawing in Fusion again')
+                                   'click Rebuild')
     kids, size = [], None
     if bom and os.path.isfile(bom):
         with open(bom, encoding='utf-8') as f:

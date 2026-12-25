@@ -128,7 +128,7 @@ def _resolve(d, units):
             'text': 'The model fails %d sheet metal check%s. The drawing never changes the model. What do you want to '
                     'do?' % (len(st['problems']), '' if len(st['problems']) == 1 else 's'),
             'list': [problem_text(p, units) for p in st['problems']],
-            'choices': [['fix', 'Fix the model in Fusion, then click SR Drawing again'],
+            'choices': [['fix', 'Fix the model in Fusion, then click Rebuild'],
                         ['draft', 'Print a marked draft that shows each problem'],
                         ['override', 'Draw it as modeled, with no tolerances or standards']]})
         st['mode'] = mode or 'draft'        # unanswered: never looks releasable
@@ -375,14 +375,14 @@ def release_problems(props):
             ASKED[q['key']] for q in st['questions'] if not q['answer'] and q['key'] != 'mode')]
     if not st['flat']:
         why = st['unfolded'].get('error')
-        return ['%s; in Fusion use Create Flat Pattern, save, and click SR Drawing again' % (
+        return ['%s; in Fusion use Create Flat Pattern, then click Rebuild' % (
             'the bent model cannot be laid flat (%s)' % why if why else 'the model has no flat pattern')]
     unsaid = [r for r in st['hardware'] if r['pts'] and not r['side']]
     if unsaid:
         return ['say which face %s is pressed into, as the flat pattern shows it: on the Sheet tab, pick Pressed into (asked again when a changed flat pattern may show the other face)' %
                 ', '.join(r['pn'] for r in unsaid)]
     if st['problems']:
-        return ['the model fails %d sheet metal check(s) and this is %s; fix the model and click SR Drawing again, or accept each one as designed' % (
+        return ['the model fails %d sheet metal check(s) and this is %s; fix the model and click Rebuild, or accept each one as designed' % (
             len(st['problems']), 'an as-modeled drawing' if st['mode'] == 'override' else 'a draft')]
     return []
 
