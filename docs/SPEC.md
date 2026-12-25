@@ -140,7 +140,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - No flat pattern in Fusion: the blank is worked out from the bent model, or the drawing says why it cannot be. With one, the two are compared (ADR-268).
   The sheet names each bend location, says when 0,0 is off the metal and which side it shows, and prints sizes as other drawings do, the bend allowance and deduction one place finer (ADR-273, ADR-295).
   MATERIAL prints the model's own words; a radius nobody read prints NOT READ and a K the model did not give is marked assumed (ADR-313).
-  Every size prints with the decimals typed in Fusion, else the model's exact number, else 1 place in mm and 2 in inches; nothing is added (ADR-295).
+  Every size prints with the decimals typed in Fusion, else the model's exact number, else 1 place in mm and 2 in inches (ADR-295). A place on a flat pattern that depends
+  on a bend always prints those normal places. The engineer can add zeros to any one size for a tighter row of the tolerance block; the number stays the model's (ADR-326).
   When nobody can tell the side, the editor asks; until it is stated, bend directions print a dash (ADR-274).
 
 ### BOM

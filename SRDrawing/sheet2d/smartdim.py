@@ -431,8 +431,12 @@ def cmd_place_center_mark(doc, args):
 
 
 def cmd_set_dimension_units(doc, args):
-    """A dimension's alternate unit (ISO style, in brackets after the value) and decimals: alt_units 'mm', 'in'
-    or null (none); alt_decimals and decimals null for the default."""
+    """A dimension's alternate unit (ISO style, in brackets after the value): alt_units 'mm', 'in' or null (none), with its
+    alt_decimals, null for the default. decimals: `_set_decimals`, on any size."""
+    if 'decimals' in args:
+        text = _set_decimals(doc, args)
+        if not any(k in args for k in ('alt_units', 'alt_decimals')):
+            return {'id': args['id'], 'text': text, 'decimals': args['decimals']}
     _s, el = find_element(doc, args.get('id'))
     if el is None or el.get('type') != 'dim':
         raise ValueError('no dimension %r' % args.get('id'))
@@ -442,18 +446,68 @@ def cmd_set_dimension_units(doc, args):
             el.pop('alt_units', None)
         else:
             el['alt_units'] = units_of(args['alt_units'])
-    for key in ('alt_decimals', 'decimals'):
-        if key in args:
-            if args[key] in (None, ''):
-                el.pop(key, None)
-            else:
-                d = int(args[key])
-                if not 0 <= d <= 6:
-                    raise ValueError('%s must be 0 to 6' % key)
-                el[key] = d
+    if args.get('alt_decimals') not in (None, ''):
+        d = int(args['alt_decimals'])
+        if not 0 <= d <= 6:
+            raise ValueError('alt_decimals must be 0 to 6')
+        el['alt_decimals'] = d
+    elif 'alt_decimals' in args:
+        el.pop('alt_decimals', None)
     from .render import dimension_text
     return {'id': el['id'], 'text': dimension_text(doc, _s, el), 'alt_units': el.get('alt_units'),
             'alt_decimals': el.get('alt_decimals'), 'decimals': el.get('decimals')}
+
+
+MOST = 5                # decimals: a model length is kept to 0.00001 mm
+
+
+def _set_decimals(doc, args):
+    """The decimals the engineer asks for on one number of any size, to pick a tighter row of the tolerance block (handbuilt-cad
+    DRAWING-RULES 50c, ADR-326): None for the model's own. Returns the size as it prints now. Fewer than the model's own would take a zero
+    away or change the size, so that is refused with the model's size named."""
+    from . import ownsize
+    el, h, part, text, change = _number(doc, args)
+    asked = None if args['decimals'] in (None, '') else int(args['decimals'])
+    if asked is not None and not ownsize.takes_zeros(part):
+        raise ValueError('%s takes no added zeros' % part[1])
+    if asked is not None and not 0 <= asked <= MOST:
+        raise ValueError('decimals must be 0 to %d' % MOST)
+    put = lambda n: change(lambda target: ownsize.set_decimals(target, part[0], n))
+    was = ownsize.tol_of(ownsize.find(el, h['k'], h['p']) if h else el, part[0])
+    change(lambda target: ownsize.set_tol(target, part[0], None))       # limits print no size: it is read without them
+    put(None)
+    plain = text()
+    if asked is not None:
+        put(asked)
+        if text() == plain:         # the model's own already, or fewer
+            put(asked + 1)
+            fewer = text() == plain
+            put(asked)
+            if fewer:
+                raise ValueError('the model\'s size is %s: a decimal can only be added, never taken away. Change the size in the model' % plain.replace('\n', ' / '))
+    change(lambda target: ownsize.set_tol(target, part[0], was))
+    return text()
+
+
+def _number(doc, args):
+    """(item, the size as noted or None, the part, text(), change(fn)) of the number the args name: change applies fn to what
+    holds the engineer's own tolerance and decimals."""
+    from . import ownsize
+    sheet, el, h = _sized(doc, args.get('id'))
+    parts = h['parts'] if h else size_parts(doc, el)
+    part = next((p for p in parts if p[0] == (args.get('part') or parts[0][0])), None)
+    if part is None:
+        raise ValueError('that size has no number %r' % args.get('part'))
+
+    def text():
+        return ownsize.resolve(doc, h['id'])[2]['text'] if h else _text_of(doc, sheet, el)
+
+    def change(fn):
+        if h:
+            ownsize.put(el, h, fn)
+        else:
+            fn(el)
+    return el, h, part, text, change
 
 
 def cmd_set_dimension_tol(doc, args):
@@ -463,11 +517,7 @@ def cmd_set_dimension_tol(doc, args):
     dev, limits, basic, ref or an ISO 286 fit."""
     from . import ownsize
     from .annotate import normalize_tol
-    sheet, el, h = _sized(doc, args.get('id'))
-    parts = h['parts'] if h else size_parts(doc, el)
-    part = next((p for p in parts if p[0] == (args.get('part') or parts[0][0])), None)
-    if part is None:
-        raise ValueError('that size has no number %r' % args.get('part'))
+    el, _h, part, text, change = _number(doc, args)
     tol = normalize_tol(args.get('tol'))
     if tol is not None:
         if tol['kind'] == 'basic' and (part[2] or el['type'] != 'dim' or el.get('measure') == 'chamfer'):
@@ -475,14 +525,7 @@ def cmd_set_dimension_tol(doc, args):
         if tol['kind'] == 'fit' and part[2]:
             raise ValueError('a fit is for sizes, not angles')
 
-    def text():
-        return ownsize.resolve(doc, h['id'])[2]['text'] if h else _text_of(doc, sheet, el)
-
-    def put(value):
-        if h:
-            ownsize.put(el, h, lambda own: ownsize.set_tol(own, part[0], value))
-        else:
-            ownsize.set_tol(el, part[0], value)
+    put = lambda value: change(lambda target: ownsize.set_tol(target, part[0], value))
     put(None)
     plain = text()
     put(tol)
