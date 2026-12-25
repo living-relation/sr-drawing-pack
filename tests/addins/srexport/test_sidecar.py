@@ -351,6 +351,10 @@ def test_a_typed_number_keeps_its_end_zeros_and_a_formula_is_not_one():
     assert core.typed_number('.250', 'in') == (6.35, 'in', 3) and core.typed_number('1/4 in', 'in') is None
     assert core.typed_number('10', 'mm') == (10.0, 'mm', 0) and core.typed_number('22.5 deg', 'deg') == (22.5, 'deg', 1)
     assert [core.typed_number(t, 'mm') for t in ('', None, 'width / 2', '2 * 5 mm', '.')] == [None] * 5
+    # what Fusion fills in by itself in an inch design: hole and thread depth, countersink, extrude, a dragged size (ADR-295)
+    for text in ('0.3937007874 in', '.3937008000 in', '0.1968503937', '3.937007874 in', '39.37007874 in', '12.3456789 mm', '81.9999999998 deg'):
+        assert core.typed_number(text, 'in') is None, text
+    assert core.typed_number('.015625', 'in') == (.396875, 'in', 6)         # 1/64, typed
     assert [core.typed_kind(*a) for a in (('SketchDiameterDimension', ''), ('SketchRadialDimension', ''), ('HoleFeature', 'HoleDepth'),
                                           ('SketchAngularDimension', ''), ('ExtrudeFeature', 'AlongDistance'))] == [
         'diameter', 'radius', 'depth', 'angle', 'distance']
