@@ -217,7 +217,7 @@ def off_the_assembled_view(doc, step=None):
 def _to_the_flat_views(doc, step):
     """The drawing with the assembled view's leftover automatic balloons on the front, top or right view where the part
     shows. A view that cannot be read (no lines yet, no part picture) is passed over."""
-    from sheet2d.partpick import _frame, leader_tips, link_for, parts_shown
+    from sheet2d.partpick import leader_tips, parts_shown
     sid = doc['sheets'][0]['id']
 
     def autos(view):
@@ -250,13 +250,7 @@ def _to_the_flat_views(doc, step):
         tips = dict(has, **{key: {'x': tip['x'], 'y': tip['y']} for key, tip in new.items()})
         doc = execute(doc, 'auto_balloons', {'sheet': sid, 'view': vid, 'tips': tips, 'layout': 'square',
                                              'skip_untargeted': True})['document']
-        drawing = DrawingDocument.from_dict(doc)
-        _sheet, el = links.find_view(doc, vid)
-        to_view, _to_sheet = _frame(drawing, el, geom)
-        for item in autos(vid):
-            if item['bom_key'] in new:
-                u, v = to_view(float(item['ax']), float(item['ay']))
-                item['link'] = link_for(drawing, el, geom, new[item['bom_key']]['solid'], u, v)
+        tie(doc, vid, new)
     return doc
 
 
@@ -319,7 +313,7 @@ def finish(doc, vid, parts):
     from sheet2d.annotate import view_caption
     from sheet2d.canvas import VIEW_CAPTION_H
     from sheet2d.model import find_element, size_of
-    from sheet2d.partpick import _frame, leader_tips, link_for
+    from sheet2d.partpick import leader_tips
     from sheet2d.viewsheet import CAPTION_ROOM, STD_SCALES
     sheet, el = links.find_view(doc, vid)
     mark = el.pop(MARK)
@@ -350,12 +344,18 @@ def finish(doc, vid, parts):
         return doc
     wish = {'sheet': sheet['id'], 'view': vid, 'tips': rows, 'layout': 'square', 'skip_untargeted': True}
     doc = _clear_caption(execute(doc, 'auto_balloons', wish)['document'], vid, wish)
-    drawing = DrawingDocument.from_dict(doc)
-    _s, el = links.find_view(doc, vid)
-    to_view, _to_sheet = _frame(drawing, el, geom)
-    for sheet in doc['sheets']:
-        for item in sheet.get('elements') or []:
-            if item.get('type') == 'balloon' and item.get('view') == vid:
-                u, v = to_view(float(item['ax']), float(item['ay']))
-                item['link'] = link_for(drawing, el, geom, rows[item['bom_key']]['solid'], u, v)
+    tie(doc, vid, rows)
     return doc
+
+
+def tie(doc, vid, rows):
+    """The program's balloons of view `vid` on the BOM items of `rows` {BOM row: its leader tip}, each tied to its part."""
+    from sheet2d.partpick import _frame, link_for
+    drawing = DrawingDocument.from_dict(doc)
+    sheet, el = links.find_view(doc, vid)
+    geom = view_geometry(el['geom'])
+    to_view, _to_sheet = _frame(drawing, el, geom)
+    for item in sheet['elements']:
+        if item.get('type') == 'balloon' and item.get('view') == vid and item.get('auto') and item['bom_key'] in rows:
+            u, v = to_view(float(item['ax']), float(item['ay']))
+            item['link'] = link_for(drawing, el, geom, rows[item['bom_key']]['solid'], u, v)
