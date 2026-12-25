@@ -104,6 +104,19 @@ def test_balloon_on_a_part_of_a_normal_view_takes_its_bom_item(boxes, tmp_path, 
         ses.command('balloon_part', {'view': made['id'], 'x': 5.0, 'y': 5.0})
 
 
+def test_a_balloon_goes_beside_the_automatic_ones(boxes, tmp_path, monkeypatch):
+    ses = _session(boxes, tmp_path, monkeypatch)
+    ses.panel.start(wait=True)
+    made = ses.command('place_model_view', {'view': 'trimetric', 'x': 200.0, 'y': 150.0})
+    x, y = _point_on(ses, made['id'], 0)
+    tips = {ses.doc['bom'][0]['key']: {'x': x, 'y': y}}
+    ses.doc = execute(ses.doc, 'auto_balloons', {'sheet': ses.doc['sheets'][0]['id'], 'view': made['id'], 'tips': tips, 'skip_untargeted': True})['document']
+    x, y = _point_on(ses, made['id'], 1)
+    mine = _balloon(ses, ses.command('balloon_part', {'view': made['id'], 'x': x, 'y': y})['id'])
+    auto = next(e for e in ses.doc['sheets'][0]['elements'] if e['type'] == 'balloon' and e.get('auto'))
+    assert np.hypot(mine['x'] - auto['x'], mine['y'] - auto['y']) > 10.0
+
+
 def test_balloon_on_an_exploded_view_follows_its_part_when_the_steps_change(boxes, tmp_path, monkeypatch):
     from drawing_editor import links
     from sheet2d.partpick import part_at

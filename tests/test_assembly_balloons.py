@@ -158,3 +158,22 @@ def test_drag_keeps_the_leader_end():
     assert 'data-balloon="b1"' in ses.scene()['svg']
     found = next(el for el in ses.doc['sheets'][0]['elements'] if el.get('id') == 'b1')
     assert found['x'] == 40 and found['ax'] == 190 and found['ay'] == 145
+
+
+def test_a_balloon_line_over_the_parts_list_or_another_balloon_is_told():
+    """ADR-292: seen on a machine of 1,007 solids, where nothing said so."""
+    from sheet2d.layoutcheck import balloon_warnings, bom_rect
+    doc = _sheet()
+    doc, _res = _go(doc, 'bom_from_components', sheet='s1', components=_components())
+    doc, _res = _go(doc, 'auto_balloons', sheet='s1', view='v_trimetric', components=_components()[:3], layout='square')
+    model = DrawingDocument.from_dict(doc)
+    assert balloon_warnings(model) == []
+    from sheet2d.model import layout_bom
+    x0, y0, x1, y1 = bom_rect(layout_bom(model)['segments'][0])
+    one, two = _balloons(model.to_dict())[:2]
+    live = {el['id']: el for el in model.sheets[0]['elements']}
+    live[one['id']].update(x=(x0 + x1) / 2, y=y1 + 30.0, ax=(x0 + x1) / 2, ay=y0 - 1.0)
+    live[two['id']].update(x=(x0 + x1) / 2, y=y1 + 15.0, ax=x1 + 60.0, ay=y1 + 90.0)
+    said = balloon_warnings(model)
+    assert 'sheet 1 view v_trimetric: the leader of balloon 1 runs over the parts list' in said
+    assert 'sheet 1 view v_trimetric: 1 balloon leader(s) run through another balloon' in said
