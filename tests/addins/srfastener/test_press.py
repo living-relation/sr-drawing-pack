@@ -402,3 +402,19 @@ def test_sources_cover_every_press_family():
     for title, reason in pem_press.OMITTED:
         assert title and reason
         assert 'tbd' not in reason.lower()
+
+
+def test_the_closest_pem_hole_gives_the_size():
+    fam = fc.family(CAT, 'S')
+    for mm, size in ((5.41, 'M4'), (5.45, 'M4'), (5.60, 'M4'), (5.30, 'M4'), (4.75, 'M3.5'), (4.60, 'M3.5'), (8.6, 'M6'), (14.3, 'M10')):
+        assert fc.press_size_for(fam, mm / 10) == (size, ''), mm
+    spec = fc.mount_spec(fam, fc.size_row(fam, 'M4'), fc.size_row(fam, 'M4')['lengths'][0])
+    assert any('5.600 mm is 0.190 mm off the PEM hole 5.410 mm' in w for w in fc.press_warnings(spec, 5.60))
+
+
+def test_no_pem_size_is_guessed():
+    fam = fc.family(CAT, 'S')
+    assert fc.press_size_for(fam, 0.422) == (None, 'M2.5 and M3 fit this hole equally well (4.22 mm). Pick the one you want.')
+    assert fc.press_size_for(fam, 0.508) == (None, 'M3.5 and M4 fit this hole equally well (4.75 mm and 5.41 mm). Pick the one you want.')
+    assert fc.press_size_for(fam, 0.7) == (None, 'No PEM size is close to this hole: the closest, M4, takes 5.41 mm. Pick the size yourself.')
+    assert fc.press_size_for(fam, None) == (None, '')
