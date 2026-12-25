@@ -145,6 +145,10 @@ class _Side(object):
         found[0]['settings_missing'] = _settings()       # the model is read with the preferences in place (ADR-213)
         return found
 
+    def number_used(self, number):
+        from srdp_lifecycle.own_record import in_use
+        return in_use(number)
+
     def write_numbers(self, numbers):
         from lifecycle_fusion import write_numbers
         return write_numbers(self.design, numbers, self.known)

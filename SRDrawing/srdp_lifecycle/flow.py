@@ -31,7 +31,7 @@ WORK_FILE = 'srdrawing-work.json'
 WORK_VERSION = 1
 
 
-def auto_part_numbers(records, client, user, write_numbers=None, design_id=''):
+def auto_part_numbers(records, client, user, write_numbers=None, design_id='', used=None):
     """Step 2. Take vault numbers for every made component without one. write_numbers puts them into Fusion; without it
     the caller does that later, part by part (drawing_job).
 
@@ -52,7 +52,7 @@ def auto_part_numbers(records, client, user, write_numbers=None, design_id=''):
     named = rows
     rows = [r for r in rows if r['id'] not in numbers]
     try:
-        taken = part_numbers.request_numbers(rows, client, user) if rows else {}
+        taken = part_numbers.request_numbers(rows, client, user, used) if rows else {}
     except VaultError as e:
         existing.keep_numbers(design_id, getattr(e, 'taken', None))
         return {'numbers': {}, 'problems': problems, 'vault_note': refusal_note(e, rows, kept=bool(design_id))}

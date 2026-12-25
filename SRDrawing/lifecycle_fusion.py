@@ -101,9 +101,27 @@ def settle(design, known=None):
         stamp(design, number, replaces=file_note(design)['ok'] and not is_copy(design))
 
 
-def as_copy(records):
+NUMBERED = 'numbered_in'        # on a component of a copy: the file it got a number of its own in, and that number
+
+
+def note_numbered(design, comp, number):
+    """Note on a part of a copy that this number is its own, not the first model's (as_copy). It names the file, so a copy
+    of the copy does not take it for its own."""
+    from srdp_lifecycle.part_numbers import is_vault_number
+    if is_vault_number(number) and is_copy(design) and file_id(design):
+        _safe(lambda: comp.attributes.add(ATTR_GROUP, NUMBERED, '%s %s' % (file_id(design), number)))
+
+
+def _numbered(design, comp):
+    """The number a part got in this very file, '' when it has none by that note."""
+    file, _space, number = _attr(comp, NUMBERED).rpartition(' ')
+    return number if file and file == file_id(design) else ''
+
+
+def as_copy(records, numbered=None):
     """The records of a Save As copy: the parts in this file still carry the first model's numbers, so they are taken off
-    here (and from the names) and SR Drawing gives new ones. A linked part is its own file and keeps its number."""
+    here (and from the names) and SR Drawing gives new ones. A linked part is its own file and keeps its number, and so does
+    a part that got its number in this copy: numbered = {part id: that number} (typed in SR BOM, for example)."""
     from srdp_lifecycle.part_numbers import is_vault_number, kind_of_number, parse_name
     out = []
     for rec in records:
@@ -111,7 +129,11 @@ def as_copy(records):
         named = parse_name(rec['name']) or {}
         ours = is_vault_number(named.get('pn'))
         number = rec['part_number'] if is_vault_number(rec['part_number']) else named.get('pn') if ours else ''
-        if number and (rec['is_root'] or rec.get('in_file')):
+        if number and number == (numbered or {}).get(rec['id']):
+            rec['numbered_here'] = True
+            if ours and named['pn'] != number:
+                rec['name'] = named['desc'] or 'Copy'       # the first model's number is still in the name
+        elif number and (rec['is_root'] or rec.get('in_file')):
             rec.update(copy_of=number, part_number='', kind_override=rec['kind_override'] or kind_of_number(number))
             if ours:
                 rec['name'] = named['desc'] or 'Copy'
@@ -346,7 +368,7 @@ def component_records(design, known=None):
             if not rec['is_root']:
                 rec['from_file'] = raw_file_id(source)      # one number on two files: preflight.clashes (ADR-310)
     if is_copy(design):
-        found = as_copy(found)
+        found = as_copy(found, {cid: _numbered(design, comp) for cid, comp, is_linked, _around in parts if not is_linked})
     found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'], **built_as(design))
     named = file_name(design)
     if named and named != root.name and (found[0].get('part_number') or '').strip() != root.name:
@@ -619,6 +641,14 @@ def split_keep(design, cid, part):
     comp = comps.get(cid) or next(iter(named or same), None)
     if comp is None:
         raise RuntimeError('the linked part was not found')
+    from srdp_lifecycle.own_record import WAIT
+    if not (part['part_number'] or part['description']):
+        return True
+    shared = shared_by(design, comp, part['part_number'], moved=True)
+    if shared == WAIT:
+        return False
+    if shared:
+        raise RuntimeError(shared)
     kept = True
     for field, value in (('partNumber', part['part_number']), ('description', part['description'])):
         if value and getattr(comp, field) != value:
@@ -666,10 +696,16 @@ def _ask_to_save(design):
     _safe(lambda: design.rootComponent.attributes.add(ATTR_GROUP, 'numbers_written', str(int(time.time()))))
 
 
-def _note_refused(design, is_root, number):
+def _note_refused(design, is_root, number, shared=''):
     """Fusion would not take the number (the file may share it with others): the design's own note carries it, so the
-    drawing and the vault go on with it. Returns what the engineer is told."""
+    drawing and the vault go on with it. shared: why shared_by held the write back; a number that another file has is
+    never noted, or two files would call it their own (ADR-322). Returns what the engineer is told."""
+    from srdp_lifecycle.own_record import OWN_FIRST
     from srdp_lifecycle.part_numbers import UNSHARE
+    if shared and (not is_root or shared.endswith(OWN_FIRST)):
+        return shared
+    if shared:
+        return '%s %s' % (shared, _note_refused(design, is_root, number))
     if not is_root:
         return 'If it shares its part number with another file: ' + UNSHARE
     stamp(design, number, replaces=file_note(design)['ok'] and not is_copy(design))
@@ -686,8 +722,15 @@ def write_numbers(design, numbers, known=None):
         if comp is None:
             problems.append((cid, 'component not found'))
             continue
+        shared = shared_by(design, comp, number)
+        if shared:
+            _forget(known, cid, shared)
+            problems.append((comp.name, 'could not write %s. %s' % (
+                number, _note_refused(design, cid == design.rootComponent.id, number, shared))))
+            continue
         try:
-            comp.partNumber = number
+            if comp.partNumber != number:       # a file that shared its record has it by now
+                comp.partNumber = number
         except Exception as e:
             why = 'a linked component is numbered in its own design'
             if cid == design.rootComponent.id:
@@ -697,11 +740,38 @@ def write_numbers(design, numbers, known=None):
             continue
         _ask_to_save(design)
         kept = _safe(lambda: comp.partNumber)
+        note_numbered(design, comp, kept)
         if known is not None and cid in known:
             known[cid][0] = kept or ''
         if kept != number:
             problems.append((comp.name, 'Fusion did not keep %s. %s' % (number, _note_refused(design, cid == design.rootComponent.id, number))))
     return problems
+
+
+def shared_by(design, comp, number, moved=False):
+    """Why nothing may be written to the part: another file would change too (srdp_lifecycle.own_record, ADR-322).
+    moved: the part had this number inside the assembly before it got a file of its own."""
+    from srdp_lifecycle.own_record import ready
+    from srdp_lifecycle.part_numbers import is_vault_number
+
+    def had():
+        return moved or any(_safe(lambda c=c: c.partNumber, '') == number for c in _in_file(design))
+    top = comp.id == design.rootComponent.id
+    keeps = ('first', 'copy') if moved or (top and is_vault_number(number) and own_number(design) == number) else (
+        ('first',) if is_vault_number(number) and not is_copy(design) else ())
+    return ready(comp, design, number, keeps=keeps, had=had, given=lambda: note_numbered(design, comp, number))
+
+
+def _forget(known, cid, shared):
+    """While Fusion's cloud works on a part, what was read of it before may be the other file's: read it again later."""
+    from srdp_lifecycle.own_record import WAIT
+    if known is not None and shared == WAIT:
+        known.pop(cid, None)
+
+
+def _in_file(design):
+    """The parts that are in this file itself, not linked from another one."""
+    return [c for c in components_by_id(design).values() if c.id == design.rootComponent.id or _linked_design(c) is None]
 
 
 def _why(old, new, e):
@@ -742,12 +812,20 @@ def rename_part(design, cid, new, known=None):
     Fusion reloads those fields when the file's name changes, and drops anything written just before (seen live
     2026-12-21). new['around']: the outer components of an imported part; they take the same name, which Fusion shows
     with " (1)". Returns [(old name, problem)]."""
+    from srdp_lifecycle.own_record import WAIT, on_record
     from srdp_lifecycle.part_numbers import UNSHARE
     comps = components_by_id(design)
     comp = comps.get(cid)
     if comp is None:
         return [(cid, 'component not found')]
     old, is_root = comp.name, cid == design.rootComponent.id
+    shared = shared_by(design, comp, new['number'])
+    _forget(known, cid, shared)
+    if shared and shared != WAIT and is_root and own_number(design) == new['number'] \
+            and _has_anothers(design, new['number'], known) and _safe(lambda: comp.description) == new['description']:
+        return []       # the drawing and the vault go by the design's own note (ADR-210), and nothing else was to be written
+    if shared:
+        return [(old, '"%s" was not written. %s' % (new['name'], _note_refused(design, is_root, new['number'], shared)))]
     try:
         if not is_root:
             comp.name = new['name']
@@ -755,12 +833,13 @@ def rename_part(design, cid, new, known=None):
             comps[outer].name = new['name']
     except Exception as e:
         return [_why(old, new, e)]
-    if is_root and own_number(design) == new['number'] and _has_anothers(design, new['number'], known):
-        return []       # writing it back would give this number to the other file too
+    if is_root and not on_record(design) and own_number(design) == new['number'] and _has_anothers(design, new['number'], known):
+        return []       # writing it back would give this number to the other file too; shared_by could not ask here
     for field, value in (('partNumber', new['number']), ('description', new['description'])):
         _safe(lambda: setattr(comp, field, value))      # read back below: a shared number can be read-only
     _ask_to_save(design)
     kept = [_safe(lambda: comp.partNumber), _safe(lambda: comp.description)]
+    note_numbered(design, comp, kept[0])
     if known is not None:
         known[cid] = [k or '' for k in kept]
     if kept[0] != new['number']:
@@ -813,6 +892,9 @@ def write_material(design, cid, name, replace=False):
     material, default = _find_material(design, name), default_material(design)
     if material is None:
         return [(comp.name, 'Fusion has no material called %s' % name)]
+    shared = shared_by(design, comp, _safe(lambda: comp.partNumber, '') or '')
+    if shared:
+        return [(comp.name, 'the material %s was not written. %s' % (name, shared))]
     try:
         for body in _bodies(comp):
             if replace or (_safe(lambda: body.material.name, '') or '') in ('', default):
