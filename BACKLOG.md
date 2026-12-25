@@ -1,7 +1,7 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-None open.
+- **A9 Delete one made-up test file (2026-12-25, large RTR V2 test):** linked test copies put a "shared part number" mark on Daniel's RTR originals. Deleting the copy of a made-up pair shows whether that takes the mark off. May "SRDP_SCRATCH PAIR H COPY", an empty made-up part, be deleted? It goes to Fusion's trash and can be restored; no design of Daniel's is touched. a) ⭐ yes, only that file · b) no, leave the mark. Nothing in the hub is deleted before the answer.
 
 ## Queue
 
