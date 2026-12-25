@@ -545,20 +545,19 @@ class Session(object):
         self.dirty = True
 
     def balloons_back(self, doc, vid, found):
-        """Balloons whose part is elsewhere in view `vid` now, back on it. The bubble of an automatic one that moved, or that is on a
-        part now, takes a free spot beside it."""
+        """Balloons whose part is elsewhere in view `vid` now, back on it, those partpick.rejoin says with their bubble on a free spot."""
         from sheet2d.partpick import put_back
         drawing = DrawingDocument.from_dict(doc)
         put_back(drawing, vid, found)
         return self._bubbles_clear(drawing.to_dict(), vid, found.get('', ()))
 
     def _bubbles_clear(self, doc, vid, ids):
-        """The automatic balloons `ids` of view `vid`, each with its bubble on a free spot near its part."""
+        """The balloons `ids` of view `vid`, each with its bubble on a free spot near its part."""
         from sheet2d.canvas import balloon_radius
         from sheet2d.model import item_of
         from sheet2d.partpick import balloon_tip
         sheet, el = links.find_view(doc, vid)
-        for b in [b for b in sheet['elements'] if b.get('type') == 'balloon' and b['id'] in ids and b.get('auto') and not b.get('off')]:
+        for b in [b for b in sheet['elements'] if b.get('type') == 'balloon' and b['id'] in ids and not b.get('off')]:
             drawing = DrawingDocument.from_dict(doc)
             x, y = balloon_tip(drawing, b)
             b['x'], b['y'] = self._bubble_spot(doc, sheet['id'], el, x, y, balloon_radius(item_of(drawing, b['bom_key']) or ''), b['id'])
@@ -1977,6 +1976,8 @@ class Session(object):
             del self.undo_stack[-1], self.geom_undo[-2], self.from_undo[-1]
         self.join, self.rebuild_from = False, self.undo_stack[-1]
         self._drawn_from_model(result)
+        if self.explode.planned() and not self.in_batch:        # Rebuild after an undo: the page has planned this model already
+            self._replan_exploded()
 
     def _replan_exploded(self):
         """The page planned the model again: the exploded views take the new plan. After a Rebuild that belongs to the last
