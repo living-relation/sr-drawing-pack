@@ -3716,6 +3716,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - When Fusion shows another vault number for it, nothing is written back (that would change the other file). The editor says which
     number counts and which click takes the file out of the group.
   - When Fusion refuses a number, the design notes it and the drawing and the save go on with it.
+  - A number typed over by hand on the design's own file is told apart from a shared one by the file's note (2026-12-25). Rebuild and Checks then say that it was changed by hand, that the
+    drawing keeps its number, and to put that number back in Fusion's Properties.
   - A design taken out of the group gets its own number written back by the next SR Drawing click.
 - Not used: Fusion's own BOM export and "used in" list; SR Drawing's parts list already has what sparkCAD needs.
 - Limit: built from Autodesk's help and tested with stand-ins, not yet in Fusion. Another file in the group may still show the
@@ -5188,7 +5190,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - One button at the top of the editor, **Rebuild** (Ctrl+B). It replaces Update views. The SR Drawing button in Fusion stays as it is.
   - It asks the SR Tools add-in in the open Fusion to read the design as it stands, saved or not, with the same steps as a click. Properties, BOM and views follow in one undo step.
-    The layout never starts over: places, scales, notes, balloons, typed tolerances and typed maker's numbers stay.
+    Places, scales, notes, balloons, typed tolerances and typed maker's numbers stay.
+  - A model that grew (seen in work Fusion 2026-12-25: two parts added, the views lay on each other, no balloon on the new parts): only where a view now lies on another view, on a
+    table or over the border are the sheet's own views laid out again, smaller only when they no longer fit. An exploded view that outgrew its sheet gets the scale and place a new
+    one gets. An overall size that a longer BOM covers goes to the other side. Every new BOM item gets one balloon, on the exploded view when there is one. What the engineer moved stays: a front, top or right view moved by
+    hand keeps all three where they are (Checks says what lies on what), a 3D view keeps its middle, a balloon its distance from its part. A deleted balloon does not come back.
+  - A balloon that was put back on its part after the model changed goes along when its view is dragged (it stayed behind).
   - Only the drawing's own design is read, known by its Fusion file, else by its open document, else by its part number in sparkCAD. A Save As copy is another design. Not open, not in
     front, a command open, or no Fusion: the editor says what to do. What the last read still had to bring in is done anyway.
   - "The drawing is always generated from the model never the other way around" (Daniel): Rebuild sends the add-in only which design it is about. The add-in writes part numbers, descriptions and
@@ -5210,7 +5217,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   sub-assembly gives it and the design a new mark (logged in work Fusion, always inside the first step), and that counted as the engineer's change. Fusion runs a step in one go, so only a change
   between two steps is the engineer's. One exception: after the names window Fusion gives the design its new file name a second later, between two steps (every new assembly opened with "The model
   changed", 2026-12-25). While SR Drawing waits for that name, the design's own mark may change; a part's mark may not.
-- Tests: `tests/test_rebuild.py`, `tests/test_rebuild_fusion.py`.
+- After a save that stopped because the model changed, Rebuild never says "Nothing changed in the model": when no view, BOM row or property differs it says that nothing this drawing shows changed.
+- Tests: `tests/test_rebuild.py`, `tests/test_rebuild_fusion.py`, `tests/test_grown.py`.
 - Reopen if: engineers want it to rebuild after each save, or the stamp misses a change in real use.
 
 ## ADR-293: The BOM's CSV holds text in every column but ITEM and QTY (2026-12-24, Daniel; adds to ADR-134, ADR-202)
