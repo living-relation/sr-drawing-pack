@@ -23,6 +23,20 @@ def cells(rec):
     return {'part_number': got['pn'], 'description': typed, 'mfr_pn': got['mfr'], 'material': got['mat']}
 
 
+def one_row(rec):
+    """True for a component that holds others and is still one row of a drawing's parts list (Daniel 2026-12-24, ADR-317): a
+    sub-assembly that is its own file, whose parts are on its own drawing, and a bought part of many pieces (ADR-291)."""
+    return bool(rec.get('holds') or rec.get('is_linked') and rec.get('has_children') and not rec.get('is_root'))
+
+
+def material_with(rec, material, inside):
+    """The material cell of a component that holds others: its own when it has a solid of its own, else that of the one part
+    in it, else none. inside: {part id: its material}."""
+    if rec.get('solids') or rec.get('holds'):
+        return material
+    return next(iter(inside.values())) if len(inside) == 1 else ''
+
+
 def tidy(placements, records):
     """The placements as a parts list counts them, each with its cells: the outer shells of an imported part are gone
     (ADR-174), a bought part of many pieces is one part (ADR-291), and a component with nothing in it and no number is
@@ -30,6 +44,14 @@ def tidy(placements, records):
     by_id = {r['id']: r for r in records}
     stands_for = {outer: r['id'] for r in records for outer in r.get('around') or []}
     known = {}
+
+    def materials(nodes):
+        found = {}
+        for n in nodes:
+            if n['own'] or not n['children']:
+                found[n['id']] = n['material']
+            found.update(materials(n['children']))
+        return found
 
     def one(node):
         cid = stands_for.get(node['id'], node['id'])
@@ -44,6 +66,8 @@ def tidy(placements, records):
         children = [] if whole else [c for c in map(one, node['children']) if c]
         if rec.get('empty') and not children and not (got['part_number'] or got['mfr_pn']):
             return None
+        if children:
+            got = dict(got, material=material_with(rec, got['material'], materials(children)))
         return dict(got, children=children)
     return [n for n in map(one, placements) if n]
 
