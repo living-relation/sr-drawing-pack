@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 2cc46dc
+Last_Verified_SHA: 805789b
 Updated: 2026-12-25 -- Claude Code: for release 2: no guesses (301), view only (303), HB (304, 305, 308, 309, 320, 323, 324, 326, 327), shop files (311), welds (313), steps (314), shared numbers, BOM too (322), Rebuild, balloons (131, 205, 292, 298), one rev (318, 319), lighter big views (186)
 
 ## Current Goal
