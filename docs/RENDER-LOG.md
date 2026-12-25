@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-301 · a process prints once it is picked
+- Folder: `2026-12-24-process-once-picked/`: `before-after.png` (a made-up plate whose file name says FDM), `picker.png` (the question with the suggestion marked).
+- Result: no PROCESS note, and TOLERANCES: NOT SET in the block, until Use these is pressed. Drawn in the cloud and in a test browser, not tried in Fusion.
+
 ## 2026-12-25 · ADR-317 · a sub-assembly stays whole in the exploded view
 - Folder: `2026-12-25-sub-assembly-in-one-piece/`: `before-after.png` (a made-up machine: a linked frame of two plates and a screw, a cover with its screw, a block; the real editor page and planner).
 - Result: the frame's plate and screw stay in it with no dotted line; the cover, its screw and the block still move off. "Exploded, every part" is offered beside it. Cloud, not tried in Fusion.

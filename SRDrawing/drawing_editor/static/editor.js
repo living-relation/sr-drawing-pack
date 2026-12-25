@@ -1799,16 +1799,17 @@ function procAsk() {
   var p = scene.process, choices = p.choices.slice();
   procPicked = p.steps.slice();
   procPicked.forEach(function (s) {
-    if (!choices.some(function (c) { return c[0] === s; })) choices.unshift([s, s + (p.text ? '' : ' (from the model)')]);
+    if (!choices.some(function (c) { return c[0] === s; })) choices.unshift([s, s]);
   });
   $('sm-title').textContent = 'How is this part made?';
   $('sm-text').textContent = (p.also ? 'Its cut and bends are set under Sheet metal. Tick what else is done to it.' : 'Tick every step.') +
+    (p.suggested ? ' The suggestion is only a guess from the model: nothing prints until you press Use these.' : '') +
     ' The tolerance block takes the looser value on each row.';
   $('sm-list').innerHTML = '';
   $('sm-choices').innerHTML = choices.map(function (c) {
     var on = procPicked.indexOf(c[0]) >= 0;
     return '<label><input type="checkbox" name="sm-step" value="' + esc(c[0]) + '"' + (on ? ' checked' : '') + '> ' +
-      (on && !p.text ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
+      (on && !p.text ? '\u2b50 ' : '') + esc(c[1]) + (on && !p.text ? ' (suggested)' : '') + '</label>';
   }).join('') + '<label class="step-other">Other <input id="sm-step-other" type="text" autocomplete="off" placeholder="type a step"></label>';
   $('sm-ok').setAttribute('data-key', PROC_KEY);
   $('sm-accept').hidden = true;

@@ -145,7 +145,7 @@ def test_many_bad_names_get_one_line_that_fixes_them_all():
     recs = [{'id': str(i), 'name': 'Lid %d' % i, 'part_number': 'PRT-%04d' % i, 'description': '', 'material': 'PLA',
              'is_root': False, 'has_children': False} for i in (1, 2, 3)]
     work = {'records': recs, 'checks': []}
-    assert flow.flags(work) == ['Click SR Drawing in Fusion again and approve the new names in the window that opens']
+    assert flow.flags(work) == ['Click SR Drawing in Fusion again and approve the new file names in the window that opens']
     linked = [dict(r, is_linked=True) for r in recs]            # renamed in their own designs
     assert flow.fix_note({'records': linked}) == ''
 

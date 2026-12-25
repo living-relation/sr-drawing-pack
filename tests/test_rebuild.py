@@ -217,7 +217,7 @@ def test_a_drawing_never_saved_can_be_rebuilt(tmp_path):
 # ---- when it cannot ----
 def test_a_closed_fusion_and_another_design_are_said_plainly_and_nothing_changes(tmp_path):
     ses, fusion = _open(tmp_path)
-    before = json.dumps(ses.doc, sort_keys=True)
+    before, steps = json.dumps(ses.doc, sort_keys=True), len(ses.undo_stack)     # the helper picked the process
     fusion.gone = True
     said = ses.command('rebuild')['problem']
     assert 'Fusion is not open' in said and ses.doc['properties']['source'] in said
@@ -225,7 +225,7 @@ def test_a_closed_fusion_and_another_design_are_said_plainly_and_nothing_changes
     assert ses.command('rebuild') == {'problem': 'Another design is in front in Fusion.'}
     fusion.refuse = {'busy': True}
     assert ses.command('rebuild') == {'problem': fusion_link.BUSY}
-    assert json.dumps(ses.doc, sort_keys=True) == before and not ses.undo_stack and not ses.rebuild.now
+    assert json.dumps(ses.doc, sort_keys=True) == before and len(ses.undo_stack) == steps and not ses.rebuild.now
 
 
 def test_the_request_says_which_design_and_which_drawing(tmp_path):
