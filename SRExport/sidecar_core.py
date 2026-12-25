@@ -64,6 +64,7 @@ def deg(v_rad, nd=3):
 
 
 _TYPED = re.compile(r'\s*-?\s*(\d*)(?:\.(\d*))?\s*(mm|cm|m|in|ft|deg|"|\')?\s*$')
+_TURNED = re.compile(r'\s*-\s*\(([^()]*)\)\s*$')     # Fusion's own way to turn a typed cut round: '-( 10.00 mm )'
 TYPED_MOST = 6      # decimals nobody goes past by hand (1/64 in has six); Fusion's own fill-ins run to nine or ten
 _TO_MM = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 
@@ -72,7 +73,7 @@ def typed_number(expression, unit):
     """(size in mm or degrees, unit, decimals) of a size typed as a plain number, '2.15 mm', '.250' or '22.5 deg', or None for a
     formula, a fraction or a number Fusion filled in itself, such as a 10 mm depth in an inch design, '0.3937007874 in'. unit:
     the parameter's own, for a number typed with none. End zeros count: 2.150 has three decimals."""
-    m = _TYPED.match(str(expression or ''))
+    m = _TYPED.match(_TURNED.sub(r'\1', str(expression or '')))
     if not m or not (m.group(1) or m.group(2)) or len(m.group(2) or '') > TYPED_MOST:
         return None
     unit = {'"': 'in', "'": 'ft'}.get(m.group(3), m.group(3)) or unit
