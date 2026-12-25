@@ -4,7 +4,7 @@ One view of the blank as the model's flat pattern gives it, plus `flat_item` ele
 model and the engineer's answers at every render (nothing here is stored text):
 
     marks    title, ordinates from the blank's bottom-left 0,0 (a slanted bend line by both ends), bend tags, callouts, numbered problem boxes
-    tables   bend table, clinch hardware table (rule 86b), hole table (more than MAX_CALLED_OUT holes; they then leave the ordinates), rolling
+    tables   bend table, hole table (more than MAX_CALLED_OUT holes; they then leave the ordinates), rolling
              direction arrow, and a draft's numbered problems (rule 99), stacked down the right side
     notes    flat pattern notes
 
@@ -16,7 +16,6 @@ import json
 import math
 
 from . import gauges as G
-from . import pressin as P
 from . import sheetmetal as SM
 from .canvas import DIM_GAP
 from .features import DIA, num
@@ -349,11 +348,10 @@ def _hole_words(st, d, call, own, props, parts):
     gets its numbers, as in `features.hole_note`. call: see `flatface.hole_calls`, None for a hole of which only the size is known."""
     from .features import hole_note
     u = st['units']
-    fixed = None if own.get('tol') or own.get('tols') else next(('%s THRU, %s' % (P.hole_size(r, u), r['tag']) for r in st['hardware'] if P.takes(r, d)), None)
     see = bool(call and call['see'])
-    if fixed or see or call is None:
+    if see or call is None:
         parts.append(('size', 'Hole', False))
-        text = fixed or ownsize.sized(own, 'size', d, u, props, DIA, kind='dia') + ' THRU' + (', SEE %s' % st.get('see', 'SHEET 1') if see else '')
+        text = ownsize.sized(own, 'size', d, u, props, DIA, kind='dia') + ' THRU' + (', SEE %s' % st.get('see', 'SHEET 1') if see else '')
         return '\n'.join(with_own_text(own, [text]))
     lines = hole_note(call['rec'], u, 1, own, props, parts)
     if call['rec'].get('thread'):           # the size to cut first, then the thread
@@ -440,7 +438,7 @@ def _radius_notes(st, el=None, props=None):
         r = ps[0][1]
         key = ('radius', (r, float(inside)), (('size', 'Radius', False),))
         own = ownsize.find(el, *key[:2])
-        text = '%s%s %s' % ('%dX ' % len(ps) if len(ps) > 1 else '', ownsize.sized(own, 'size', r, st['units'], props, 'R'), 'INSIDE' if inside else 'OUTSIDE')
+        text = '%s%s %s' % ('%dX ' % len(ps) if len(ps) > 1 else '', ownsize.sized(own, 'size', r, st['units'], props, 'R', kind='rad'), 'INSIDE' if inside else 'OUTSIDE')
         out.append((ownsize.worded(own, text), [p for p, _r in ps], key))
     found = {}
     for r, p in [a for q in st['blank']['cuts'] for a in q['radii']] if st.get('cuts') else []:
@@ -466,7 +464,7 @@ def _callouts(st, place, occupied, bounds, apart=True, el=None, props=None, line
         shapes = {q['c'] or cutouts.inside(q['poly']): q['poly'] for q in st['blank']['cuts']} if st.get('cuts') else {}
         keys = []
         groups = hole_groups(st, el, props, keys)
-        for (_letter_, note, cs), key in sorted(zip(groups, keys), key=lambda g: ', H' in g[0][1]):       # the long press-in ones find room last
+        for (_letter_, note, cs), key in zip(groups, keys):
             c = max(cs, key=lambda c: (c[0] - mid[0]) + 0.6 * (c[1] - mid[1]))
             jobs.append((('%dX ' % len(cs) if len(cs) > 1 else '') + note, c, sizes.get(c), key))
         jobs = [(t, c, r if r is not None else shapes[c] if c in shapes else min(s['w'] / 2 for s in st['blank']['slots'] if s['c'] == c), key)
@@ -685,7 +683,7 @@ def bend_rows(st, el=None, props=None, keys=None):
         r = SM.bend_radius(st, b)
         ded = G.bend_deduction(b['angle'], r, t, k)
         mine = own(3, 'bend_radius', 'Inside radius')
-        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R')), ('%.2f' % k).lstrip('0')]
+        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R', kind='rad')), ('%.2f' % k).lstrip('0')]
         for col, kind, name, v in ((5, 'allowance', 'Bend allowance', G.bend_allowance(b['angle'], r, t, k)), (6, 'deduction', 'Bend deduction', ded)):
             mine = own(col, kind, name) if v is not None else {}
             cells.append('-' if v is None else ownsize.worded(mine, ownsize.sized(mine, 'size', v, tight(u), props)))
@@ -698,12 +696,25 @@ def _bends(sh, st, x, y, doc=None, el=None):
         return y
     keys = []
     rows = bend_rows(st, el, doc.properties if doc else None, keys)
-    _cells(sh, el, x, y, BEND_COLS, rows, keys)
-    y = draw_table(sh, x, y, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'], rows, title='BEND TABLE')
+    heads = ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.']
+    cols = _room(BEND_COLS, heads, rows) if (el or {}).get('own') else BEND_COLS
+    _cells(sh, el, x, y, cols, rows, keys)
+    y = draw_table(sh, x, y, cols, heads, rows, title='BEND TABLE')
     lines = direction_lines(st, doc) + (slant_lines(st) if st['named'] else [])
     for i, line in enumerate(lines):
         sh.txt(x, y - 1.5 - 3.6 * i, line, h=2.2, ha='left', va='top')
     return y - 9.0 - 3.6 * (len(lines) - 1)
+
+
+def _room(cols, heads, rows):
+    """The column widths with room for what the engineer typed in a cell, taken from the columns with room to spare. The table
+    keeps its width."""
+    need = [max(text_width_mm(str(r[i]), 1.9 if r is heads else 2.2, r is heads or not i) for r in [heads] + rows) + 2.0 for i in range(len(cols))]
+    short, spare = [max(0.0, n - c) for n, c in zip(need, cols)], [max(0.0, c - n) for n, c in zip(need, cols)]
+    if not sum(short):
+        return cols
+    part = min(1.0, sum(spare) / sum(short))
+    return tuple(c + a * part - (b * sum(short) * part / sum(spare) if sum(spare) else 0.0) for c, a, b in zip(cols, short, spare))
 
 
 def _cells(sh, el, x, y, cols, rows, keys):
@@ -711,20 +722,6 @@ def _cells(sh, el, x, y, cols, rows, keys):
     for r, (row, marks) in enumerate(zip(rows, keys)):
         for col, k, p, numbers in marks if el else ():
             ownsize.hit(sh, el, k, p, row[col], cell_box(x, y, cols, r, col), numbers)
-
-
-HARDWARE_COLS = (8.5, 8.5, 21.0, 41.0, 25.5, 10.5)
-
-
-def _hardware(sh, st, x, y):
-    """The CLINCH HARDWARE table under the bend table (handbuilt-cad DRAWING-RULES 86b, ADR-266)."""
-    if not st['hardware']:
-        return y
-    y = draw_table(sh, x, y, HARDWARE_COLS, ['TAG', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'HOLE', 'SIDE'], P.table_rows(st),
-                   title='CLINCH HARDWARE')
-    sh.txt(x, y - 1.5, 'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.' if SM.side_unknown(st) else
-           'SIDE = FACE IT IS PRESSED INTO. NEAR = TOWARD VIEWER.', h=2.2, ha='left', va='top')
-    return y - 9.0
 
 
 HOLE_SIZE_W = 60.0      # the SIZE column: the table then fills the column's 115 mm
@@ -825,7 +822,7 @@ def draw_item(sh, doc, sheet, el):
 
 
 def _column(sh, st, doc=None, el=None):
-    y = _holes(sh, st, TABLE_X, _hardware(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP, doc, el)), doc, el)
+    y = _holes(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP, doc, el), doc, el)
     axis = grain_axis(st)
     if axis:
         y = _grain(sh, TABLE_X, y, axis)

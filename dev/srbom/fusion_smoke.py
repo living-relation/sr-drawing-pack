@@ -40,7 +40,7 @@ def main():
         root.occurrences.item(0).component.name = 'Plate'
         root.occurrences.item(1).component.name = 'Block'
         root.occurrences.addExistingComponent(root.occurrences.item(1).component, adsk.core.Matrix3D.create())
-        rows = bops.collect_rows(des)
+        rows = bops.rules().build_rows(bops.read(des)['tree'], 'parts')
         res['counts'] = {r['name']: r['qty'] for r in rows}
         for r in rows:
             if r['name'] == 'Plate':
@@ -52,7 +52,7 @@ def main():
                 r['material'] = 'NoSuchMat'
         blocked = bops.apply_rows(des, rows)
         res['blocked'] = blocked
-        back = {r['name']: r for r in bops.collect_rows(des)}
+        back = {r['name']: r for r in bops.rules().build_rows(bops.read(des)['tree'], 'parts')}
         res['written_plate'] = {k: back['Plate'][k] for k in ('part_number', 'description', 'material')}
         res['written_block_pn'] = back['Block']['part_number']
         files = bmain.run_exports(out_dir, 'smoke v2', list(back.values()), blocked)

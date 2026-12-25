@@ -65,14 +65,9 @@ def render_sheets(doc):
             if kind == 'view':
                 shown = resolved_view(doc, sheet, el)
                 caption = view_caption(shown, sheet_scale(doc, sheet))
-                if el.get('kind') == 'exploded' and (exploded_out_of_date(doc, el) or view_stale(el.get('geom'))):
-                    # Never old lines (ADR-114): blank with the warning until it is drawn from the new plan.
-                    draw_out_of_date(canvas, shown, caption, EXPLODE_OUT_OF_DATE)
-                    continue
-                if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el) \
-                        or auxview.out_of_date(doc, el):
-                    # Never stale lines (ADR-114): blank with the warning until the parent's lines are redrawn.
-                    draw_out_of_date(canvas, shown, caption, OUT_OF_DATE)
+                old = out_of_date(doc, el)
+                if old:
+                    draw_out_of_date(canvas, shown, caption, old)
                     continue
                 geom = view_geometry(el.get('geom'))
                 if geom is not None and el.get('kind') == 'detail':
@@ -191,6 +186,17 @@ def draw_annotation(canvas, doc, sheet, el):
     elif kind == 'hole':
         draw_hole_callout(canvas, el, hole_callout_lines(el, doc.properties))
 
+def out_of_date(doc, el):
+    """The warning a view prints in place of its lines, or '': never old lines (ADR-114), blank until it is drawn from the
+    new plan or its parent's new lines."""
+    if el.get('kind') == 'exploded' and (exploded_out_of_date(doc, el) or view_stale(el.get('geom'))):
+        return EXPLODE_OUT_OF_DATE
+    if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el) or \
+            auxview.out_of_date(doc, el):
+        return OUT_OF_DATE
+    return ''
+
+
 def linked_out_of_date(doc, el):
     """True when a detail or section view's parent view has changed and its lines are not redrawn yet: the
     parent's lines are marked out of date (a redraw is running or failed), or were made with another display or
@@ -267,8 +273,8 @@ def value_text(doc, sheet, el):
         leg = float(el.get('leg') or 0.0)
         angle = float(el.get('angle') or 45.0)
         if abs(angle - 45.0) <= 0.5:
-            return sized(el, 'size', leg, units, doc.properties, 'C', el.get('decimals'))
-        return '%s X %s' % (sized(el, 'size', leg, units, doc.properties, '', el.get('decimals')), angled(el, 'angle', angle))
+            return sized(el, 'size', leg, units, doc.properties, 'C', el.get('decimals'), 'cham')
+        return '%s X %s' % (sized(el, 'size', leg, units, doc.properties, '', el.get('decimals'), 'cham'), angled(el, 'angle', angle))
     if kind == 'angle':
         deg = el.get('value')
         if deg in (None, ''):
@@ -287,7 +293,7 @@ def value_text(doc, sheet, el):
             value_mm = round(dim_measure(el) / _paper_scale(doc, sheet, el), 6)
         units = dimension_units(doc, el, units)
         value = from_mm(value_mm, units)
-        asked = 'dia' if kind == 'diameter' else None, feature_test(doc, el) if getattr(units, 'typed', None) else None
+        asked = {'diameter': 'dia', 'radius': 'rad'}.get(kind), feature_test(doc, el) if getattr(units, 'typed', None) else None
         decimals = primary_decimals(value_mm, units, el.get('decimals'), *asked)
     else:
         decimals = el.get('decimals')

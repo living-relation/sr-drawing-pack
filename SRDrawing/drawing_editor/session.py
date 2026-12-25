@@ -18,7 +18,7 @@ from sheet2d.formats import template_for
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
-from . import agent, arrange, docio, explode_panel, exports, first_explode, links, palette_panel, view_jobs
+from . import agent, arrange, bom_change, docio, explode_panel, exports, first_explode, fusion_link, links, palette_panel, view_jobs
 from .freeplace import free_centre
 
 UNDO_DEPTH = 50
@@ -28,10 +28,10 @@ NEW_VIEW_FRAME = {'w': 120.0, 'h': 90.0}
 SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
-MODEL_CHANGED = 'the model changed since these views were drawn: click Update views'
+MODEL_CHANGED = 'the model changed since this drawing was brought up to date: click Rebuild'
 OLD_VIEWS = 'an older version of SR Drawing drew these views, so an overall size or a hole callout can be wrong: %s'
-UPDATE_THEM = 'click Update views'
-FROM_FUSION = 'click SR Drawing in Fusion, then Update views'
+UPDATE_THEM = 'click Rebuild'
+FROM_FUSION = 'open the design in Fusion, then click Rebuild'
 ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'delete_balloon', 'accept_suggestion',
                 'reset_bom_mfr', 'check_bom_row',
                 'dismiss_suggestion', 'set_view_options',
@@ -54,8 +54,8 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'new_rev', 'remove_rev', 'edit_rev_desc', 'place_rev_mark', 'move_rev_mark', 'delete_rev_mark')   # ADR-148
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
-# What still works while Update views draws every view again (ADR-176): looking, not changing.
-LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
+# What still works while a Rebuild draws every view again (ADR-176): looking, not changing.
+LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
                      'open_vault_window', 'vault_items')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
@@ -93,6 +93,8 @@ class Session(object):
         self.explode = explode_panel.ExplodeViews(self)
         self.old_lines = {}      # lines this edit replaces, for undo
         self.to_place = {}       # view id -> its centre while it waits for its lines, then it goes where it fits (ADR-192)
+        self.rebuild = fusion_link.Rebuild(self)     # the Rebuild button (ADR-298)
+        self.join = False        # a Rebuild put the model's data in; its views belong to the same undo step
         self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
@@ -104,6 +106,7 @@ class Session(object):
         self.model_read = folder if folder and os.path.isfile(os.path.join(folder, 'occurrences.json')) else None
         self.read_work = work if self.model_read else None
         self.bom_note = None
+        self.new_list = None     # the model's rows, when they hold a sub-assembly, for a drawing that still lists every part (ADR-317)
         self.metal_unread = None        # why the sheet metal facts of this drawing are not the model's now (ADR-270)
         self._open_doc(doc)
         self._follow_model()
@@ -124,20 +127,27 @@ class Session(object):
         self.undo_stack = []
         self.in_batch = False
         self.geom_undo = []
-        self.redo_stack = []       # [(drawing, lines)]: what undo took back (ADR-177)
+        self.from_undo = []        # what each kept drawing was made from (`_made_from`): undo goes back to that too
+        self.follows = None        # the Fusion read whose properties and BOM the drawing has
+        self.redo_stack = []       # [(drawing, lines, made from)]: what undo took back (ADR-177)
         self.dirty = False
         self.sheet_id = doc['sheets'][0]['id'] if doc.get('sheets') else None
         self.selected_view = None
         self.selected_row = None
         self.exports = {}
 
-    def _go_to(self, doc, lines):
+    def _made_from(self):
+        return dict(self.source), self.follows
+
+    def _go_to(self, doc, lines, made_from):
         """Undo and redo: the drawing becomes `doc`, with the view lines it had, on the sheet that changed."""
         before, was = self.doc, self.sheet_id
         self.doc = doc
+        self.source, self.follows = dict(made_from[0]), made_from[1]
         for key, geom in (lines or {}).items():
             if geom is not None:
                 register_view_geometry(key, geom)
+        self._same_model()
         self.dirty = True
         doc = copy.deepcopy(doc)
         for sheet in doc['sheets']:                 # from before its lines came in: they are here now
@@ -161,14 +171,10 @@ class Session(object):
     # ---- BOM tied to the part files (ADR-134) ----
     def _follow_model(self):
         """What follows the Fusion read by itself when a drawing opens beside it: the title fields the model gives, the
-        BOM and the sheet metal facts. The views wait for Update views."""
-        from sheet2d.drawingfile import model_fingerprint
+        BOM and the sheet metal facts. The views wait for Rebuild."""
         self._refresh_tapped()
-        recorded = (self.source or {}).get('model_sha256')
-        if recorded and self.model_changed(bytes_only=True) and not self.model_changed():
-            # The same model exported again: the views are right as they are, and they now belong to this STEP.
-            self.source = {'step_name': os.path.basename(self.step), 'step_sha256': self._fingerprint['sha'],
-                           'model_sha256': model_fingerprint(self.step)}
+        self._same_model()
+        self.follows = self.model_read
         if self.model_read and self._own_read():
             from generate_sheet import follow_titles, model_titles
             doc = follow_titles(self.doc, model_titles(self.model_read))
@@ -176,6 +182,98 @@ class Session(object):
             self.doc, self.dirty = doc, self.dirty or shown[0] != shown[1]
         self._refresh_bom()
         self._refresh_sheet_metal()
+
+    def _same_model(self):
+        """The same model exported again: the views are right as they are, and they now belong to this STEP."""
+        from sheet2d.drawingfile import model_fingerprint
+        recorded = (self.source or {}).get('model_sha256')
+        if recorded and self.model_changed(bytes_only=True) and not self.model_changed():
+            from sheet2d.exploded import same_model_again
+            doc = DrawingDocument.from_dict(copy.deepcopy(self.doc))
+            if same_model_again(doc, doc.properties.get(explode_panel.STATES) or [], self.source['step_sha256'], self._fingerprint['sha']):
+                self.doc = doc.to_dict()
+            self.source = {'step_name': os.path.basename(self.step), 'step_sha256': self._fingerprint['sha'],
+                           'model_sha256': model_fingerprint(self.step)}
+
+    # ---- Rebuild (ADR-298, fusion_link.py) ----
+    def fusion_design(self):
+        """How SR Tools in Fusion finds this drawing's design."""
+        from generate_sheet import design_id
+        mine = self.model_read if self.model_read and self._own_read() else None
+        props = self.doc.get('properties') or {}
+        return {'folder': mine or '', 'design_id': design_id(mine) if mine else '', 'number': (props.get('pn') or '').strip(),
+                'file': props.get('source') or '', 'drawing': self.path or ''}
+
+    def read_stamp(self):
+        return (self.read_work or {}).get('model_stamp') or '' if self.model_read and self._own_read() else ''
+
+    def read_moved(self):
+        """True when the model was changed while Fusion read it."""
+        return bool((self.read_work or {}).get('model_moved')) and self._own_read()
+
+    def left_behind(self):
+        """True when an undo went back to the properties and BOM of an earlier read."""
+        return bool(self.model_read and self.follows != self.model_read and self._own_read())
+
+    def rebuilt(self, folder, drawing):
+        """Fusion read the design again for this drawing: take the properties, the BOM and the views from it, as one undo
+        step. Returns {'said': what changed}, or {'problem'} when another drawing is open by now."""
+        from generate_sheet import _belongs, start_step_copy
+        if (self.path or '') != drawing:
+            return {'problem': 'Another drawing was opened meanwhile. Click Rebuild again.'}
+        before, made_from = copy.deepcopy(self.doc), copy.deepcopy(self._made_from())
+        if self.path:
+            _belongs(folder, self.path)
+        if not self.new_read(folder, self.path):
+            return {'problem': 'The model from Fusion could not be read. Click Rebuild again.'}
+        start_step_copy(folder)
+        return {'said': self._rebuild_step(before, made_from)}
+
+    def catch_up(self):
+        """Rebuild without a new read from Fusion: what the last read still has to bring in. Returns what was done, or ''."""
+        if self.step is None or not (self.model_changed() or self.model_unknown() or self.left_behind() or self.views_old()):
+            return ''
+        before, made_from = copy.deepcopy(self.doc), copy.deepcopy(self._made_from())
+        self._follow_model()
+        return 'The drawing now matches what SR Drawing read last. ' + self._rebuild_step(before, made_from)
+
+    def _rebuild_step(self, before, made_from):
+        note = self.bom_note or {}
+        parts = ['%d %s' % (note[k], k) for k in ('added', 'changed', 'removed') if note.get(k)]
+        said = ['BOM rows: %s.' % ', '.join(parts)] if parts else []
+        if not self._same_drawing(before, self.doc):
+            self._keep(before, None, made_from)
+            self.join = True
+            if not said:
+                said = ['The properties follow the model.']
+        if self.model_changed() or self.model_unknown() or self.views_old():
+            try:
+                self._update_views()
+            except Exception:
+                self.join = False
+                raise
+        else:
+            self.join = False
+            said = said or ['Nothing changed in the model.']
+        return ' '.join(said)
+
+    @staticmethod
+    def _same_drawing(one, other):
+        a, b = [dict(d, properties={k: v for k, v in d['properties'].items() if k != 'from_model'}) for d in (one, other)]
+        return a == b
+
+    def _keep(self, doc, lines, made_from):
+        """One more step to undo."""
+        self.undo_stack.append(doc)
+        self.geom_undo.append(lines or None)
+        self.from_undo.append(made_from)
+        self.redo_stack = []
+        if not self.in_batch:      # an agent batch (ADR-144) trims once, after it becomes one step
+            self.trim_undo()
+
+    def trim_undo(self):
+        for stack in (self.undo_stack, self.geom_undo, self.from_undo):
+            del stack[:-UNDO_DEPTH]
 
     def _take_context(self):
         """The model and record that belong to the drawing just opened (self.path, self.doc): the Fusion read when it is
@@ -198,9 +296,16 @@ class Session(object):
         same = self.path and os.path.normcase(os.path.abspath(self.path)) == os.path.normcase(os.path.abspath(path or ''))
         if not same or not work or not os.path.isfile(os.path.join(folder, 'occurrences.json')):
             return False
+        before, was = copy.deepcopy(self.doc), self.follows
         self.model_read, self.read_work = folder, work
+        self.rebuild.saved = ''      # older than this read, or said again in a moment
         self._take_context()
         self._follow_model()
+        if self._same_drawing(before, self.doc):    # what the steps to undo hold is as good as this read
+            def moved_on(made_from):
+                return (made_from[0], folder if made_from[1] == was else made_from[1])
+            self.from_undo = [moved_on(m) for m in self.from_undo]
+            self.redo_stack = [(doc, lines, moved_on(m)) for doc, lines, m in self.redo_stack]
         self._start_model()
         self.views.kick()
         return True
@@ -255,8 +360,8 @@ class Session(object):
         return True
 
     def _refresh_tapped(self):
-        """The tapped holes and the typed decimals of the Fusion read beside this drawing (ADR-172, ADR-295). The callouts' threads
-        follow with Update views."""
+        """The tapped holes and the typed decimals of the Fusion read beside this drawing (ADR-172, ADR-295). The callouts
+        follow with the views."""
         from sheet2d.drawingfile import as_saved
         if not self.model_read or not self._own_read():
             return
@@ -288,11 +393,16 @@ class Session(object):
                                     os.path.normcase(os.path.abspath((self.read_work or {}).get('drawing') or read)))
         return made_here or bool(pn and pn == drawing_number(read))
 
+    def _list_waits(self):
+        """True while the drawing lists every part and the model has sub-assemblies that are files of their own."""
+        return bool(self.new_list and not self.doc['properties'].get(bom_change.TAKEN))
+
     def _refresh_bom(self):
         """Refresh every locked BOM cell from the model when this drawing belongs to the Fusion read beside it
         (same part number, or the drawing was made in that read). Typed MFR P/N stay; added, changed and removed
-        rows are flagged. Not an undo step: the BOM always follows the model."""
-        self.bom_note = None
+        rows are flagged. Not an undo step: the BOM always follows the model. A drawing that lists every part of its
+        sub-assemblies keeps doing so until the engineer takes the new list (ADR-317)."""
+        self.bom_note = self.new_list = None
         read = self.model_read
         if not read or not self.doc.get('bom'):
             return None      # no model beside it, or a part drawing (no BOM, ADR-121)
@@ -302,6 +412,9 @@ class Session(object):
         rows = model_bom_rows(read)
         if not rows:
             return None
+        self.new_list = rows if any(row.get('sub') for row in rows) else None
+        if self._list_waits():
+            rows = model_bom_rows(read, by_file=False)
         out = execute(self.doc, 'refresh_bom', {'components': rows})
         report = out['result']
         model = 'unknown'
@@ -381,11 +494,11 @@ class Session(object):
                     self.views.display(el, geom.get('name'), pct)
                 elif want == have:
                     raise ValueError('%s: a new small-part cutoff needs new lines from the model. Open the design '
-                                     'in Fusion and click SR Drawing to edit it with the model.'
+                                     'in Fusion, then click Rebuild.'
                                      % (el.get('label') or el['id']))
                 else:
                     raise ValueError('%s: this change needs new lines from the model. Open the design in '
-                                     'Fusion and click SR Drawing to edit it with the model.'
+                                     'Fusion, then click Rebuild.'
                                      % (el.get('label') or el['id']))
                 done.append(el['id'])
         return done + self._sync_sections(doc)
@@ -425,8 +538,7 @@ class Session(object):
         """add_detail_view: a circle (cx, cy, r in sheet mm) on view `parent`, drawn enlarged around (x, y) on the open
         sheet with the next free letter. scale: its own, else twice its parent's."""
         if self.step is None:
-            raise ValueError('a detail is drawn from the model: open the design in Fusion and click SR Drawing to '
-                             'edit it with the model')
+            raise ValueError('a detail is drawn from the model: open the design in Fusion, then click Rebuild')
         psheet, parent = links.find_view(doc, a.get('parent'))
         if view_geometry(parent.get('geom')) is None:
             raise ValueError('%s has no lines yet' % (parent.get('label') or parent['id']))
@@ -521,8 +633,7 @@ class Session(object):
         from sheet2d.commands import _used_letters
         from sheet2d.detail import next_letter
         if self.step is None:
-            raise ValueError('a section is cut from the model: open the design in Fusion and click SR Drawing to '
-                             'edit it with the model')
+            raise ValueError('a section is cut from the model: open the design in Fusion, then click Rebuild')
         _ps, parent = links.find_view(doc, a.get('parent'))
         if parent.get('kind') == 'exploded':
             raise ValueError('an exploded view cannot be cut; cut a standard view')
@@ -698,12 +809,7 @@ class Session(object):
         if drawn and any(el.get('type') == 'part_dims' for sheet in doc.get('sheets') or [] for el in sheet.get('elements') or []):
             next_issue(doc['properties'])
         doc = _reanchored(doc)
-        self.undo_stack.append(before)
-        self.geom_undo.append(self.old_lines or None)
-        self.redo_stack = []
-        if not self.in_batch:      # an agent batch (ADR-144) trims once, after it becomes one step
-            del self.undo_stack[:-UNDO_DEPTH]
-            del self.geom_undo[:-UNDO_DEPTH]
+        self._keep(before, self.old_lines, self._made_from())
         self.doc = doc
         self.dirty = True
         return result
@@ -1012,6 +1118,17 @@ class Session(object):
             return self._engine(name, self._engine_args(name, a))
         if name in READ_ONLY:
             return execute(copy.deepcopy(self.doc), name, self._engine_args(name, a))['result']
+        if name == 'rebuild':
+            return self.rebuild.start()
+        if name in ('bom_offer', 'take_bom'):
+            if not self._list_waits():
+                raise ValueError('the parts list goes by files already')
+            if name == 'bom_offer':
+                return bom_change.offer(self.doc, self.new_list)
+            got = self._edit(lambda d: bom_change.take(d, self.new_list, self.step, self._bubble_spot))
+            if self.sheet_id not in [s['id'] for s in self.doc['sheets']]:
+                self.sheet_id = self.doc['sheets'][0]['id']     # a BOM sheet left empty is gone
+            return got
         if name == 'update_views':
             return self._update_views()
         if name == 'set_customer':
@@ -1042,16 +1159,17 @@ class Session(object):
             if not self.undo_stack:
                 return {'undone': False}
             lines = self.geom_undo.pop() or {}
-            self.redo_stack.append((self.doc, {k: view_geometry(k) for k in lines} or None))
-            self._go_to(self.undo_stack.pop(), lines)
+            self.redo_stack.append((self.doc, {k: view_geometry(k) for k in lines} or None, self._made_from()))
+            self._go_to(self.undo_stack.pop(), lines, self.from_undo.pop())
             return {'undone': True}
         if name == 'redo':
             if not self.redo_stack:
                 return {'redone': False}
-            doc, lines = self.redo_stack.pop()
+            doc, lines, made_from = self.redo_stack.pop()
             self.undo_stack.append(self.doc)
             self.geom_undo.append({k: view_geometry(k) for k in lines or {}} or None)
-            self._go_to(doc, lines)
+            self.from_undo.append(self._made_from())
+            self._go_to(doc, lines, made_from)
             return {'redone': True}
         if name == 'save':
             return self._save(a.get('path') or self.path)
@@ -1264,8 +1382,8 @@ class Session(object):
         from srdp_lifecycle import flow, package, vault_client
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
-                             'to send to the vault; open the design in Fusion and click SR Drawing')
-        from .sheetchecks import on_blocks, overlap_stops, vault_stops
+                             'to send to the vault; open the design in Fusion, then click Rebuild')
+        from .sheetchecks import blank_views, on_blocks, overlap_stops, vault_stops
         stops = vault_stops(DrawingDocument.from_dict(self.doc))
         if stops:       # Daniel 2026-12-23: no part goes to the vault without a number (ADR-227)
             raise ValueError('Not saved to the vault: %s.' % '; '.join(stops))
@@ -1284,10 +1402,20 @@ class Session(object):
         if metal:
             # ADR-158 (rule 99): a sheet metal draft or as-modeled drawing is not a release drawing.
             raise ValueError('Not saved to the vault: %s.' % '; '.join(metal))
+        if self.model_unknown():
+            raise ValueError('Not saved to the vault: this drawing does not say which model its views were drawn from. Click '
+                             'Rebuild, look the drawing over, then save again.')
+        if self.rebuild.changed_since():
+            raise ValueError('Not saved to the vault: the model in Fusion changed since this drawing read it. Click Rebuild, '
+                             'look the drawing over, then save again.')
         lost = self.model_checks()
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
             raise ValueError('Not saved to the vault: %s' % '; '.join(lost))
+        blank = [line for _sheet, _el, line in blank_views(d)]
+        if blank:
+            raise ValueError('Not saved to the vault: %s. Wait until it is drawn again. If it stays, click Rebuild, or delete the view.'
+                             % '; '.join(blank))
         over = overlap_stops(on_blocks(d))      # rev A fills the rev table's empty row, so the table stays as tall
         if over:
             raise ValueError('Not saved to the vault: %s.' % over[0])    # handbuilt-cad DRAWING-RULES 13a (ADR-289)
@@ -1518,21 +1646,30 @@ class Session(object):
 
     def _process(self):
         """How the part is made, a drawing note (ADR-166): its text now, and what the model suggests while there is none.
-        None for an assembly, and for a sheet metal part, whose own notes and questions say how it is cut."""
+        None for an assembly and a weldment. A sheet metal part answers how it is cut on its own, so here it only adds
+        what else is done to it, such as milling after the bends (ADR-314)."""
         props = self.doc.get('properties') or {}
         part = self._kind() == 'PRT' if self.work else not self.doc.get('bom')
-        if not part or props.get('sheet_metal') or props.get('weldment'):
+        if not part or props.get('weldment'):
             return None
-        from sheet2d.model import process_text
+        from sheet2d.model import process_steps, process_text
+        from sheet2d.processes import kind, split
         from srdp_lifecycle import processnote
         from sheet2d.model import process_open
         text, own = process_text(DrawingDocument.from_dict(self.doc))
         # a part's first drawing asks how it is made until the engineer says so (ADR-221)
-        ask = {'ask': process_open(props), 'choices': [list(c) for c in processnote.CHOICES]}
+        ask = {'ask': process_open(props), 'choices': [list(c) for c in processnote.CHOICES],
+               'steps': process_steps(DrawingDocument.from_dict(self.doc))}
+        if props.get('sheet_metal'):
+            ask['also'] = True
+            ask['choices'] = [c for c in ask['choices'] if kind(c[0]) == 'machined']
         if text:
             return dict({'text': text, 'own': own, 'suggested': '', 'why': ''}, **ask)
+        if props.get('sheet_metal'):
+            return dict({'text': '', 'own': False, 'suggested': '', 'why': ''}, **ask)
         box = self._features.get(self.step)          # read in the background; never waited for here
         found = processnote.suggest(self._model_record(), ((box and box['value']) or {}).get('flat')) or {}
+        ask['steps'] = split(found.get('text'))
         return dict({'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}, **ask)
 
     def vault_panel(self, over=()):
@@ -1545,7 +1682,9 @@ class Session(object):
         printed = bool(process and kind(process['text'] or process['suggested']) == 'printed')
         from .sheetchecks import listed_parts, overlap_stops, vault_stops
         doc = DrawingDocument.from_dict(self.doc)
-        return {'blocked': flow.vault_blockers(self.work) + vault_stops(doc) + overlap_stops(over),     # shown when the window opens, not after pressing
+        model = flow.vault_blockers(self.work)
+        return {'blocked': model + vault_stops(doc) + overlap_stops(over),      # shown when the window opens, not after pressing
+                'fix_in_fusion': bool(model),       # the rest is put right on the drawing
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work, listed_parts(doc, self.work.get('records') or [])) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
@@ -1635,6 +1774,10 @@ class Session(object):
             self._fingerprint['model'] = model_fingerprint(self.step)
         return self._fingerprint['model'] != self.source['model_sha256']
 
+    def model_unknown(self):
+        """The drawing has views but no record of the model they came from, so nobody can say that it matches (ADR-298)."""
+        return bool(self.step and not (self.source or {}).get('step_sha256') and view_jobs.lines_of(self.doc))
+
     def model_checks(self):
         """Drawing checks about the model link (ADR-135): annotations that lost their model edge, a model unit
         that could not be read, a model newer than the views."""
@@ -1652,7 +1795,7 @@ class Session(object):
                            % ((lost, '', 'es') if lost == 1 else (lost, 's', '')))
         if self.metal_unread:
             out.append(self.metal_unread)
-        if self.model_changed():
+        if self.model_changed() or self.left_behind() or self.rebuild.behind():
             out.append(MODEL_CHANGED)
         elif self.views_old():
             out.append(OLD_VIEWS % (UPDATE_THEM if self.step else FROM_FUSION))
@@ -1693,17 +1836,23 @@ class Session(object):
             out = execute(doc, 'update_views', {'step': self.step, 'features': self.model_features(wait=True)})
             return out['document'], out['result']
         result = self._edit(change)
-        self.geom_undo[-1] = old
-        self._drawn_from_model(result)
+        self._views_in(old, result)
         return result
 
     def views_updated(self, doc, result, lines):
-        """Update views is done in the background (ADR-176): one undo step, the old lines included."""
+        """Every view is drawn again in the background (ADR-176): one undo step, the old lines included."""
         old = view_jobs.lines_of(self.doc)
         for key, geom in lines.items():
             register_view_geometry(key, geom)
         self._edit(lambda _doc: (doc, result))
+        self._views_in(old, result)
+
+    def _views_in(self, old, result):
+        """Every view is drawn from the model now. After a Rebuild the views and the model's data are one step."""
         self.geom_undo[-1] = old
+        if self.join:
+            del self.undo_stack[-1], self.geom_undo[-2], self.from_undo[-1]
+        self.join = False
         self._drawn_from_model(result)
 
     def _drawn_from_model(self, result):
@@ -1783,7 +1932,8 @@ class Session(object):
         scene['can_redo'] = bool(self.redo_stack)
         scene['first_sheet'] = self.doc['sheets'][0]['id']
         scene['model'] = self.step is not None
-        scene['model_changed'] = self.model_changed()
+        scene['rebuild'] = self.rebuild.summary()
+        scene['model_changed'] = self.model_changed() or self.left_behind() or scene['rebuild']['changed']
         scene['views_old'] = self.step is not None and not scene['model_changed'] and self.views_old()
         # the editor says a changed model and old views in its own bar, with the button (ADR-197, ADR-264)
         in_bar = (MODEL_CHANGED, OLD_VIEWS % UPDATE_THEM)
@@ -1803,6 +1953,7 @@ class Session(object):
         from sheet2d.bomlink import review_list
         scene['bom_review'] = review_list(DrawingDocument.from_dict(self.doc))
         scene['bom_note'] = self.bom_note
+        scene['bom_waits'] = self._list_waits()
         from sheet2d.sheetmetal import summary
         scene['sheet_metal'] = summary(self.doc.get('properties'), DrawingDocument.from_dict(self.doc))
         scene['model_views'] = self.panel.summary(self.doc)

@@ -63,27 +63,23 @@ class Shown(str):
     places = INCH_DECIMALS
     mm_places = None
     least = None            # the fewest places a typed or exact number prints with; None: neither is looked up
-    typed = ()              # [[size mm, unit, decimals, kind]] the engineer typed in Fusion (ADR-295)
+    typed = ()              # [[size mm, unit, decimals, kind, place]] the engineer typed in Fusion (`typed_rows`, ADR-295)
     exact = True            # False: a size worked out from a bend, whose own digits mean nothing (`worked`)
     _index = None
 
     def typed_places(self, value_mm, kind=None, where=None):
-        """(fewest, most) decimals the engineer typed this size with in Fusion, or None. kind 'dia': a diameter asks the typed
-        diameters first, any other size the lengths. A size typed in the other unit keeps its row of the block. where: which feature
-        it is, so another one of the same size does not count (`at_hole`, `in_view`, `along`)."""
+        """(fewest, most) decimals the engineer typed this size with in Fusion, or None. kind: 'dia', 'depth', 'rad', 'cham' or None for
+        a distance. where: which feature it is (`at_hole`, `in_view`, `along`); a size typed on another feature does not count
+        (`typed_for`). A size typed in the other unit keeps its row of the block."""
         if not self.typed:
             return None
         if self._index is None:
             self._index = {}
-            for size, unit, places, what, *place in self.typed:
-                self._index.setdefault(round(size, 3), []).append((what == 'dia', self._shift(unit, places), place[0] if place else None))
+            for r in self.typed:
+                self._index.setdefault(round(r[0], 3), []).append(r)
         key = round(abs(float(value_mm)), 3)
         rows = [r for k in (key, round(key - .001, 3), round(key + .001, 3)) for r in self._index.get(k, ())]
-        rows = [r for r in rows if r[0] == (kind == 'dia')] or rows
-        if where:
-            said = [where(r[2]) if r[2] else None for r in rows]
-            rows = [r for r, yes in zip(rows, said) if yes] or [r for r, yes in zip(rows, said) if yes is None]
-        found = [r[1] for r in rows]
+        found = [self._shift(r[1], r[2]) for r in typed_for(rows, kind, where)]
         return (min(found), max(found)) if found else None
 
     def _shift(self, unit, places):
@@ -92,19 +88,31 @@ class Shown(str):
 
 def typed_rows(found):
     """A drawing's `typed_sizes` from the rows of the Fusion read (SR Export's sidecar_core.typed_size), each once: [size, unit,
-    decimals, 'dia' or ''] and, where Fusion gives it, its place in the model."""
+    decimals, kind (KINDS)] and, where Fusion gives it, its place in the model. Decimals None: a feature whose size nobody typed."""
     out = {}
     for r in found or ():
         if r.get('size_mm'):
             place = {k: list(r[k]) for k in ('at', 'axis', 'from', 'to') if r.get(k)}
-            row = [r['size_mm'], 'in' if r['unit'] in ('in', 'ft') else 'mm', r['decimals'], 'dia' if r['kind'] == 'diameter' else ''] + [place] * bool(place)
+            row = [r['size_mm'], 'in' if r['unit'] in ('in', 'ft') else 'mm', r['decimals'], KINDS.get(r['kind'], '')] + [place] * bool(place)
             out[repr(row)] = row
-    return sorted(out.values(), key=lambda r: (r[:4], repr(r[4:])))
+    return sorted(out.values(), key=lambda r: (r[0], repr(r[1:])))
 
 
-# ---- which feature a size belongs to (ADR-295). Each gives a test of a typed size's place: True: that feature; None: cannot tell,
-# or another one of its size, such as the first hole of a pattern; False: a distance that runs another way.
+# ---- which feature a size belongs to (ADR-295). Each gives a test of a typed size's place: True for that feature.
 PLACE = .02         # model mm
+KINDS = {'diameter': 'dia', 'depth': 'depth', 'radius': 'rad', 'chamfer': 'cham'}       # any other size is a distance, ''
+
+
+def typed_for(rows, kind, where):
+    """Of the typed sizes equal to one on the drawing, the ones that are that very size: typed on the same feature. A distance counts
+    in no other way: Fusion has many of one size, and most are sums nobody typed. A diameter, a depth, a radius or a chamfer Fusion
+    gives no place for (a pattern's copies) goes by the others of its kind and size, when each of those was typed."""
+    kind = kind or ''
+    sure = [r for r in rows if where and r[4:] and (r[3] == kind or (kind, r[3]) == ('depth', '')) and where(r[4])]
+    if sure or not kind:
+        return [r for r in sure if r[2] is not None]
+    same = [r for r in rows if r[3] == kind]
+    return [] if any(r[2] is None for r in same) else same
 
 
 def _dot(a, b):
@@ -115,17 +123,16 @@ def at_hole(center):
     """The hole whose axis goes through `center`; no test for a hole with no place of its own."""
     def test(place):
         if not place.get('at') or not place.get('axis'):
-            return None
+            return False
         off = [p - c for p, c in zip(place['at'], center)]
         t = _dot(off, place['axis'])
-        return True if sum((o - t * d) ** 2 for o, d in zip(off, place['axis'])) < PLACE ** 2 else None
+        return sum((o - t * d) ** 2 for o, d in zip(off, place['axis'])) < PLACE ** 2
     return test if center else None
 
 
-def typed_at(typed, dia, center):
-    """'mm 2': the decimals a hole's diameter was typed with, for telling apart holes of one size that print differently; ''."""
-    test, rows = at_hole(center), [r for r in typed or () if r[3] == 'dia' and abs(r[0] - dia) < .0015]
-    rows = [r for r in rows if test and r[4:] and test(r[4])] or rows
+def typed_at(typed, size, center, kind='dia'):
+    """'mm 2': the decimals a hole's diameter or depth was typed with, for telling apart holes that print differently; ''."""
+    rows = typed_for([r for r in typed or () if abs(r[0] - size) < .0015], kind, at_hole(center))
     return '%s %d' % min((r[2], r[1]) for r in rows)[::-1] if rows else ''
 
 
@@ -133,8 +140,8 @@ def in_view(basis, u, v):
     """The round feature whose centre a view with this basis (toward, right, up) shows at (u, v), seen straight on."""
     def test(place):
         if not basis or not place.get('at') or not place.get('axis') or abs(_dot(place['axis'], basis[0])) < .9999:
-            return None
-        return True if abs(_dot(place['at'], basis[1]) - u) < PLACE and abs(_dot(place['at'], basis[2]) - v) < PLACE else None
+            return False
+        return abs(_dot(place['at'], basis[1]) - u) < PLACE and abs(_dot(place['at'], basis[2]) - v) < PLACE
     return test
 
 
@@ -142,12 +149,10 @@ def along(direction, a, b):
     """The distance from a to b, both measured along `direction` in the model."""
     def test(place):
         if not direction or not place.get('from') or not place.get('to'):
-            return None
-        p, q = _dot(place['from'], direction), _dot(place['to'], direction)
-        whole = math.dist(place['from'], place['to'])
-        if abs(abs(p - q) - whole) > PLACE:
             return False
-        return True if max(abs(x - y) for x, y in zip(sorted((p, q)), sorted((a, b)))) < PLACE else None
+        p, q = _dot(place['from'], direction), _dot(place['to'], direction)
+        runs = abs(abs(p - q) - math.dist(place['from'], place['to'])) <= PLACE
+        return runs and max(abs(x - y) for x, y in zip(sorted((p, q)), sorted((a, b)))) < PLACE
     return test
 
 
