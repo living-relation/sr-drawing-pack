@@ -321,6 +321,13 @@ def sheet_checks(ses, printed=()):
     for sheet, el, typed in lost(doc):
         out.append({'text': '%s was typed on a size the model no longer has, so it does not print: type it again where it belongs' % typed,
                     'sheet': sheet['id'], 'id': el.get('id'), 'kind': el['type']})
+    if ses.rescaled:            # until the engineer gives the view another scale (ADR-332)
+        from .links import shown_scales
+        now = shown_scales(ses.doc)
+        out += [{'text': '%s went from scale %s to %s with the last Rebuild, to fit its sheet: look at its sizes and notes' % (_name(doc, sheet, el), *ses.rescaled[el['id']]),
+                 'sheet': sheet['id'], 'id': el['id'], 'kind': 'view'}
+                for sheet in doc.sheets for el in sheet.get('elements') or [] if el.get('type') == 'view' and el['id'] in ses.rescaled
+                and now[el['id']] == ses.rescaled[el['id']][1]]
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}

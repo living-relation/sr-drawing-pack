@@ -14,8 +14,6 @@ LINE = {'kind': 'poly', 'style': 'vis'}
 W, H = 120.0, 60.0
 # the front view's 0,0 on the sheet
 X0, Y0 = 60.0, 100.0
-# an extension line runs down through the words under the view (rule 13a)
-CAPTION = '"SCALE 1:1" has a line through it: put that size or leader on another side of the view'
 
 
 def _poly(*pts):
@@ -71,8 +69,7 @@ def test_a_size_on_the_far_side_or_across_the_part_names_the_better_side():
     line, = _lines(_dim(_doc('far'), (90, H), (W, 40), (105, -12)))         # the step at the top, given below
     assert line == 'Dimension 30 has an extension line along the edge it measures: start it at the end of that edge nearest the dimension'
     lines = _poly((10, 10), (110, 10)) + [{'kind': 'circle', 'c': (60.0, 45.0), 'r': 3.0, 'style': 'vis'}]
-    line, caption = _lines(_dim(_doc('cross', lines), (30, 30), (60, 45), (45, -12)))
-    assert caption == CAPTION
+    line, = _lines(_dim(_doc('cross', lines), (30, 30), (60, 45), (45, -12)))
     assert line == 'Dimension 30 crosses more of its view than it has to: put it above the view'
     assert _lines(_dim(_doc('cross', lines), (30, 30), (60, 45), (45, 72))) == []
 
@@ -82,8 +79,7 @@ def test_a_far_side_size_with_nothing_to_cross_is_listed_too():
     view = doc['sheets'][0]['elements'][0]
     pins = [{'kind': 'circle', 'c': (x, 50.0), 'r': 1.0, 'style': 'vis'} for x in (20.0, 60.0)]
     view['geom'] = register_view_geometry('dp-run2:front', {'name': 'front', 'extent': (0.0, W, 0.0, H), 'lines': _front(pins)})
-    line, caption = _lines(_dim(doc, (20, 50), (60, 50), (40, -12)))
-    assert caption == CAPTION
+    line, = _lines(_dim(doc, (20, 50), (60, 50), (40, -12)))
     assert line == 'Dimension 40 is on the far side from what it measures: put it above the view'
     assert _lines(_dim(doc, (20, 50), (60, 50), (40, 72))) == []
 

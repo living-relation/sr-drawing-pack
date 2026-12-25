@@ -62,7 +62,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Centre marks on every visible hole and on arcs of 150 deg or more.
 - Third-angle projection by default: top above front, right to the right, aligned. First angle is a per-drawing
   option (ADR-062, B9a): top below front, right view to the left; the title block names it and draws its symbol.
-- One sheet scale, set by the template: the largest standard scale that fits with room for dimensions (ADR-035).
+- One sheet scale, set by the template: the largest standard scale that fits with room for dimensions (ADR-035). The SCALE box of every sheet prints the ratio that sheet is drawn at, never words;
+  exploded views on a sheet of their own share one scale (ADR-332).
 - Labels (ADR-026): default views (front, top, right, left, back, bottom, trimetric, isometric) get no label and no
   scale. A view at another scale, or one the user labels, gets a subtitle. Detail views: letter and scale
   (`DETAIL B  SCALE 3:1`). Section views: cutting line with arrows and letters, label `SECTION A-A`, plus scale if

@@ -5855,3 +5855,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Waits for the owner in handbuilt-cad: which tolerance a size finer than the last row gets (.1875), and the block's starting rows.
 - Tests: `tests/test_plain_sizes.py`, `tests/test_typed_sizes.py`, `tests/test_added_zeros.py`, `tests/test_part_dimensions.py`.
 - Reopen if: either of those two is answered, or Fusion's API gives the decimals shown on one dimension.
+
+## ADR-332: The SCALE box prints the scale of its sheet, never words (2026-12-25, coordinator, from the owner's words in handbuilt-cad's project; its rule 44a, PR 250; adds to ADR-201, ADR-205, ADR-209)
+- Context, the owner's words there on "scale as shown": "It should not be permitted", and "It must show the scale used by that sheet. Any views that differ from the sheet scale setting must have the view scale
+  on the view label". Here the editor only offered ratios already. But a sheet with no scale printed a dash, the engine took words such as AS SHOWN, and exploded views were each as large as fitted, so the box of
+  such a sheet showed the first sheet's scale, which no view on it had.
+- Decision:
+  - Every sheet's SCALE box prints a ratio: the sheet's own scale, else sheet 1's, else 1:1. Words, NTS and the like are refused when set.
+  - Any view at another scale prints `SCALE n:n` under it. No view says that it is not to scale.
+  - Exploded views on a sheet of their own share one standard scale, the largest they all fit at, and the box prints it. (handbuilt-cad has this for its install step sheets, its own pick.)
+  - A sheet with one view only: that view's scale is the sheet's, for an exploded view and a flat pattern too. Before, only for a front, top or side view (ADR-209).
+  - A sheet with tables only follows sheet 1's scale, also when that changes later (handbuilt-cad's pick).
+  - Checks says which view got another scale with the last Rebuild, from what to what, until the engineer gives it another scale or closes the editor.
+- A drawing saved before this keeps what its box printed until Rebuild, Update views or a change of that scale (ADR-330). Its exploded views keep their scales, each under its view; they get one scale when a Rebuild lays them
+  out again.
+- Tests: `tests/test_sheet_scale.py`, `tests/test_first_explode.py`, `tests/test_view_labels_tolerances.py`.
+- Reopen if: exploded views of very different size on one sheet get too small to read.

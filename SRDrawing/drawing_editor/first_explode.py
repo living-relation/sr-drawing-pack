@@ -307,9 +307,31 @@ def _clear_caption(doc, vid, wish):
     return doc
 
 
+def _one_scale(doc, vid, value):
+    """Exploded views on a sheet of their own share one standard scale, the largest they all fit at, and the SCALE box prints it
+    (ADR-332). `value`: what view `vid` fits at. A view on a sheet with others keeps a scale of its own. Returns the drawing."""
+    from sheet2d.viewsheet import scale_label
+    sheet, el = links.find_view(doc, vid)
+    mates = [v for v in links.views(sheet) if v['id'] != vid and v.get('kind') != 'detail']
+    if sheet is doc['sheets'][0] or any(v.get('kind') != 'exploded' for v in mates):
+        el['scale'] = scale_label(value)
+        return doc
+    ready = [(v['id'], links._shown_scale(doc, sheet, v)) for v in mates if not v.get(MARK)]
+    value = min([value] + [s for _v, s in ready])
+    for other, s in ready:
+        if s > value * 1.000001:
+            doc = links.set_view_scale(doc, other, scale_label(value))[0]
+    sheet = links.find_view(doc, vid)[0]
+    sheet['scale'] = scale_label(value)
+    for v in links.views(sheet):
+        if v.get('kind') == 'exploded':
+            v['scale'] = None
+    return doc
+
+
 def finish(doc, vid, parts):
-    """Its lines are in: the largest standard scale that leaves room for balloons, the middle of the sheet, and a balloon
-    on each of its BOM items that shows, tied to its part. Returns the drawing."""
+    """Its lines are in: the largest standard scale that leaves room for balloons, one for all views of the sheet, the middle of the
+    sheet, and a balloon on each of its BOM items that shows, tied to its part. Returns the drawing."""
     from sheet2d.annotate import view_caption
     from sheet2d.canvas import VIEW_CAPTION_H
     from sheet2d.model import find_element, size_of
@@ -330,7 +352,8 @@ def finish(doc, vid, parts):
         middle = (y0 + y1) / 2.0
         y0, y1 = ((y0, middle), (middle + under, y1))[mark['row']]
     room = (x1 - x0 - 2 * BALLOONS) / max(u1 - u0, 1e-6), (y1 - y0 - 2 * BALLOONS) / max(v1 - v0, 1e-6)
-    el['scale'] = next((name for value, name in STD_SCALES if value <= min(room)), STD_SCALES[-1][1])
+    doc = _one_scale(doc, vid, next((value for value, _name in STD_SCALES if value <= min(room)), STD_SCALES[-1][0]))
+    sheet, el = links.find_view(doc, vid)
     links._resize(doc, sheet, el)
     el['x'] = round((x0 + x1 - float(el['w'])) / 2.0, 4)
     el['y'] = round((y0 + y1 - float(el['h'])) / 2.0, 4)

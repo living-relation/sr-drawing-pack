@@ -86,15 +86,15 @@ def test_detail_and_section_keep_letters_and_show_scale_only_when_different():
     assert res['caption'] == ['SECTION A-A']
 
 
-def test_sheet_scale_override_and_as_shown():
+def test_a_view_at_another_scale_than_its_sheet_says_so():
     doc = _base()
     doc, _r = _go(doc, 'add_sheet', id='s2', scale='1:1')
     doc, res = _go(doc, 'place_view', id='v', sheet='s2', x=20, y=100, w=40, h=40, label='TOP', scale='1:1')
     assert res['caption'] == []
-    doc, _r = _go(doc, 'add_sheet', id='s3', scale='AS SHOWN')
+    doc, _r = _go(doc, 'add_sheet', id='s3', scale='1:4')
     doc, res = _go(doc, 'place_view', id='w', sheet='s3', x=20, y=100, w=40, h=40, label='TOP', scale='1:2')
     assert res['caption'] == ['SCALE 1:2']
-    assert execute(doc, 'view_caption', {'id': 'w'})['result']['sheet_scale'] == 'AS SHOWN'
+    assert execute(doc, 'view_caption', {'id': 'w'})['result']['sheet_scale'] == '1:4'
 
 
 def test_render_draws_no_view_label_or_scale_at_sheet_scale():
@@ -137,10 +137,10 @@ def test_bad_view_kind_rejected_and_letter_warnings():
     assert kinds.count('detail') == 1
 
 
-def test_missing_sheet_scale_warns():
+def test_a_drawing_with_no_scale_set_is_drawn_and_marked_one_to_one():
     doc, _r = _go(None, 'add_sheet', id='s1')
     doc, _r = _go(doc, 'place_view', id='v', sheet='s1', x=20, y=100, w=40, h=40)
-    assert any('no scale' in w for w in execute(doc, 'check', {})['result']['warnings'])
+    assert execute(doc, 'title_block', {'sheet': 's1'})['result']['scale'] == '1:1' and execute(doc, 'view_caption', {'id': 'v'})['result']['caption'] == []
 
 
 @pytest.mark.parametrize('value,tol,expected', [

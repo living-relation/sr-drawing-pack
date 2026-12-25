@@ -114,6 +114,7 @@ class Session(object):
         self.join = False        # a Rebuild put the model's data in; its views belong to the same undo step
         self.rebuild_from = None        # the drawing the last Rebuild (or new list) started from, as the undo stack holds it
         self.refit = set()              # exploded views planned again that may take another scale when they outgrew their sheet
+        self.rescaled = {}              # view id -> (its scale before the last Rebuild, the one it took), for Checks (ADR-332)
         self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
@@ -342,6 +343,7 @@ class Session(object):
         return 'The drawing now matches what SR Drawing read last. ' + self._rebuild_step(before, made_from)
 
     def _rebuild_step(self, before, made_from):
+        self.rescaled = {}
         note = self.bom_note or {}
         parts = ['%d %s' % (note[k], k) for k in ('added', 'changed', 'removed') if note.get(k)]
         said = ['BOM rows: %s.' % ', '.join(parts)] if parts else []
@@ -680,7 +682,9 @@ class Session(object):
         """Exploded view `vid` shows the changed model now: it fits its sheet again, and what is new has its balloon."""
         if vid in self.refit:
             self.refit.discard(vid)
+            before = copy.deepcopy(doc)
             doc = grown.fit_again(self, doc, vid)
+            self.rescaled.update(links.rescaled(before, doc))
         return grown.new_balloons(self, doc)
 
     def balloons_back(self, doc, vid, found):
@@ -2332,6 +2336,7 @@ class Session(object):
         if self.join:
             del self.undo_stack[-1], self.geom_undo[-2], self.from_undo[-1]
         self.join, self.rebuild_from = False, self.undo_stack[-1]
+        self.rescaled = links.rescaled(self.rebuild_from, self.doc)
         self._drawn_from_model(result)
         if self.explode.planned() and not self.in_batch:        # Rebuild after an undo: the page has planned this model already
             self._replan_exploded()

@@ -162,7 +162,7 @@ def test_an_exploded_view_that_outgrew_its_sheet_fits_again_and_takes_the_new_ba
             assert _balloons(ses) == {pn: [view] for pn in list(NUMBERS.values())[:5]} and _wrong(ses) == []
             ses.command('undo')                 # the BOM came in before, by the test's own hand
             ses.step = models['was']
-            assert links.find_view(ses.doc, view)[1]['scale'] == '1:1' and len(_balloons(ses)) == 3
+            assert links.shown_scales(ses.doc)[view] == '1:1' and len(_balloons(ses)) == 3
     finally:
         ses.views.stop()
 
