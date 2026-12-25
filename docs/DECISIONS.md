@@ -5745,3 +5745,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Read for this: https://www.thefabricator.com/thefabricator/article/cadcamsoftware/drafting-a-default-tolerancing-standard-for-cad-drawings, as cited by handbuilt-cad.
 - Tests: `tests/test_added_zeros.py`, `tests/test_bend_places.py`.
 - Reopen if: either of those two is answered.
+
+## ADR-327: A bend's inside radius prints once, in the note (2026-12-25, coordinator; handbuilt-cad rule 78; changes ADR-304)
+- Context: a look in work Fusion at a bent part: the formed view had `2X R2.0 INSIDE` and `2X R4.0 OUTSIDE` beside a note that gives the inside radius already. The outside one is only the inside one plus the
+  thickness, so the same size was there three times.
+- Decision: the bend note gives the inside radius when every bend has the same one, and the formed views then have no radius callout for a bend. Bends with different radii each have their own `R INSIDE`
+  callout, beside the bend table. The outside radius never prints.
+- A radius the engineer typed a tolerance, words or zeros on keeps its callout, so nothing typed is lost.
+- An older drawing keeps its callouts until its dimensions are made again.
+- Tests: `tests/test_bend_radius_once.py`.
+- Reopen if: handbuilt-cad changes rule 78.
