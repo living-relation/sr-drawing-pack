@@ -5391,6 +5391,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_view_only.py`.
 - Reopen if: engineers need to compare two revs side by side, or Fusion will not open an older version by script.
 
+## ADR-304: A bent part's holes are on the flat pattern sheet only, and every bent size is on the formed views (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 80 and 81; replaces the held ADR-287, changes ADR-158, ADR-160, ADR-285)
+- Context: Daniel's rule: a bent part's holes and features are sized on the flat pattern only. A bent part had its holes sized twice, on the Dimensions sheet and on the flat pattern sheet, and the far end of an angled
+  flange had no size at all.
+- Decision:
+  - Holes are cut before bending, so the FLAT PATTERN sheet sizes and places them. The callout there has all the hole needs: thread, counterbore, countersink (`FAR SIDE` from the side shown) and
+    the engineer's own tolerance and words. A tapped hole gives the size to cut first. Slots, cutouts and corner radii of the blank are there too.
+  - The formed views show the holes with no callout and no place. They give what bending makes: how far each flange reaches, where it stands, and the bend radius. The view that looks along the bend
+    comes first. The end of an angled flange gets its place along both axes, because one alone leaves its length open; handbuilt-cad's engine takes either one.
+  - Smart dimension refuses a callout or diameter on such a hole in a formed view. A length by hand to one stays, with a line in Checks. Checks also lists a bent size nothing gives.
+  - Each hole is found on the blank by its place. When that is not possible (Fusion's flat pattern is of another shape, or looks alike from both sides) and it matters, the flat callout says
+    `SEE SHEET 1`, the formed view keeps its callout, and Checks says why.
+  - A bent part with no flat pattern sheet keeps its callouts on the formed views, and gets them back if a new model cannot be laid flat. A part with no bend has no second set of sizes.
+  - An older drawing changes when its model is laid flat again (Update views). The engineer's own tolerance and words move to the flat callout.
+  - Note 1 on both sheets says where the holes are sized.
+- Read for this: https://fiveflute.com/guide/mastering-drawings-top-tips-for-creating-better-sheet-metal-part-drawings gives a flat pattern for reference only, with the formed part fully sized. The owner's rule wins.
+- Rejected: holes on both sheets (two places to change, and two that can differ).
+- Tests: `tests/test_formed_views.py`, `tests/test_flat_hole_callouts.py`, `tests/test_unfold.py`.
+- Reopen if: a hole has to be drilled after bending, so its place must be held on the formed part.
+
 ## ADR-306: DATE in the title block is the approval date, and nothing goes out blank (2026-12-24, Daniel; replaces the drawn date of ADR-121, ADR-209 and ADR-289; adds to ADR-126)
 - Context: DATE printed the day the drawing was made, so sparkCAD had no place for the approval date. A drawing whose REV was filled but whose rev log was empty could be released with no Rev A row.
 - Decision (Daniel): "We can't have any blank title block cells for initials or dates. The person that approves it there's initials have to appear in that block and that's the date that gets stamped. There
