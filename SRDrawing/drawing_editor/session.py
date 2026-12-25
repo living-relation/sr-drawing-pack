@@ -7,6 +7,7 @@ item list as the PDF) plus the view frames and links this editor adds on top.
 import copy
 import json
 import os
+import shutil
 import tempfile
 
 from sheet2d.commands import execute
@@ -107,6 +108,7 @@ class Session(object):
         self.read_work = work if self.model_read else None
         self.bom_note = None
         self.metal_unread = None        # why the sheet metal facts of this drawing are not the model's now (ADR-270)
+        self.looks = []             # the folders of what was opened view only (drop_looks)
         self._open_doc(doc)
         self._follow_model()
 
@@ -1584,6 +1586,7 @@ class Session(object):
         if res['view_only']:
             if (opened['document'].get('properties') or {}).get(flow.NOT_DRAWN):
                 raise ValueError('Not opened from the vault: %s has no drawing yet. Open its Fusion model.' % answer['number'])
+            self.looks.append(res['work'])
             opened['document']['properties'][flow.VIEW_ONLY] = res['view_only']       # before it is shown, and in the file
             docio.save(opened['document'], res['drawing'], source=opened['source'])
         elif (opened['document'].get('properties') or {}).get(flow.NOT_DRAWN):
@@ -1613,6 +1616,12 @@ class Session(object):
         if what == 'both':
             out['vault'].update(self._open_model(answer))
         return out
+
+    def drop_looks(self):
+        """The editor closes: what was only looked at leaves nothing on the PC (ADR-303). A copy saved with Save as is elsewhere."""
+        for folder in self.looks:
+            shutil.rmtree(folder, ignore_errors=True)
+        self.looks = []
 
     def _open_model(self, answer):
         """Have Fusion open the item's model (ADR-303, SRDrawing/vault_open.py): {'model': the id to ask how it goes with}, or

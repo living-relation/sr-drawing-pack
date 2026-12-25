@@ -85,13 +85,15 @@ function esc(text) {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function load(next) {
+function load(next, quiet) {      // quiet: views came in by themselves, so a refusal on the status line stays
   if (scene && next.selected_view && next.selected_view !== scene.selected_view) pickOnly('view');
   var moved = scene && scene.sheet && next.sheet && scene.sheet.id !== next.sheet.id;
   scene = next;
   if (signin()) return;
   toolsLetGo(moved);
+  quietly = !!quiet;
   draw();
+  quietly = false;
   rebuildState();
   if (vw.report) { var report = vw.report; vw.report = null; viewsUpdated(report); }
   ovStart();
@@ -338,7 +340,7 @@ function vwAsk() {
     if (got.version === vw.version && scene.drawing && !scene.drawing.updating && got.now !== scene.drawing.now) nowDrawing(got.now);
     if (got.version === vw.version || drag || exDraw) { vw.timer = setTimeout(vwAsk, 700); return; }
     queue = queue.then(function () {
-      return fetch('/api/scene').then(function (r) { return r.json(); }).then(load);
+      return fetch('/api/scene').then(function (r) { return r.json(); }).then(function (next) { load(next, true); });
     }).catch(function () { vw.timer = setTimeout(vwAsk, 2000); });
   }).catch(function () { vw.timer = setTimeout(vwAsk, 2000); });
 }
@@ -816,7 +818,7 @@ function explodedViews() {
   if (box.state === 'building') {
     ex.timer = setTimeout(function () {
       fetch('/api/scene').then(function (r) { return r.json(); }).then(function (next) {
-        if (!drag && !exDraw) load(next);
+        if (!drag && !exDraw) load(next, true);
       }).catch(function () {});
     }, 2000);
   }
@@ -2101,13 +2103,17 @@ function ovList() {
 function ovShow(none) {
   var i = ovPicked(), look = !!i && !i.mine, bare = look && !i.drawing;
   ['drawing', 'both'].forEach(function (v) { document.querySelector('input[name="ov-what"][value="' + v + '"]').disabled = bare; });
-  if (bare) document.querySelector('input[name="ov-what"][value="model"]').checked = true;
+  if (bare && !ov.wanted) ov.wanted = ovRadio('ov-what');      // only the model can open; the next part gets the choice back
+  if (bare || ov.wanted) document.querySelector('input[name="ov-what"][value="' + (bare ? 'model' : ov.wanted) + '"]').checked = true;
+  if (!bare) ov.wanted = '';
   $('open-vault-which').classList.toggle('none', !(look && i.both));
   $('open-vault-rev').textContent = i && i.rev ? 'Rev ' + i.rev + ', released' : 'Released';
   document.querySelector('input[name="ov-which"][value="released"]').checked = true;
   $('open-vault-go').disabled = !i;
   ovSay(!i ? none || '' : i.mine ? 'Checked out to you: opens so you can change it.' + (i.drawing ? '' : ' It has no drawing yet.') :
-    'Opens view only' + (i.held_by ? ', ' + i.held_by + ' has it checked out' : '') + '. To change it, check it out in sparkCAD first, then open it here.' +
+    'Opens view only' + (i.held_by ? ', ' + i.held_by + ' has it checked out' : '') + '. To change it, ' +
+    (i.held_by ? 'wait until it is checked in, check it out in sparkCAD' : i.both || !i.rev ? 'check it out in sparkCAD first' :
+      'start a change in sparkCAD first, or check it out if one is open') + ', then open it here.' +
     (bare ? ' It has no drawing yet.' : ''));
 }
 
@@ -2170,12 +2176,14 @@ $('open-vault-list').addEventListener('dblclick', openFromVault);
 $('open-vault-number').addEventListener('input', ovList);
 $('open-vault-dialog').addEventListener('close', function () { ov.ask += 1; clearTimeout(ov.timer); });
 
+var quietly = false;
 function status() {
   var bar = scene.status_bar || {open: 0, indicator: null};
   $('bang').hidden = !bar.indicator;
   vaultPanel();
   if (sd || bc || sec || det || noteTool || exDraw || balMode || revTool || rtState) return;   // keep the tool's prompt
   if (scene.result && (scene.result.path || scene.result.paths || scene.result.vault)) return;   // keep the message
+  if (quietly && $('status').classList.contains('bad')) return;
   if (rb.keep) { rebuildTells(rb.keep.html, rb.keep.bad); return; }
   say(bar.indicator ? bar.open + (bar.open === 1 ? ' suggestion open' : ' suggestions open') : 'Ready.');
 }
@@ -2773,6 +2781,8 @@ function rebuildState() {
   if (!r) return;
   var drawing = !!(scene.drawing && scene.drawing.updating), b = $('rebuild');
   b.disabled = !!r.now || drawing || !!scene.view_only;     // view only shows what the vault holds (ADR-303)
+  if (!b.hasAttribute('data-title')) b.setAttribute('data-title', b.title);
+  b.title = scene.view_only ? 'Off while the drawing is open view only: it shows what the vault holds' : b.getAttribute('data-title');
   b.classList.toggle('busy', !!r.now || drawing);
   b.classList.toggle('due', !b.disabled && toUpdate());
   if (rb.count !== null && r.count !== rb.count) rebuildEnded(r.report || {}, drawing);

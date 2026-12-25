@@ -441,6 +441,7 @@ def main(argv=None):
         ses.views.stop()
         ses.rebuild.stop()
         httpd.server_close()
+        ses.drop_looks()
     return 0
 
 

@@ -5207,6 +5207,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     when both exist and the engineer picks it. A yellow bar says which rev, who has it, and what to do.
   - View only means changes stay on screen. The drawing: Save to vault and Rebuild are refused, Save as keeps a copy. The mark is part of the drawing, so its copies are refused too.
     The model: every save over the file is stopped, the prompt on closing too; Save As makes a file of the engineer's own. The status bar and the strip say it.
+  - The files brought down only to look at go when the editor closes.
   - A check-out made afterwards does not lift it: it is opened from the vault again. A model opened from Fusion's own panel keeps ADR-219 (check out, then save).
   - The model is the engineers' own Fusion file, at the version the vault's copy was read from. Each save now notes that version. An item saved before opens at the newest version,
     and the window says so. It also says when Fusion's newest version is newer than the vault's.

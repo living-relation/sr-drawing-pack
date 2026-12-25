@@ -373,6 +373,7 @@ None open.
   6. Checked out first, then Both: save, change, save again at once (does Fusion's newest-version number lag and refuse the second save?), Rebuild, Save to vault.
   7. SR Drawing with no model open, and on a view-only model: the From vault window opens.
   8. A change with saved work: the choice between the released rev and the saved work, both ways.
+  9. Looking leaves the item's check-out and History in sparkCAD as they were. (The drawing half passed on the work PC with a stand-in vault, 2026-12-24; no real vault item yet.)
 - 2026-12-24 (Next, BOM thread, Daniel): one BOM maker: SR BOM's reader and writer become the shared one and SR Drawing uses them by itself, after a compare on real assemblies (`dev/srbom/compare_bom_makers.py`).
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.
   Two parts that share one number by mistake (a copied file that kept its number) stay one row, and Checks gets a line with the number and both descriptions, also when only spelling or spacing differs.

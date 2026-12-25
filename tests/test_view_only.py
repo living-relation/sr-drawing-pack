@@ -125,6 +125,18 @@ def test_a_view_only_drawing_can_be_changed_on_screen_and_never_goes_to_the_vaul
     assert ses.scene()['view_only'] is None and ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']['uploaded']
 
 
+def test_what_was_only_looked_at_leaves_nothing_on_the_pc(editor, tmp_path):
+    ses, fv = editor
+    ses.command('open_from_vault', {'part_number': 'ASY-0001'})
+    look, copy = ses.work['folder'], str(tmp_path / 'mine' / 'ASY-0001.srdrawing')
+    ses.command('save', {'path': copy})
+    fv.check_out('ASY-0001')
+    ses.command('open_from_vault', {'part_number': 'ASY-0001'})
+    mine = ses.work['folder']
+    ses.drop_looks()
+    assert not os.path.exists(look) and os.path.isfile(copy) and os.path.isdir(mine)
+
+
 def test_what_was_only_looked_at_is_not_the_drawing_the_next_click_opens(editor):
     ses, _fv = editor
     from srdp_lifecycle import existing
