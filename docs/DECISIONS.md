@@ -5160,6 +5160,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_same_name_other_part.py`; `tests/test_bom_locked.py` had one motor change its maker's number and keep the typed one, which was this fault.
 - Reopen if: engineers often correct a part's number in Fusion and miss its balloon.
 
+## ADR-314: A part can be made in several steps, each saved on its own (2026-12-24, Daniel in words; changes ADR-166, ADR-221)
+- Context, the owner's words: "The how is this part made selector doesn't allow for parts that are more than one type." And: separate tolerances would mean separate drawings, but "I would only fall back to this
+  if there's no way to fit both tolerance blocks into one."
+- Decision:
+  - The question has tick boxes and a box for any other step. They print in the order ticked, in one PROCESS note. **Pick steps…** beside the note opens it again.
+  - Each step is saved on its own with the note, so a second tolerance column can be added later. Typed words are read into steps; words that name no process stay with the step before ("MJF, PA12").
+  - The tolerance block stays as it is: one set of rows, the looser value on each row.
+  - A sheet metal part, whose cut and bends are answered elsewhere, can now add a step such as milling. It is not asked.
+- Rejected for now: a column per process and a drawing per process. handbuilt-cad decides both first (the template changes there first).
+- Tests: `tests/test_part_guess_and_browse.py`.
+- Reopen if: handbuilt-cad's layout for two sets of tolerances is in.
+
 ## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
 - Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
   isometric, trimetric or exploded view.

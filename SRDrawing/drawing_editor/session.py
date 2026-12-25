@@ -1518,21 +1518,30 @@ class Session(object):
 
     def _process(self):
         """How the part is made, a drawing note (ADR-166): its text now, and what the model suggests while there is none.
-        None for an assembly, and for a sheet metal part, whose own notes and questions say how it is cut."""
+        None for an assembly and a weldment. A sheet metal part answers how it is cut on its own, so here it only adds
+        what else is done to it, such as milling after the bends (ADR-314)."""
         props = self.doc.get('properties') or {}
         part = self._kind() == 'PRT' if self.work else not self.doc.get('bom')
-        if not part or props.get('sheet_metal') or props.get('weldment'):
+        if not part or props.get('weldment'):
             return None
-        from sheet2d.model import process_text
+        from sheet2d.model import process_steps, process_text
+        from sheet2d.processes import kind, split
         from srdp_lifecycle import processnote
         from sheet2d.model import process_open
         text, own = process_text(DrawingDocument.from_dict(self.doc))
         # a part's first drawing asks how it is made until the engineer says so (ADR-221)
-        ask = {'ask': process_open(props), 'choices': [list(c) for c in processnote.CHOICES]}
+        ask = {'ask': process_open(props), 'choices': [list(c) for c in processnote.CHOICES],
+               'steps': process_steps(DrawingDocument.from_dict(self.doc))}
+        if props.get('sheet_metal'):
+            ask['also'] = True
+            ask['choices'] = [c for c in ask['choices'] if kind(c[0]) == 'machined']
         if text:
             return dict({'text': text, 'own': own, 'suggested': '', 'why': ''}, **ask)
+        if props.get('sheet_metal'):
+            return dict({'text': '', 'own': False, 'suggested': '', 'why': ''}, **ask)
         box = self._features.get(self.step)          # read in the background; never waited for here
         found = processnote.suggest(self._model_record(), ((box and box['value']) or {}).get('flat')) or {}
+        ask['steps'] = split(found.get('text'))
         return dict({'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}, **ask)
 
     def vault_panel(self, over=()):

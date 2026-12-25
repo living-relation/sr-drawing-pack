@@ -222,6 +222,7 @@
   #sm-dialog { max-width: 30rem; }
   body.proc-first #sheet { visibility: hidden; }
   #sm-dialog label { display: block; margin: 6px 0; }
+  .step-other input { width: 70%; }
   #sheet-metal label { display: block; margin: 4px 0; }
   #sheet-metal select { max-width: 100%; }
   #sm-why { width: 100%; box-sizing: border-box; }
@@ -637,7 +638,7 @@
       <details class="sec process-row" hidden open>
         <summary title="How the part is made, any process. It prints as a note on sheet 1">Process note</summary>
         <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made">
-        <div class="actions"><button data-suggest type="button"></button></div>
+        <div class="actions"><button data-steps type="button" title="Tick every step the part is made in">Pick steps…</button><button data-suggest type="button"></button></div>
         <p class="muted" data-why></p>
       </details>
       <details class="sec" id="s-notes" open>
@@ -797,6 +798,7 @@
     <label id="vault-type-row">Part type <select id="vault-part-type" title="Kept with the drawing"></select></label>
     <div class="process-row" title="How the part is made, any process. It prints as a note on sheet 1">
       <label>Process note <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made"></label>
+      <button data-steps type="button" title="Tick every step the part is made in">Pick steps…</button>
       <button data-suggest type="button"></button>
       <p class="muted" data-why></p>
     </div>
