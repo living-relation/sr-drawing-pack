@@ -64,6 +64,7 @@ class Shown(str):
     mm_places = None
     least = None            # the fewest places a typed or exact number prints with; None: neither is looked up
     typed = ()              # [[size mm, unit, decimals, kind]] the engineer typed in Fusion (ADR-295)
+    exact = True            # False: a size worked out from a bend, whose own digits mean nothing (`worked`)
     _index = None
 
     def typed_places(self, value_mm, kind=None, where=None):
@@ -235,6 +236,13 @@ def bent(units):
     return _shown(units, places=INCH_DECIMALS, mm_places=2, least=units.least, typed=units.typed)
 
 
+def worked(units):
+    """`units` for a size of a flat pattern that depends on a bend: always the drawing's normal decimals (rule 50a, ADR-326)."""
+    if getattr(units, 'least', None) is None:
+        return units
+    return _shown(units, places=units.places, mm_places=units.mm_places, least=units.least, exact=False)
+
+
 def degree_places(degrees, close=1e-3):
     """The decimals of an angle as the model has it, up to 2 (22.5), else 0: the nearest whole degree (handbuilt-cad DRAWING-RULES
     50a). close: how near a number counts as exact; an angle measured between a view's lines is less sure."""
@@ -251,7 +259,7 @@ def model_decimals(value_mm, units, kind=None, decimals=None, where=None):
     than the drawing's normal ones: a plain 10 would take the whole-number row of the tolerance block. Two features typed the one size
     with different decimals and `where` cannot tell which one this is: the fewest, or the engineer's own `decimals` between them."""
     least = getattr(units, 'least', None)
-    if least is None or kind == 'tapped':       # a bore Fusion worked out from its thread
+    if least is None or not units.exact or kind == 'tapped':       # a bore Fusion worked out from its thread
         return None
     span = units.typed_places(value_mm, kind, where)
     if span is None:

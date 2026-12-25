@@ -117,6 +117,12 @@ def _meet(a, b):
     return (a.p[0] + d[0] * t, a.p[1] + d[1] * t)
 
 
+def long_ends(q):
+    """Both ends of a slot."""
+    p = max(q['poly'], key=lambda p: math.dist(p, q['c']))
+    return p, (2 * q['c'][0] - p[0], 2 * q['c'][1] - p[1])
+
+
 def lean(d):
     """Degrees a direction leans from level, 0 to 90; None when it is level or upright."""
     a = abs(math.degrees(math.atan2(d[1], d[0]))) % 180

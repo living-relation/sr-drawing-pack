@@ -21,9 +21,9 @@ from . import sheetmetal as SM
 from .canvas import DIM_GAP
 from .features import DIA, num
 from .font import text_width_mm
-from . import cutouts, ordlines, ownsize
+from . import bendplaces, cutouts, ordlines, ownsize
 from .annotate import with_own_text
-from .units import at_hole, bent, degrees_text, tight
+from .units import at_hole, bent, degrees_text, tight, worked
 
 SHEET = 'flat'
 VIEW = 'v_flat'
@@ -100,7 +100,7 @@ def build(doc):
         if old is not None and len(doc.sheets) > 1:
             doc.sheets.remove(old)
         return False
-    doc.properties[SM.KEY].update(bend_ends=True, bend_names=True, cut_words=True)
+    doc.properties[SM.KEY].update(bend_ends=True, bend_names=True, cut_words=True, bend_places=True)
     st = SM.state(doc.properties)
     w, h = st['blank']['w'], st['blank']['h']
     if old is None:
@@ -131,7 +131,7 @@ TITLE_TOP = 270.0       # nothing of this sheet's own prints above it
 
 def _title_room(st, s):
     """How far the title's top is above the blank at scale s: over the numbers above it."""
-    above = [text_width_mm(('%s %s' % (num(r['v'], st['units']), r['name'])).strip(), ORD_H) for r in ordinate_rows(st, s)[0] if r['far']]
+    above = [text_width_mm(('%s %s' % (num(r['v'], r['units']), r['name'])).strip(), ORD_H) for r in ordinate_rows(st, s)[0] if r['far']]
     return (ORD_OFF + max(above) + 2.0 if above else 6.0) + 3.0 + 5.0 + 3.8
 
 
@@ -217,7 +217,7 @@ def _line_edges(st):
 
 def ordinate_rows(st, s, with_holes=True):
     """([across], [up]): the ordinates of the blank at scale s, each {'v': the place from 0,0; 'q': where on the other axis its line starts, None:
-    at the view's edge; 'centre': on a centre mark; 'far': its number is above (across) or right (up), not below or left; 'name'}. A line
+    at the view's edge; 'centre': on a centre mark; 'far': its number is above (across) or right (up), not below or left; 'name'; 'units': as it prints}. A line
     starts at the feature farthest from its number and runs through the others at that place. A place goes below or left, by the 0,0
     corner, unless its line is clearly shorter or crosses fewer openings on the other side; the 0 line and the overall size never do
     (handbuilt-cad DRAWING-RULES 62a, its `sheetmetal.flat_ordinates`). The bend lines are always above and right."""
@@ -230,7 +230,7 @@ def ordinate_rows(st, s, with_holes=True):
     for k, spots in enumerate(_spots(st, with_holes)):
         rows = []                           # [place, number, its spots]
         for p in sorted(spots, key=lambda p: p[0]):
-            t = num(p[0], st['units'])
+            t = num(p[0], bendplaces.units_at(st, (p[0], p[1]) if k == 0 else (p[1], p[0]), k))
             if rows and (p[0] - rows[-1][0] <= .05 or st['named'] and t == rows[-1][1]):     # a number printed twice only makes the shop look for the difference
                 rows[-1][2].append(p)
             else:
@@ -244,7 +244,8 @@ def ordinate_rows(st, s, with_holes=True):
             return (_covered(blank['poly'], k, v, lo, hi) + by) * s + hit
         got = []
         for v, _t, at in rows:
-            row = {'v': v, 'q': None, 'centre': False, 'far': False, 'name': ''}
+            row = {'v': v, 'q': None, 'centre': False, 'far': False, 'name': '', 'units': next(
+                (u for u in (bendplaces.units_at(st, (p[0], p[1]) if k == 0 else (p[1], p[0]), k) for p in at) if u is not st['units']), st['units'])}
             if whole:
                 at = sorted((q, c, o) for _v, q, c, o in at)
                 end = v <= .05 or v >= size[k] - .05
@@ -254,7 +255,8 @@ def ordinate_rows(st, s, with_holes=True):
             got.append(row)
         for v, name in _bend_rows(st, k):
             ends = [p[1 - k] for b in st['bends'] for p in (b['p0'], b['p1']) if abs(p[k] - v) <= .06]
-            got.append({'v': v, 'q': max(ends) if whole else None, 'centre': False, 'far': True, 'name': name})
+            got.append({'v': v, 'q': max(ends) if whole else None, 'centre': False, 'far': True, 'name': name,
+                        'units': worked(st['units']) if st['bend_places'] else st['units']})
         out.append(sorted(got, key=lambda r: r['v']))
     return tuple(out)
 
@@ -314,7 +316,7 @@ def _ordinate_row(sh, side, place, box, rows, st, own):
         v, q = r['v'], (edge - box[1 - k]) / s if r['q'] is None else r['q'] + (OVERRUN / s if r['name'] else 0.0)
         key = side if r['name'] or not far else 'below' if k == 0 else 'left'          # a tolerance stays with its size when the size changes sides
         mine = ownsize.find(el, key, (v,))
-        t = ' '.join(x for x in (ownsize.worded(mine, ownsize.sized(mine, 'size', v, st['units'], props)), r['name']) if x)
+        t = ' '.join(x for x in (ownsize.worded(mine, ownsize.sized(mine, 'size', v, r['units'], props)), r['name']) if x)
         wide, half = text_width_mm(t, ORD_H), ORD_STEP / 2
         lo, hi = sorted((at + sg * 0.8, at + sg * (0.8 + wide)))
         if v > 0:
@@ -405,7 +407,7 @@ def _cut_groups(st, el, props):
             continue
         key = (q['w'], q['h'], q['lean'] or 0.0)
         own = ownsize.find(el, 'cutout', key)
-        lines = ['SLOT %s X %s OVERALL THRU' % (ownsize.sized(own, 'size', q['w'], u, props), ownsize.sized(own, 'length', q['h'], u, props))]
+        lines = ['SLOT %s X %s OVERALL THRU' % (ownsize.sized(own, 'size', q['w'], u, props), ownsize.sized(own, 'length', q['h'], bendplaces.units_between(st, *cutouts.long_ends(q)), props))]
         if q['lean'] is not None:
             lines.append('%s\u00b0 TO HORIZONTAL' % degrees_text(q['lean']))
         rows.setdefault((key, CUT_PARTS, '\n'.join(with_own_text(own, lines))), []).append(q['c'])
@@ -558,7 +560,7 @@ def _marks(sh, doc, sheet, st, place, el):
             if far > 0:
                 sh.line((x0, y0), (x0 + dx * far, y0 + dy * far), 'dim')
     top = y1 + max(above, 6.0) + 3.0
-    head = 'BLANK %s X %s%s' % (num(st['blank']['w'], u), num(st['blank']['h'], u), seen_from(st, doc))
+    head = 'BLANK %s X %s%s' % tuple([num(size, next(r['units'] for r in reversed(row) if not r['name'])) for size, row in zip((st['blank']['w'], st['blank']['h']), rows)] + [seen_from(st, doc)])
     sh.txt((x0 + x1) / 2, top + 5.0, 'FLAT PATTERN', h=3.8, bold=True, va='bottom')
     sh.txt((x0 + x1) / 2, top, head, h=2.6, va='bottom')
     tags = []
@@ -741,7 +743,7 @@ def _holes(sh, st, x, y, doc=None, el=None):
         note = note.replace('\n', ' / ')
         for i, c in enumerate(cs, 1):
             own = [ownsize.find(el, k, c) for k in 'xy']
-            rows.append(['%s%d' % (letter, i)] + [ownsize.worded(o, ownsize.sized(o, 'size', v, u, props)) for o, v in zip(own, c)] + [note])
+            rows.append(['%s%d' % (letter, i)] + [ownsize.worded(o, ownsize.sized(o, 'size', v, bendplaces.units_at(st, c, k), props)) for k, (o, v) in enumerate(zip(own, c))] + [note])
             marks.append([(1, 'x', c, (('size', 'X', False),)), (2, 'y', c, (('size', 'Y', False),)), (3,) + key])
         sizes.append('%s%s: %s' % (letter + '1', ' - %s%d' % (letter, len(cs)) if len(cs) > 1 else '', note))
     if y - (len(rows) + 2) * ROW_H >= HOLE_FLOOR:

@@ -256,6 +256,7 @@ def value_text(doc, sheet, el):
     """
     from .anchors import feature_test, measure as true_size
     from .features import num
+    from .bendplaces import dimension_units
     from .units import alt_text, from_mm, primary_decimals, printed, units_of
     tol = el.get('tol')
     from .units import degree_places, shown_units
@@ -284,6 +285,7 @@ def value_text(doc, sheet, el):
         value_mm = true_size(doc, sheet, el)
         if value_mm is None:
             value_mm = round(dim_measure(el) / _paper_scale(doc, sheet, el), 6)
+        units = dimension_units(doc, el, units)
         value = from_mm(value_mm, units)
         asked = 'dia' if kind == 'diameter' else None, feature_test(doc, el) if getattr(units, 'typed', None) else None
         decimals = primary_decimals(value_mm, units, el.get('decimals'), *asked)
