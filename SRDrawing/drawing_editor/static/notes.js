@@ -132,9 +132,10 @@ function notesOverlay(svg) {
   var H = scene.sheet.height, nn = scene.numbered_notes, g = svg.querySelector('#overlay') || svg;
   if (selFlag && !flagById(selFlag)) selFlag = null;
   if (nn.box) {
-    var b = nn.box;
-    secSvg('rect', {'class': 'notehit', x: b[0] - 1, y: H - b[3] - 1, width: b[2] - b[0] + 2, height: b[3] - b[1] + 2,
+    var b = nn.box, note = g.querySelector('[data-note]');
+    var block = secSvg('rect', {'class': 'notehit', x: b[0] - 1, y: H - b[3] - 1, width: b[2] - b[0] + 2, height: b[3] - b[1] + 2,
                     'data-block': nn.block}, g);
+    if (note) note.parentNode.insertBefore(block, note);    // under the free notes: one may stand inside the block
   }
   nn.flags.forEach(function (f) {
     var q = f.box;
