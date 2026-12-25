@@ -515,7 +515,7 @@ class Session(object):
                     continue
                 key = el.get('geom')
                 geom = view_geometry(key)
-                if geom is None or el.get('kind') in ('detail', 'section', 'exploded'):
+                if geom is None or el.get('kind') in ('detail', 'section', 'exploded', 'auxiliary'):
                     continue  # a section is made from its cut, an exploded view from its plan (_sync_sections)
                 want = display_of(el)
                 have = display_of(geom)
@@ -774,7 +774,7 @@ class Session(object):
 
     def _rescaled(self, doc, result):
         """After a scale change: details are drawn again at their new scale (ADR-165)."""
-        if any(el.get('kind') == 'detail' for s in doc.get('sheets') or [] for el in links.views(s)):
+        if any(el.get('kind') in ('detail', 'auxiliary') for s in doc.get('sheets') or [] for el in links.views(s)):
             doc = _reanchored(doc)          # their circles on the parent first
             self._sync_sections(doc)
         return doc, result

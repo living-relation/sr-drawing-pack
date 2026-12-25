@@ -5066,6 +5066,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the owner says "turn automatic updates off", for either one.
 
 ## ADR-285: A slanted hole gets a callout in the view that shows its rim as an oval (2026-12-24, Claude Code; found on a real strut whose four countersinks were not on its drawing; changes ADR-172, adds to ADR-160, ADR-280)
+- [Callouts on the rim replaced by ADR-305: a view square to the face. How such a hole is read from the model stays.]
 - Context: a hole along no X, Y or Z axis was only counted. No flat view looks straight into it, so its size, depth, thread, counterbore and countersink printed nowhere.
 - Decision:
   - It is read like any other hole. On the Dimensions sheet its callout points at the oval its rim is drawn as, in the view that shows the most holes of that size, then the
@@ -5436,6 +5437,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: holes on both sheets (two places to change, and two that can differ).
 - Tests: `tests/test_formed_views.py`, `tests/test_flat_hole_callouts.py`, `tests/test_unfold.py`.
 - Reopen if: a hole has to be drilled after bending, so its place must be held on the formed part.
+
+## ADR-305: A hole in an angled face is sized in a view square to that face (2026-12-24, Daniel; follows handbuilt-cad rules 21c, 49; replaces the callouts of ADR-285 and the held ADR-286)
+- Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views"; "There's no such thing as slanted holes": a hole goes square into its face, and it is the face that is
+  angled. ADR-285 put the callout on the rim as a standard view shows it, at an angle.
+- Decision, on the Dimensions sheets, by itself:
+  - Each angled face with holes gets an auxiliary view, `VIEW A`: projected square off that face in the standard view that shows it edge-on, lined up with it, turned with it and at its scale. Only the face is
+    drawn. It has the callouts and the hole places, read along the face from its bottom-left corner. Letters skip the ones sections and details have, and I, O, Q.
+  - The standard view gets the viewing arrow A close to the face, the angle of the face, and the place of the end of the face. These replace nothing the engineer placed.
+  - No room lined up: the view moves on the sheet. No room at all: a sheet of its own with a copy of the standard view. A hole too small to read at that scale: a bigger scale, printed under `VIEW A`.
+  - More than three directions with the same callout (holes all round a ring) share one view, and its callout counts them all.
+  - A hole that is not square to its face, or goes into a round one, gets a view straight into the hole: its size, no place, and no depth, counterbore or countersink, whose numbers differ round the rim. Checks lists those.
+  - Update views moves each view to its face where it is now, counts again and draws the new angle. A view whose holes are gone goes; one the engineer deletes stays deleted, and Checks lists its holes.
+  - The dimension tool refuses the size of a round edge that a view shows at an angle and says where to give it. Checks lists one from an older drawing.
+  - A bent part with a flat pattern gets none: its holes are on the flat pattern (ADR-304).
+- An angle's text stands clear of its arc; a drawing keeps its older angles as they were.
+- Not built: a section along the hole for one that no view can show (handbuilt-cad rule 21c). It comes with rule 21d; until then Checks asks for a section.
+- Read for this: handbuilt-cad's `drawing/auxview.py` and its tests; written again for this engine (ADR-009).
+- Tests: `tests/test_angled_faces.py`, `tests/test_tapped_and_hidden.py`.
+- Reopen if: handbuilt-cad changes rule 21c.
 
 ## ADR-306: DATE in the title block is the approval date, and nothing goes out blank (2026-12-24, Daniel; replaces the drawn date of ADR-121, ADR-209 and ADR-289; adds to ADR-126)
 - Context: DATE printed the day the drawing was made, so sparkCAD had no place for the approval date. A drawing whose REV was filled but whose rev log was empty could be released with no Rev A row.

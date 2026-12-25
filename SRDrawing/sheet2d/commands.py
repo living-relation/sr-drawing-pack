@@ -178,7 +178,7 @@ COMMAND_DOCS['move_weld'] = 'Move or change a weld symbol. id is required.'
 COMMAND_DOCS['delete_weld'] = 'Delete a weld symbol. Missing id is a no-op.'
 COMMAND_DOCS['part_dimensions'] = (
     'Dimensions sheet of a part drawing (ADR-160). step: make or refresh it from the model (ordinates, hole callouts, '
-    'hole tables, slots and radii); flat true: a flat pattern sheet follows, which sizes the plain holes of a slanted flange. Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
+    'hole tables, slots and radii, and a view square to each angled face with holes, ADR-305). Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
     'ours), hidden.')
 
 
@@ -1351,6 +1351,11 @@ def _cmd_set_view_style(doc, args):
 def _cmd_delete_view(doc, args):
     """Delete a view. Its projected children stay, as free views (ADR-037)."""
     from .viewsheet import FREE_LINK
+    from . import auxview
+    old = find_element(doc, args.get('id'))[1]
+    if old is not None and auxview.is_aux(old):         # its callouts and hole places go with it (ADR-305)
+        auxview.drop(doc, old)
+        return {'removed': True, 'id': old['id'], 'freed': []}
     out = _delete_element(doc, args.get('id'), 'view')
     freed = []
     if out['removed']:
@@ -2017,7 +2022,7 @@ def _cmd_part_dimensions(doc, args):
     mark_open(doc.properties, features)
     features = with_threads(features, doc.properties)
     behind = partdims.views_behind(doc, args['step'], features, rounds) if args.get('step') else None
-    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind)
+    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind, step=args.get('step'))
     return {'sheet': partdims.SHEET if made else None}
 
 
