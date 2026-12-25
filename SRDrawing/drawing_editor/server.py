@@ -8,6 +8,7 @@
 --fusion   the SR Drawing work folder: its exported STEP is the model, used to draw view lines and make new views
 --step     a STEP file as the model (XQ exact lines: needs OCP, VTK and numpy)
 --sample   the engine's two-sheet sample drawing, to try the editor
+--from-vault  start on Open from vault, with nothing open yet; a part number after it is looked up (ADR-303)
 --open     open the page in SR Drawing's own window (the add-in passes this; ADR-276, window.py)
 --wait-page  the page SR Drawing opened while the drawing was made (ADR-195): it turns into the editor.
 --port     default 8770. A busy port is refused; with --open a free port is picked instead.
@@ -47,7 +48,7 @@ FONTS = os.path.join(_ADDIN, 'sheet2d', 'fonts')
 FILE_TYPES = {'pdf': 'application/pdf'}
 DEFAULT_PORT = 8770
 # Read-only questions the page asks often (hover): the answer only, not the whole sheet again (ADR-131).
-QUICK_READS = ('part_at',) + AGENT_READS
+QUICK_READS = ('part_at', 'model_opening') + AGENT_READS
 
 
 class _Server(ThreadingHTTPServer):
@@ -361,7 +362,18 @@ def sign_in_gate():
     return gate
 
 
+def blank_session(number, gate=None):
+    """An editor with an empty sheet that starts on Open from vault: SR Drawing was clicked with no model of the engineer's
+    own open (ADR-303)."""
+    from sheet2d.commands import execute
+    ses = Session(execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document'], access=gate)
+    ses.from_vault = number
+    return ses
+
+
 def session_from_args(args, gate=None):
+    if args.from_vault is not None:
+        return blank_session(args.from_vault, gate)
     step = _model(args.fusion, args.step)
     from srdp_lifecycle.flow import load_work
     work = load_work(args.fusion) if args.fusion else None
@@ -388,6 +400,7 @@ def main(argv=None):
     ap.add_argument('--fusion')
     ap.add_argument('--step')
     ap.add_argument('--sample', action='store_true')
+    ap.add_argument('--from-vault', nargs='?', const='', metavar='NUMBER')
     ap.add_argument('--out', help='folder for exports when the drawing has no file yet')
     ap.add_argument('--open', action='store_true')
     ap.add_argument('--wait-page', help='the window that shows this drawing being made; it turns into the editor')
@@ -428,6 +441,7 @@ def main(argv=None):
         ses.views.stop()
         ses.rebuild.stop()
         httpd.server_close()
+        ses.drop_looks()
     return 0
 
 

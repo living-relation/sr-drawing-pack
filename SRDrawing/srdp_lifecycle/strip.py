@@ -141,5 +141,6 @@ def plain(mode, note, number='', subject='Open model', url=''):
 NO_PART = 'This model has no vault number yet. Click SR Drawing to give it one.'
 COPY = 'A copy of %s: free to edit and save. Click SR Drawing to give it its own number.'
 SIGN_IN = 'Sign in to see what sparkCAD holds for this part.'
+VIEW_ONLY = 'View only: it cannot be saved. Check out, then open it from the vault.'
 NO_DESIGN = 'Open a model to see its sparkCAD card.'
 WAIT = 'Asking sparkCAD...'
