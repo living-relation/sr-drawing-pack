@@ -12,6 +12,7 @@ Plain Python.
 import math
 
 from .annotate import scale_value
+from .canvas import dimension_layout
 from .features import num
 from .model import resolved_view, sheet_scale
 
@@ -165,6 +166,18 @@ def ext_score(geom, orient, side, p1, p2, gap_model, segs=None):
     return n, round(run, 4)
 
 
+def _met(lines, others):
+    """How many times lines cross others; a line that only touches the end of another does not."""
+    from .callouts import crosses
+
+    def inner(p, q):
+        n = math.dist(p, q)
+        f = min(0.5, n / 4.0) / n if n else 0.0
+        return [(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f) for a, b in ((p, q), (q, p))]
+    others = [inner(*o) for o in others]
+    return sum(1 for a in lines for o in others if crosses(*a, *o))
+
+
 def _text_strip(side, box, off, half):
     """The place of a size's own text: midway along the dimension line, `half` mm to each side of it."""
     x0, y0, x1, y1 = box
@@ -177,8 +190,8 @@ def _text_strip(side, box, off, half):
 
 def _pick_side(box, sides, blocked, bounds, score=None, half=0.0):
     """The side an overall dimension goes on. Of the sides whose strip is clear, the one whose extension lines cross
-    the fewest drawn lines, then run the least alongside the view (`score(side)`, handbuilt-cad `dwg.overall_dim`); a tie,
-    or no score, keeps handbuilt's own first side. When none is clear, the first whose text stays inside the border.
+    the fewest drawn lines, then the fewest other extension lines, then run the least alongside the view (`score(side)`,
+    handbuilt-cad `dwg.overall_dim`); a tie, or no score, keeps handbuilt's own first side. When none is clear, the first whose text stays inside the border.
     half: half the width of the size's text, which prints level and so reaches past an upright dimension line."""
     free = [side for side in sides if _free(_band(side, box, DIM_OFF), blocked, bounds)
             and _free(_text_strip(side, box, DIM_OFF, half), blocked, bounds)]
@@ -190,8 +203,9 @@ def _pick_side(box, sides, blocked, bounds, score=None, half=0.0):
 
 
 def crossing_overalls(doc):
-    """[(sheet, dimension)]: automatic overall sizes whose extension lines cross (or run along) drawn lines of their view
-    on the side they are on, and would on the opposite side too (handbuilt-cad DRAWING-RULES 62, its `dim_crossings`).
+    """[(sheet, dimension)]: automatic overall sizes whose extension lines cross (or run along) drawn lines of their view, or the
+    line of another dimension, on the side they are on, and would on the opposite side too (handbuilt-cad DRAWING-RULES 62, its
+    `dim_crossings`). Two extension lines may cross (ADR-323).
     Placement takes the side with no crossing, so this is left only when neither side is clear, or after an end was
     moved. The engineer then gives that size in another view."""
     out = []
@@ -204,16 +218,33 @@ def crossing_overalls(doc):
             orient = el.get('orient')
             if view is None or orient not in ('h', 'v') or a['p1'].get('lost') or a['p2'].get('lost'):
                 continue
-            _el, _shown, geom, s = view
+            _el, shown, geom, s = view
             off = float(el.get('offset') or 10.0)
             sides = ('left', 'right') if orient == 'v' else ('above', 'below')
             mine = sides[0] if off >= 0 else sides[1]
             other = sides[1] if mine == sides[0] else sides[0]
             segs = _segments(geom)
             ends = [(float(a[k]['u']), float(a[k]['v'])) for k in ('p1', 'p2')]
-            if all(ext_score(geom, orient, side, ends[0], ends[1], 1.0 / s, segs)[0] for side in (mine, other)):
+            points, box = _drawn_points(geom), drawn_box(shown, geom, s)
+            at = lambda side: [edge_point(geom, orient, end, side, s, points) for end in ('min', 'max')]
+            near = {mine: ends, other: ends}
+            if all(math.dist(p, q) * s < 0.05 for p, q in zip(sorted(ends), sorted(at(mine)))):      # as placed: the other side has its own ends
+                near[other] = at(other)
+            lines = [(m['a'], m['b']) for m in (dimension_layout(e, '0') for e in sheet['elements'] if e is not el and e.get('type') == 'dim'
+                                                 and (e.get('measure') or 'linear') == 'linear')]
+
+            def over(side):
+                there = dict(_dim_args(el['id'], side, box, _el, '0', None, [_on_sheet(box, geom, s, p) for p in near[side]]), **({'offset': off} if side == mine else {}))
+                return _met(dimension_layout(there, '0')['ext'], lines)
+            if all(ext_score(geom, orient, side, *near[side], 1.0 / s, segs)[0] or over(side) for side in (mine, other)):
                 out.append((sheet, el))
     return out
+
+
+def _on_sheet(box, geom, s, p):
+    """The sheet place of a point (u, v) of a view drawn in `box`."""
+    u0, u1, v0, v1 = geom['extent']
+    return ((box[0] + box[2]) / 2.0 + (p[0] - (u0 + u1) / 2.0) * s, (box[1] + box[3]) / 2.0 + (p[1] - (v0 + v1) / 2.0) * s)
 
 
 def overall_text(geom, orient, ends, units, dec):
@@ -244,27 +275,27 @@ def _dim_args(ident, side, box, el, text, tol, ends=None):
     return args
 
 
-def _overall(ident, view, orient, sides, dec, tol, units, blocked, bounds):
-    """One overall size of a view: on the better side, measured from the real edges."""
+def _overall(ident, view, orient, sides, dec, tol, units, blocked, bounds, placed=()):
+    """One overall size of a view: on the better side, measured from the real edges. placed: the sizes that are there already."""
     el, shown, geom, s = view
     box = drawn_box(shown, geom, s)
-    u0, u1, v0, v1 = geom['extent']
     points, segs = _drawn_points(geom), []
+    text = overall_text(geom, orient, geom['extent'][2:] if orient == 'v' else geom['extent'][:2], units, dec)
+    there = [e for size in placed for e in dimension_layout(size, '0')['ext']]
     ends = {side: (edge_point(geom, orient, 'min', side, s, points), edge_point(geom, orient, 'max', side, s, points))
             for side in sides}
+
+    def args(side):
+        return _dim_args(ident, side, box, el, text, tol, [_on_sheet(box, geom, s, p) for p in ends[side]])
 
     def score(side):
         if not segs:
             segs.extend(_segments(geom))
-        return ext_score(geom, orient, side, ends[side][0], ends[side][1], 1.0 / s, segs)
+        n, run = ext_score(geom, orient, side, ends[side][0], ends[side][1], 1.0 / s, segs)
+        return n, _met(dimension_layout(args(side), '0')['ext'], there), run
     from .font import text_width_mm
-    text = overall_text(geom, orient, (v0, v1) if orient == 'v' else (u0, u1), units, dec)
     half = text_width_mm(text + ('()' if tol else ''), TEXT_H) / 2.0
-    side = _pick_side(box, sides, blocked, bounds, score, half)
-    cx, cy = (box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0
-    uc, vc = (u0 + u1) / 2.0, (v0 + v1) / 2.0
-    on_sheet = [(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in ends[side]]
-    return _dim_args(ident, side, box, el, text, tol, on_sheet)
+    return args(_pick_side(box, sides, blocked, bounds, score, half))
 
 
 def overall_dims(doc, sheet, reference, blocked=(), bounds=None):
@@ -281,7 +312,7 @@ def overall_dims(doc, sheet, reference, blocked=(), bounds=None):
     front = _view(doc, sheet, 'v_front')
     if front:
         out.append(_overall('ad-w', front, 'h', ('below', 'above'), dec, tol, units, blocked, bounds))
-        out.append(_overall('ad-h', front, 'v', ('left', 'right'), dec, tol, units, blocked, bounds))
+        out.append(_overall('ad-h', front, 'v', ('left', 'right'), dec, tol, units, blocked, bounds, out))
     right = _view(doc, sheet, 'v_right')
     if right:
         out.append(_overall('ad-d', right, 'h', ('below', 'above'), dec, tol, units, blocked, bounds))
