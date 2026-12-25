@@ -1035,18 +1035,18 @@ def refresh_views(doc, step, workers=None):
     return done + refresh_linked(doc, step, workers)
 
 
-def linked_due(doc, step):
+def linked_due(doc, step, made_from=None):
     """The section, exploded and detail views refresh_linked would draw now, in its order. A detail whose parent is in
-    the list waits for it, so it is not in the list yet."""
+    the list waits for it, so it is not in the list yet. made_from: the STEP fingerprint the drawing's views go by."""
     if isinstance(doc, dict):
         doc = DrawingDocument.from_dict(doc)
     views = [el for sheet in doc.sheets for el in sheet.get('elements') or [] if el.get('type') == 'view']
     sections = [el for el in views if el.get('kind') == 'section' and _section_due(doc, el)]
-    exploded = [el for el in views if el.get('kind') == 'exploded' and _exploded_due(doc, el, step)]
+    exploded = [el for el in views if el.get('kind') == 'exploded' and _exploded_due(doc, el, step, made_from)]
     first = {el['id'] for el in sections + exploded}
     sections = [el for el in sections if el.get('parent') not in first]
     details = [el for el in views if el.get('kind') == 'detail' and el.get('parent') not in first
-               and _detail_due(doc, el)]
+               and _detail_due(doc, el, step)]
     first = {el['id'] for el in details}
     return sections + exploded + [el for el in details if el.get('parent') not in first]
 
@@ -1057,29 +1057,35 @@ def _section_due(doc, el):
         (view_geometry(el.get('geom')) is None or section_out_of_date(doc, el))
 
 
-def _exploded_due(doc, el, step):
+def _exploded_due(doc, el, step, made_from=None):
     from .exploded import exploded_out_of_date, planned_for, step_sha
     if not el.get('explode'):
         return False
     if not planned_for(el, step_sha(step)):
+        if made_from and planned_for(el, made_from):
+            return False        # every view shows that earlier model (Rebuild was undone): this one belongs with them (ADR-123)
         # Never old lines for a changed model (ADR-114): blank with the warning until it is planned again.
         mark_view_stale(el.get('geom'), 'model changed: plan the exploded view again')
         return False
     return view_geometry(el.get('geom')) is None or exploded_out_of_date(doc, el) or bool(view_stale(el.get('geom')))
 
 
-def _detail_due(doc, el):
-    from .detailview import detail_out_of_date, detail_window
+def _detail_due(doc, el, step):
+    from .detailview import detail_out_of_date, detail_window, source_of
+    from .exploded import planned_for, step_sha
     _ps, parent = find_element(doc, el.get('parent'))
     if parent is None or view_stale(parent.get('geom')) or detail_window(doc, el) is None:
         return False
+    source = source_of(doc, el)[1]
+    if source is not None and source.get('kind') == 'exploded' and not planned_for(source, step_sha(step)):
+        return False            # the plan moves the parts of another model
     return view_geometry(el.get('geom')) is None or detail_out_of_date(doc, el) or bool(view_stale(el.get('geom')))
 
 
-def refresh_linked(doc, step, workers=None):
+def refresh_linked(doc, step, workers=None, made_from=None):
     """Section, exploded and then detail views made again where their lines are missing or out of date (a detail
     may look into a section or an exploded view, so it goes last). Returns the ids redone."""
-    return refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers) + \
+    return refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers, made_from) + \
         refresh_details(doc, step, workers)
 
 
@@ -1097,7 +1103,7 @@ def refresh_details(doc, step, workers=None):
             for el in sheet.get('elements') or []:
                 if el.get('type') != 'view' or el.get('kind') != 'detail' or el['id'] in done:
                     continue
-                if not _detail_due(doc, el):
+                if not _detail_due(doc, el, step):
                     continue
                 project_detail(step, doc, el, workers)
                 done.append(el['id'])
@@ -1107,17 +1113,17 @@ def refresh_details(doc, step, workers=None):
     return done
 
 
-def refresh_exploded(doc, step, workers=None):
+def refresh_exploded(doc, step, workers=None, made_from=None):
     """Draw again every exploded view (ADR-123) that has a plan for this STEP but no lines, or lines made for
     another plan, direction or display. A view planned for another version of the model is left out of date (blank
-    with the warning) until the editor plans it again. Returns the ids redone."""
+    with the warning) until the editor plans it again, unless every view goes by that version (made_from). Returns the ids redone."""
     from .exploded import project_exploded
     if isinstance(doc, dict):
         doc = DrawingDocument.from_dict(doc)
     done = []
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
-            if el.get('type') != 'view' or el.get('kind') != 'exploded' or not _exploded_due(doc, el, step):
+            if el.get('type') != 'view' or el.get('kind') != 'exploded' or not _exploded_due(doc, el, step, made_from):
                 continue
             project_exploded(step, doc, el, workers)
             done.append(el['id'])
