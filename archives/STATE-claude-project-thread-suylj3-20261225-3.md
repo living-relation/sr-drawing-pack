@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
-Last_Verified_SHA: 6cddfb4
+Last_Verified_SHA: 5c9dd7f
 Updated: 2026-12-25 -- Claude Code: three small faults from the Fusion looks fixed: balloon lines in Checks, assemblies taken for hardware, a waiting question
 
 ## Current Goal

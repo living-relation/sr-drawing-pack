@@ -37,6 +37,7 @@ def test_name_without_a_leading_number_gives_nothing(name):
     ('Plate copy', ['copy']),
     ('PRT-0012 BRACKET, MOUNTING, MOTOR', []),
     ('PRT-0013 PLATE, BASE, 300 X 200', []),
+    ('PRT-100000 PLATE', []), ('PRT-0013 PLATE 300612', ['300612']),
 ])
 def test_revision_words_are_found(name, words):
     assert revision_words(name) == words
