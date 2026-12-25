@@ -3,8 +3,25 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-25 · ADR-317 · a sub-assembly stays whole in the exploded view
+- Folder: `2026-12-25-sub-assembly-in-one-piece/`: `before-after.png` (a made-up machine: a linked frame of two plates and a screw, a cover with its screw, a block; the real editor page and planner).
+- Result: the frame's plate and screw stay in it with no dotted line; the cover, its screw and the block still move off. "Exploded, every part" is offered beside it. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-295 · typed decimals stay with their own feature
+- Folder: `2026-12-25-own-feature-decimals/`: `before-after.png` (a made-up 100 x 60 x 20 plate in inches, three 5 mm holes nobody typed, 12.00 and 5.00 mm typed elsewhere).
+- Result: the holes print .20 and .47 (they were .197 and .472); the 20.00 mm typed on the plate's extrude still prints .787. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-315 · nothing about what goes into a hole
+- Folder: `2026-12-24-hole-use/`: `before-after.png` (the SM-101 sample with 5.41 holes and an M4 clinch nut picked).
+- Result: the CLINCH HARDWARE table, H1 and the maker's tolerance are gone; the hole prints as modeled. Drawn in the cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-314 · several steps for one part
+- Folder: `2026-12-24-several-processes/`: `pick-steps.png` (tick boxes), `sheet-metal-extra-step.png` (a made-up tray that is also milled).
+- Result: the note prints both steps, the block takes the looser values. Browser here (cloud), not tried in Fusion.
+
 ## 2026-12-24 · ADR-295 · the decimals typed in Fusion
 - Folder: `2026-12-24-typed-decimals/`: `before-after.png` (a made-up 100 x 60 plate, typed decimals given by hand).
+- `tolerance-box-dimensions.png`: a tolerance and words typed on a slot, a hole table size, a location and a boss, in the editor.
 - Result: 2.150 prints as typed (it was 2.2), 30.25 and 12.50 too, a tapped hole prints its thread only. Checks lists 2.150: no tolerance row. Cloud, not tried in Fusion.
 - `as-typed-in-fusion.png`: a made-up plate drawn from the 17 sizes work Fusion gave for it (two through holes of one size typed 5.00 and 5.0). Each prints as typed. Drawn in the cloud.
 

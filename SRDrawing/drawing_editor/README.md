@@ -149,13 +149,14 @@ Help text goes in a tooltip, not a paragraph.
 - No DXF (ADR-127, Daniel 2026-12-12): the machines run on the DXF Fusion exports itself. Save to vault takes it as an
   attached shop file (Add file, any kind, ADR-166); sparkCAD also takes it in the browser.
 - One universal Part (ADR-166): how it is made is the PROCESS note, edited on the Sheet tab or in Save to vault, with a
-  suggestion from the model to accept (command `set_process`). Save to vault asks one question about shop files:
+  suggestion from the model to accept (command `set_process`). **Pick steps…** ticks more than one, each kept on its own (ADR-314). Save to vault asks one question about shop files:
   attached here, coming later, or not needed (`set_shop_files`). A type list shows only when sparkCAD offers more than one
   type for the item (`set_part_type`); the last list read is kept in `sparkcad-part-types.json` for offline use.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
 - Tolerance (ADR-146): select a dimension; its Tolerance box sets General, Basic, Bilateral, Limit, Symmetric,
-  Reference or an ISO 286 fit (class like H7/g6, with or without typed deviations). Command `set_dimension_tol`. A plain
-  hole callout and an angle take one too; a tapped hole does not, its thread class is its fit (ADR-190).
+  Reference or an ISO 286 fit (class like H7/g6, with or without typed deviations). Command `set_dimension_tol`. Every size
+  takes one (ADR-295): click a table cell, a slot, radius or flat pattern size; an ordinate's menu has **Tolerance and text…**. A callout with
+  more than one number asks which. None is filled in, and the number itself comes from the model.
 - Text (ADR-190): words before and after a dimension's or hole callout's value, and a line below it (`2X`, `TYP`,
   `DEBURR`). The value itself always comes from the model. Command `set_dimension_text`.
 - Checks tab (ADR-190): also names views on top of each other and anything on the title block, tolerance block, revision

@@ -40,6 +40,7 @@ VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_prese
                 'projection', 'units_from')
 # Save to vault's part type and shop files answer, kept with the drawing (ADR-166; values in srdp_lifecycle.package).
 DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'view_only', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
+                   'bom_by_file',                                        # the BOM has one row per sub-assembly file, ADR-317
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
@@ -279,12 +280,19 @@ def process_text(doc):
     return '', False
 
 
+def process_steps(doc):
+    """Every step the part is made in, one text each (ADR-314): as ticked, else read from the note's words."""
+    from .processes import split
+    note = process_note(doc)
+    return list((note or {}).get('processes') or split(process_text(doc)[0]))
+
+
 def props_with_process(doc):
     """The title fields plus the process note's words and the part's thinnest size: the tolerance block follows them
     (ADR-166, ADR-168). An assembly mixes part types, so it gets the general block whatever its note says, unless it is a
     harness or a circuit board (ADR-208)."""
     text = process_text(doc)[0]
-    if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 for row in doc.bom):      # one row placed once is a part
+    if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 or row.get('sub') for row in doc.bom):      # one row placed once is a part
         return dict(doc.properties, process=text if process_kind(text) in ('harness', 'pcb') else 'ASSEMBLY')
     return dict(doc.properties, process=text, thin_mm=thinnest_mm(doc)) if text else doc.properties
 

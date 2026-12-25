@@ -72,8 +72,8 @@ CHOICES = (('CNC MILLED', 'Machined: milled'), ('CNC TURNED', 'Machined: turned'
            ('SAW CUT', 'Machined: sawn and drilled'),
            ('3D PRINTED, FDM', '3D printed: FDM'), ('3D PRINTED, MJF', '3D printed: MJF'),
            ('3D PRINTED, SLS', '3D printed: SLS'), ('3D PRINTED, SLA', '3D printed: SLA'),
-           ('LASER CUT', 'Cut only: laser'), ('WATERJET CUT', 'Cut only: waterjet'), ('PLASMA CUT', 'Cut only: plasma'),
-           ('CNC ROUTED', 'Cut only: router'), ('PUNCHED', 'Cut only: punch'))
+           ('LASER CUT', 'Cut: laser'), ('WATERJET CUT', 'Cut: waterjet'), ('PLASMA CUT', 'Cut: plasma'),
+           ('CNC ROUTED', 'Cut: router'), ('PUNCHED', 'Cut: punch'))
 
 
 def suggest(record, flat=None):
