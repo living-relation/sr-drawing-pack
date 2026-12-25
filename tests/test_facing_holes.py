@@ -48,7 +48,8 @@ def test_two_holes_drilled_toward_each_other_are_two_holes(tmp_path, low, high, 
     got = model_features(block(tmp_path, drill(*low, point=point) + drill(*high, top=True, point=point)))
     assert len(got['holes']) == 2 and not any(h['through'] for h in got['holes'])
     for view, (d, deep) in (('top', high), ('bottom', low)):
-        assert seen(got, view) == ['⌀%.1f ↧ %.1f' % (d, deep + 1e-6)]     # each from its own side
+        same = ' BOTH SIDES' if low == high else ''
+        assert seen(got, view) == ['⌀%.1f ↧ %.1f%s' % (d, deep + 1e-6, same)]     # each from its own side
         assert len(holes_in_view(got, VIEWS[view])) == 2                                # and the other one is known to be behind
 
 
@@ -119,7 +120,7 @@ def test_two_holes_tapped_toward_each_other_keep_their_own_thread(tmp_path, heig
     step = str(tmp_path / 'tapped.step')
     tp.write_step(step, [(BRepAlgoAPI_Fuse(half, turned(half, (1, 0, 0), 180)).Shape(), 'tapped')])
     got = model_features(step)
-    want = ['THREAD ⌀6.0 X 1 PITCH ↧ %.1f / ⌀4.92 ↧ 12.0' % h['thread']['length'] for h in got['holes']]
+    want = ['THREAD ⌀6.0 X 1 PITCH ↧ %.1f / ⌀4.92 ↧ 12.0 / BOTH SIDES' % h['thread']['length'] for h in got['holes']]
     assert len(got['holes']) == 2 and not any(h['through'] or h['thread']['through'] for h in got['holes'])
     assert [seen(got, 'top'), seen(got, 'bottom')] == [[w] for w in want]
 
@@ -166,8 +167,8 @@ def test_each_side_of_the_part_calls_out_its_own_holes(tmp_path):
     doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
     for _again in range(2):
         text = {v: sorted(t for w, t in _callouts(doc) if w == v) for v in ('d_top', 'd_bottom')}
-        assert text['d_top'] == ['⌀6.0 ↧ 8.0', '⌀8.0 ↧ 10.0', '⌀8.0 ↧ 15.0']
-        assert text['d_bottom'] == ['⌀6.0 ↧ 10.0', '⌀6.0 ↧ 12.0', '⌀8.0 ↧ 10.0', '⌀8.0 ↧ 39.0']
+        assert text['d_top'] == ['⌀6.0 ↧ 8.0', '⌀8.0 ↧ 10.0 BOTH SIDES', '⌀8.0 ↧ 15.0']
+        assert text['d_bottom'] == ['⌀6.0 ↧ 10.0', '⌀6.0 ↧ 12.0', '⌀8.0 ↧ 39.0']
         assert not [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'hole' in w.lower()]
         doc = execute(doc, 'update_views', {'step': step})['document']
 
@@ -200,3 +201,59 @@ def test_a_blind_hole_that_becomes_a_through_hole_is_called_out_once(tmp_path):
     assert sorted(_callouts(doc)) == [('d_bottom', '⌀6.0 ↧ 12.0'), ('d_top', '3X ⌀8.0 THRU')]
     doc = execute(doc, 'update_views', {'step': blind})['document']
     assert sorted(_callouts(doc)) == before
+
+
+@pytest.mark.parametrize('tools,note', [
+    (drill(8, 10) + drill(8, 10, top=True), '⌀8.0 ↧ 10.0 BOTH SIDES'),
+    (drill(6, 12) + drill(10, 4) + drill(6, 12, top=True) + drill(10, 4, top=True), '⌀6.0 ↧ 12.0 / ⌴ ⌀10.0 ↧ 4.0 / BOTH SIDES'),
+    (drill(6, H) + drill(12, 3) + drill(12, 3, top=True), '⌀6.0 THRU / ⌴ ⌀12.0 ↧ 3.0 BOTH SIDES'),
+    (drill(6, H) + drill(12, 3) + drill(12, 3, top=True) + drill(16, 1), '⌀6.0 THRU / ⌴ ⌀12.0 ↧ 3.0 BOTH SIDES / ⌴ ⌀16.0 ↧ 1.0 FAR SIDE'),
+    (drill(6, H) + drill(12, 3) + drill(12, 4, top=True), '⌀6.0 THRU / ⌴ ⌀12.0 ↧ 4.0 / ⌴ ⌀12.0 ↧ 3.0 FAR SIDE')])
+def test_what_is_the_same_on_both_faces_is_said_once(tmp_path, tools, note):
+    """handbuilt-cad DRAWING-RULES 21d (ADR-309)."""
+    got = model_features(block(tmp_path, tools))
+    assert seen(got, 'top') == [note]
+
+
+@needs_screen
+def test_equal_holes_from_both_sides_get_one_callout_and_no_view_from_behind(tmp_path):
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry
+    clear_view_geometry()
+    step = block(tmp_path, drill(8, 10, x=20) + drill(8, 10, top=True, x=20) + drill(8, 10, top=True, x=60), long=80.0)
+    other = block(tmp_path, drill(8, 10, x=20) + drill(8, 12, top=True, x=20) + drill(8, 10, top=True, x=60), 'other', long=80.0)
+    doc, _r = build_step_sheet(step, 'BLOCK', key='both', mode='exact', small_pct=0)
+    doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
+    assert sorted(_callouts(doc)) == [('d_top', '⌀8.0 ↧ 10.0'), ('d_top', '⌀8.0 ↧ 10.0 BOTH SIDES')]
+    assert not any(e.get('id') == 'd_bottom' for s in doc['sheets'] for e in s['elements'])
+    assert not [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'hole' in w.lower()]
+    # a drawing with a view from behind: when the two become equal, one callout is left
+    doc, _r = build_step_sheet(other, 'BLOCK', key='both', mode='exact', small_pct=0)
+    doc = execute(doc, 'part_dimensions', {'step': other, 'overall': True})['document']
+    assert ('d_bottom', '⌀8.0 ↧ 10.0') in [c for s in doc['sheets'] for c in _callouts(doc, s['id'])]
+    doc = execute(doc, 'update_views', {'step': step})['document']
+    left = [c for s in doc['sheets'] for c in _callouts(doc, s['id'])]
+    assert sorted(left) == [('d_top', '⌀8.0 ↧ 10.0'), ('d_top', '⌀8.0 ↧ 10.0 BOTH SIDES')], left
+    # and when they differ again, the one behind is not told by the callout in front: it has its own, or Checks lists it
+    doc = execute(doc, 'update_views', {'step': other})['document']
+    left = sorted(c for s in doc['sheets'] for c in _callouts(doc, s['id']))
+    assert not any('BOTH' in t for _v, t in left), left
+    assert ('d_bottom', '⌀8.0 ↧ 10.0') in left or [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'hole' in w.lower()], left
+
+
+@needs_screen
+def test_a_second_leader_on_a_hole_is_listed(tmp_path):
+    from sheet2d.draftcheck import problems
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry
+    clear_view_geometry()
+    step = block(tmp_path, drill(8, H))
+    doc, _r = build_step_sheet(step, 'BLOCK', key='two', mode='exact', small_pct=0)
+    doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
+    told = lambda d: [w for w, _s, _e in problems(DrawingDocument.from_dict(d), lambda _s, e: e['id']) if 'second leader' in w]
+    assert not told(doc)
+    sheet = next(s for s in doc['sheets'] if s['id'] == 'dims')
+    hole = next(e for e in sheet['elements'] if e['type'] == 'hole')
+    pick = {'x': hole['ax'], 'y': hole['ay']}
+    more = execute(doc, 'smart_dimension', {'sheet': 'dims', 'picks': [pick], 'at': {'x': pick['x'] + 25, 'y': pick['y'] - 20}, 'measure': 'diameter', 'step': step})['document']
+    assert len(told(more)) == 1
+    note = execute(doc, 'place_text_note', {'sheet': 'dims', 'x': pick['x'] + 25, 'y': pick['y'] - 20, 'ax': pick['x'], 'ay': pick['y'], 'text': '⌀8 REAM', 'view': hole['view']})['document']
+    assert len(told(note)) == 1

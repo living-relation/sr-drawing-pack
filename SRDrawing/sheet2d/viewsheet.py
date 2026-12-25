@@ -53,7 +53,8 @@ _STALE = {}
 # under a lower number asks for a Rebuild (ADR-264). 1: true overall sizes (ADR-256). A drawing from before has none.
 # 2: countersink angles and the face of each hole step (ADR-280). 3: callouts of holes in angled faces (ADR-285).
 # 4: blind holes that read as THRU (ADR-288). 5: auxiliary views for holes in angled faces (ADR-305).
-VIEW_RULES = 5
+# 6: equal counterbores on both faces, and sections along holes no view can show (ADR-309).
+VIEW_RULES = 6
 
 
 def outdated_views(doc):

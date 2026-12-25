@@ -3,7 +3,7 @@
   "matched": "2026-12-24",
   "copy": "SRDrawing",
   "kept_differences": [
-    "Rule 21d, not copied yet: each hole once from its open end, and the section along a hole no view can show, also rule 21c's (BACKLOG.md)",
+    "Rule 21d (ADR-309): the section along a hole no view can show gives its size; Checks asks the engineer for its place",
     "Rule 21c (ADR-305): after a model change an auxiliary view stays where it stands on the sheet",
     "Rule 80 (ADR-304): the end of an angled flange gets its place along both axes; handbuilt-cad's engine takes one of the two",
     "Rule 81 (ADR-304): a hole nobody can find for sure on Fusion's own flat pattern keeps its callout on the formed views, and the flat callout says SEE SHEET 1",

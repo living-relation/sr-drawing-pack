@@ -121,7 +121,7 @@ def update_views(doc, step, workers=None, features=None):
     report['notes'] = refresh_hole_notes(doc, step, features)
     report['lost'] += [i for i in off if i not in report['lost']]
     from . import partdims
-    if any(sheet.get('id') == partdims.SHEET for sheet in doc.sheets):      # ADR-160: new holes and distances
+    if any(s.get('id') == partdims.SHEET or any(e.get('along') for e in s.get('elements') or []) for s in doc.sheets):      # ADR-160: new holes, distances
         from vieweng.holes import round_faces_of, step_faces_of
         partdims.build(doc, _read(doc, step, features), round_faces_of(step), steps=step_faces_of(step), step=step)
     from . import weldment
@@ -158,7 +158,7 @@ def refresh_hole_notes(doc, step, features=None):
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
             a = (el.get('anchors') or {}).get('a')
-            if el.get('type') != 'hole' or not el.get('feature') or not a or a.get('lost'):
+            if el.get('type') != 'hole' or not el.get('feature') or not a or a.get('lost') or el.get('along'):      # `cutview` keeps those
                 continue
             hit = views.get((el.get('bind') or {}).get('view'))
             place = A.view_place(doc, hit[0], hit[1]) if hit else None

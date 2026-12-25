@@ -5452,7 +5452,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - The dimension tool refuses the size of a round edge that a view shows at an angle and says where to give it. Checks lists one from an older drawing.
   - A bent part with a flat pattern gets none: its holes are on the flat pattern (ADR-304).
 - An angle's text stands clear of its arc; a drawing keeps its older angles as they were.
-- Not built: a section along the hole for one that no view can show (handbuilt-cad rule 21c). It comes with rule 21d; until then Checks asks for a section.
+- A hole that no view can show gets a section along it: ADR-309.
 - Read for this: handbuilt-cad's `drawing/auxview.py` and its tests; written again for this engine (ADR-009).
 - Tests: `tests/test_angled_faces.py`, `tests/test_tapped_and_hidden.py`.
 - Reopen if: handbuilt-cad changes rule 21c.
@@ -5494,6 +5494,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Read for this: handbuilt-cad's own sources in its PR 238; its code was read and written again for this engine (ADR-009).
 - Tests: `tests/test_flat_cutouts.py`, `tests/test_formed_views.py`.
 - Reopen if: a shop asks for a slot by its centre-to-centre length.
+
+## ADR-309: Each hole is called out once, where its open end shows; a section for one that no view can show (2026-12-24, Daniel; follows handbuilt-cad rule 21d; adds to ADR-244, 280, 288)
+- Context: Daniel: "You never put more than one leader on a hole. And you never call out a hole that isn't visible in the view". The bottom, back and left views were there (ADR-244). Two equal blind holes drilled
+  toward each other still got two callouts and a view from behind, and a hole inside a closed box got none.
+- Decision:
+  - Two equal blind holes on one line get one callout that ends in `BOTH SIDES`, on a line of its own when the callout has more than one. The count is the holes seen in that view. The other hole gets no callout and
+    no view from behind of its own. When the model makes them differ, each has its own again; when it makes them equal, the callout from behind goes, unless the engineer changed it.
+  - The same counterbore or countersink on both faces of a through hole is said once with `BOTH SIDES`. A step on the far face only keeps `FAR SIDE`.
+  - Fault found: counterbores of one diameter on both faces were read as a single one as deep as the part. Each is read by itself now.
+  - A size typed or dimensioned on a hole that has its callout in that view is a second leader: Checks lists it.
+  - A hole that no view from the six sides, and no view square to its face, shows whole gets a sheet with a section along it: the view that is cut, the section lined up with it, and the callout at the hole's wall. Equal
+    holes that face the same way share one, with their count. The section is an ordinary one, so it can be moved and dimensioned.
+  - Update views cuts where the hole is now and prints its new size. The section goes when the hole is gone or can be seen. One the engineer deletes stays deleted, and Checks lists its holes.
+  - The section gives the size, not the place. Checks asks for the place until a dimension stands on that section.
+  - A hole along no front, right or top plane gets no section; Checks lists it, as before.
+- Thread words (handbuilt-cad rule 21a): nothing changes here. A thread and its class, such as `6H`, print only as the model's own thread has them; SR Drawing adds no class.
+- Read for this: handbuilt-cad's `drawing/auxview.py`, `drawing/part.py` and `tests/test_hole_visible.py`; written again for this engine (ADR-009).
+- Tests: `tests/test_facing_holes.py`, `tests/test_cut_along_holes.py`, `tests/test_hole_steps.py`.
+- Reopen if: handbuilt-cad changes rule 21d, or a shop asks for the place of such a hole by itself.
 
 ## ADR-310: One of our numbers on two parts stops Save to vault (2026-12-24, Claude Code; found by the BOM test of the Rebuild button; continues ADR-210, ADR-292)
 - Context: Fusion copies the Part Number along with Save As. A cover made from a bracket kept PRT-0002, and because one number is one BOM row (ADR-292), the BOM

@@ -112,6 +112,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   onto the sheet (ADR-244), or onto a second one when the first gets too small to read (ADR-251); a hole no view shows is flagged.
 - A hole in an angled face is sized and placed in an auxiliary view square to that face (`VIEW A`, with its arrow and the face's angle in the view it is projected from), never on a view that shows it at an angle (ADR-305).
 - A hole prints THRU only when it is open at both ends. Two blind holes drilled toward each other are two holes, each called out from its own side, and a floor of any thickness makes a hole blind (ADR-288).
+- Each hole is called out once, in a view that shows its open end. Two equal blind holes on one line, and equal steps on both faces, are said once with `BOTH SIDES`. A hole that no view can show gets a section along it, on a sheet of its own, with its callout. Checks lists a second leader on a hole (ADR-309).
 - Save to vault also stops while a view prints "Out of date" in place of its lines; Checks names it with a Rebuild button (ADR-114).
 - Save to vault stops while anything prints on the title block, tolerance block, rev log or border, and names it; opening, editing and a draft print stay allowed. DRAWN BY and APPROVED BY print initials only (ADR-289).
 - DATE is the approval date. It and APPROVED BY stay blank until sparkCAD stamps them at approval; there is no drawn date. Save to vault never sends a drawing with no DRAWN BY or no Rev A row, and New rev blanks the last approval (ADR-306).

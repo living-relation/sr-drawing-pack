@@ -230,7 +230,7 @@ def _open(h, high, inside, air):
 
 
 def analyze(solid, tilted=False):
-    """[hole dict] for one solid (handbuilt-cad `feat.analyze`): axis, d, base, segs {radius: (t0, t1)},
+    """[hole dict] for one solid (handbuilt-cad `feat.analyze`): axis, d, base, segs {radius: (t0, t1)}, runs {radius: [(t0, t1)]} (`_runs`),
     sinks (`_sinks`), lo, hi, open_lo, open_hi, through, dia. tilted: the holes along no X, Y or Z axis instead (axis None),
     each with rims [the outermost round edge at lo, at hi] (`_rims_of`, None when it is no circle or ellipse) square [at lo,
     at hi], False where it is cut into a face that is not square to it, so a depth or a step's width differs round the rim, and
@@ -261,7 +261,8 @@ def analyze(solid, tilted=False):
             continue  # a part-round (a slot end or a fillet), not a hole
         sinks = _sinks([f for f in inward if f['kind'] == 'cone'])
         h = {'axis': inward[0]['axis'], 'd': inward[0]['d'], 'base': inward[0]['base'],
-             'segs': {k: (v[0], v[1]) for k, v in segs.items()}, 'sinks': sinks}
+             'segs': {k: (v[0], v[1]) for k, v in segs.items()}, 'sinks': sinks,
+             'runs': {k: _runs([f for f in cyls if abs(f['r'] - k) < .001]) for k in segs}}
         rmin = min(h['segs'])
         lo = min([v[0] for v in h['segs'].values()] + [c['t0'] for c in sinks])
         hi = max([v[1] for v in h['segs'].values()] + [c['t1'] for c in sinks])
@@ -280,6 +281,17 @@ def analyze(solid, tilted=False):
         for h in holes:
             h['face'] = [_face_of(h, end, flats) if ok else None for end, ok in zip(('lo', 'hi'), h['square'])]
     return holes
+
+
+def _runs(faces):
+    """[(t0, t1)] of the faces of one size: equal counterbores on both ends of a hole are two, not one as long as the part (ADR-309)."""
+    out = []
+    for t0, t1 in sorted((f['t0'], f['t1']) for f in faces):
+        if out and t0 < out[-1][1] + 0.05:
+            out[-1] = (out[-1][0], max(out[-1][1], t1))
+        else:
+            out.append((t0, t1))
+    return out
 
 
 def _angled_faces(solid):
@@ -512,8 +524,7 @@ def steps(h):
     r0 = min(h['segs'])
     t0, t1 = h['segs'][r0]
     bores, sinks, unread = [], [], []
-    for k in sorted(h['segs'])[1:]:
-        a, b = h['segs'][k]
+    for k, (a, b) in ((k, run) for k in sorted(h['segs'])[1:] for run in (h.get('runs') or {}).get(k) or [h['segs'][k]]):
         if b - a < 0.05:        # it would print as 0.0 deep: the rim of a cut thread or a sheet's skin, no counterbore
             continue
         hi, what = a + b > t0 + t1, '\u2300%s bore' % _fmt(2 * k, 2)
@@ -532,7 +543,7 @@ def steps(h):
         if small < r0 - 0.05:
             continue            # the point of a blind hole
         angle, what = c['angle'], '\u2300%s X %s\u00b0 cone' % (_fmt(2 * big, 1), _fmt(c['angle'], 0))
-        meets = [k for k, (a, b) in h['segs'].items() if abs((a if hi else b) - mouth) < 0.05 and k > big - 0.02]
+        meets = [k for k, seg in h['segs'].items() for a, b in (h.get('runs') or {}).get(k) or [seg] if abs((a if hi else b) - mouth) < 0.05 and k > big - 0.02]
         if any(k < big + 0.02 for k in meets):
             if not DRILL_DEG[0] <= angle <= DRILL_DEG[1]:
                 unread.append((what, 'it is the floor of a wider bore'))

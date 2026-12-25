@@ -67,7 +67,7 @@ def test_every_countersink_angle_prints_on_both_faces(read, deg):
 def test_both_faces(read):
     s = B.cut(plate(8), bore(5, -1, 9))
     assert read(B.cut(s, sink(9, 5, 90, 8), sink(8, 5, 100, 0, up=False)))[0] == ['⌀5.0 THRU', '⌵ ⌀9.0 X 90°', '⌵ ⌀8.0 X 100° FAR SIDE']
-    assert read(B.cut(s, sink(9, 5, 90, 8), sink(9, 5, 90, 0, up=False)))[0] == ['⌀5.0 THRU', '⌵ ⌀9.0 X 90°', '⌵ ⌀9.0 X 90° FAR SIDE']
+    assert read(B.cut(s, sink(9, 5, 90, 8), sink(9, 5, 90, 0, up=False)))[0] == ['⌀5.0 THRU', '⌵ ⌀9.0 X 90° BOTH SIDES']
     two = B.cut(s, bore(12, 6, 9), bore(10, -1, 3))
     assert read(two)[0] == ['⌀5.0 THRU', '⌴ ⌀12.0 ↧ 2.0', '⌴ ⌀10.0 ↧ 3.0 FAR SIDE']
     assert read(two, 'bottom')[0] == ['⌀5.0 THRU', '⌴ ⌀10.0 ↧ 3.0', '⌴ ⌀12.0 ↧ 2.0 FAR SIDE']
