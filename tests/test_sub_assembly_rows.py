@@ -143,6 +143,10 @@ def test_a_new_drawing_has_one_balloon_for_the_sub_assembly(step, tmp_path):
 
 @pytest.fixture
 def old(step, tmp_path, monkeypatch):
+    return _older(step, tmp_path, monkeypatch)
+
+
+def _older(step, tmp_path, monkeypatch):
     """A drawing from before, that lists every part, open beside the read of its model."""
     from drawing_editor.session import Session
     real = generate_sheet.model_bom_rows
@@ -225,3 +229,86 @@ def test_a_sub_assembly_in_a_weldment_has_no_stock_of_one_of_its_pieces():
     props = {weldment.KEY: {'material': 'steel', 'notes': {}, 'cuts': {'Leg': tube, 'Rail': dict(tube, length=80.0)}}}
     assert weldment.cut_row(props, {'names': ['Frame', 'Leg', 'Rail'], 'sub': True})['length'] is None
     assert weldment.cut_row(props, {'names': ['Leg file', 'Leg'], 'sub': True})['length'] == 400.0
+
+
+# ---- the exploded view of a drawing from before ----
+def _parts_plan(ses, *more):
+    """The page's plan: every part moves up by its number; with one-piece sub-assemblies when it was told of any."""
+    box = ses.scene()['explode']
+    paths = [['p%d' % i, [[0, 0, 40.0 * i]]] for i in range(box['parts'])]
+    held = {p for w in box['whole'] for p in w['parts']}
+    none = {'lines': {'simple': [], 'all': []}, 'holds': [], 'partIds': None}
+    variants = [dict(none, id='all', label='Exploded', paths=[[p, [] if p in held else s] for p, s in paths],
+                     blocks=[{'id': w['id'], 'partIds': w['parts']} for w in box['whole']])]
+    if held:
+        variants.append(dict(none, id='parts', label='Exploded, every part', paths=paths, blocks=[]))
+    return {'plan': {'version': 1, 'model': 'k', 'parts': box['parts'], 'variants': variants, 'whole': box['whole']}}
+
+
+@pytest.fixture
+def tree_step(tmp_path_factory):
+    """The machine with its frame as a sub-assembly in the STEP."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    import thread_parts as tp
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+    path, made = str(tmp_path_factory.mktemp('tree') / 'machine.step'), []
+    for p, _ids, b in PARTS:
+        made.append((p.split('+')[-1].split(':')[0], BRepPrimAPI_MakeBox(gp_Pnt(*b[:3]), gp_Pnt(*b[3:])).Shape()))
+    tp.write_tree(path, [('Frame', made[:2] + [('Rail set', made[2:3])] + made[3:4])] + made[4:6] + [('Group', made[6:])])
+    return path
+
+
+def _exploded(ses):
+    return [e for s in ses.doc['sheets'] for e in s['elements'] if e.get('kind') == 'exploded']
+
+
+def test_the_exploded_view_of_an_older_drawing_keeps_the_frame_whole_once_the_list_does(tree_step, tmp_path, monkeypatch):
+    from drawing_editor import explode_panel
+    planner = tmp_path / 'explode-planner.js'
+    planner.write_text('// test stand-in\n')
+    monkeypatch.setenv('SRDP_EXPLODE_PLANNER', str(planner))
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    ses = _older(tree_step, tmp_path, monkeypatch)
+    ses.doc['properties']['first_explode'] = True
+    ses.new_list = None                                             # the version before knew no sub-assemblies
+    ses.explode.start(wait=True)
+    assert ses.scene()['explode']['whole'] == []
+    ses.command('explode_plan', _parts_plan(ses))                   # so every part is apart
+    view, = _exploded(ses)
+    assert view['label'] == explode_panel.LABEL and view['explode']['variant'] == 'all' and not view['explode']['blocks']
+    ses._refresh_bom()
+    box = ses.scene()['explode']
+    assert box['whole'] == [{'id': box['whole'][0]['id'], 'parts': ['p0', 'p1', 'p2', 'p3']}] and not box['planned']
+    ses.command('explode_plan', _parts_plan(ses))                   # the page plans again
+    assert ses.scene()['explode']['planned']
+    view['explode']['step'] = 'an older model'                      # the model changed: the list still has every part, so has the view
+    ses.command('replan_exploded')
+    view, = _exploded(ses)
+    assert view['explode']['variant'] == 'parts' and not view['explode']['blocks'] and view['explode']['moves']['3'] == [0, 0, 120.0]
+    before = json.dumps(ses.doc, sort_keys=True)
+    ses.command('take_bom')
+    view, = _exploded(ses)
+    assert view['label'] == explode_panel.LABEL and view['explode']['variant'] == 'all'
+    assert [view['explode']['moves'][str(i)] for i in range(5)] == [[0, 0, 0]] * 4 + [[0, 0, 160.0]]
+    assert ses.scene()['explode']['planned']                        # the same sub-assemblies: nothing to plan again
+    ses.command('undo')
+    assert json.dumps(ses.doc, sort_keys=True) == before and _exploded(ses)[0]['explode']['variant'] == 'parts'
+
+
+def test_steps_the_engineer_changed_stay_when_the_list_is_taken(tree_step, tmp_path, monkeypatch):
+    planner = tmp_path / 'explode-planner.js'
+    planner.write_text('// test stand-in\n')
+    monkeypatch.setenv('SRDP_EXPLODE_PLANNER', str(planner))
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    ses = _older(tree_step, tmp_path, monkeypatch)
+    ses.doc['properties']['first_explode'] = True
+    ses.explode.start(wait=True)
+    ses.command('explode_plan', _parts_plan(ses))
+    ses._refresh_bom()
+    ses.command('explode_plan', _parts_plan(ses))
+    _exploded(ses)[0]['explode']['edited'] = {'1': 'Leg'}
+    was = json.dumps(_exploded(ses)[0]['explode'], sort_keys=True)
+    ses.command('take_bom')
+    assert json.dumps(_exploded(ses)[0]['explode'], sort_keys=True) == was

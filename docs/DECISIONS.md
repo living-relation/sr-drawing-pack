@@ -1895,7 +1895,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     with one node per engine solid in the engine's solid order and the STEP's assembly tree around them. So planner
     part `p<i>` is engine solid `i` (a split piece `p<i>.<k>` moves with its solid), and the planner's groups are the
     model's top subassemblies, as in the viewer. Written in a background process, cached by the STEP fingerprint.
-  - Offered views, as the viewer offers them: "Exploded" (subassemblies move as blocks), "Exploded, every part", and
+  - Offered views, as the viewer offers them: "Exploded" (subassemblies move as blocks; one that is a row of the parts list always, ADR-317), "Exploded, every part", and
     "Exploded: <subassembly>" for each listed group (3+ parts, not only hardware; hardware = `meshparts.is_hardware`).
     They show as cards under the Model views panel (ADR-120); drag or double-click places one
     (`place_exploded_view`), one undo step, a free view at the sheet scale.
@@ -5416,6 +5416,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     file still lists its parts (Save to vault asks to make it a file, ADR-213). `bom_list.one_row` decides, `generate_sheet.component_rows` applies it with the places its balloons need.
   - Its material is blank, unless it has a solid of its own or holds just one part. A part that sits loose and in a sub-assembly is two rows' business: a balloon or a click finds the row by place (ADR-292).
   - The first exploded view keeps such a sub-assembly in one piece. In a weldment's cut list it has a stock size only when it holds one cut piece.
+  - In one piece means its own screws too, also when it is the only sub-assembly in the machine or sits inside another one's view (sparkCAD's groups need two side by side). The page is
+    told which solids belong to each placed one (`explode_panel.whole`, from the STEP's assembly tree) and `drawing.ts` gives them all the steps of the largest. "Exploded, every part" is
+    offered beside it. sparkCAD's own files in the planner copy stay as they are. The view an older drawing got by itself keeps every part apart until its list is changed, and
+    goes to one piece in that same step, unless the engineer changed its steps.
   - A drawing from before keeps listing every part, also when its model changes. After a Rebuild a window shows the new list, the rows that go and maker's numbers typed on them; nothing
     changes before "Use the new list", which is one step to undo. A balloon on a part inside a sub-assembly becomes the sub-assembly's; a part that also sits loose gets one on its own piece.
 - Rejected: a copy of the rule files in SRBom (eight files that must stay equal); SR Drawing loading SRBom (the engine release has no SRBom).

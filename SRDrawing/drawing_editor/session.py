@@ -1008,7 +1008,7 @@ class Session(object):
             if a.get('error'):
                 return self.explode.plan_failed(a['error'])
             got = self.explode.set_plan(a.get('plan'))
-            added = first_explode.add(self)
+            added = first_explode.add(self) if self.explode.planned() else None
             return dict(got, added=added) if added else got
         if name == 'place_exploded_view':
             made = self._edit(lambda d: self.explode.place(d, a))
@@ -1126,7 +1126,10 @@ class Session(object):
                 raise ValueError('the parts list goes by files already')
             if name == 'bom_offer':
                 return bom_change.offer(self.doc, self.new_list)
-            got = self._edit(lambda d: bom_change.take(d, self.new_list, self.step, self._bubble_spot))
+            def swap(doc):
+                doc, said = bom_change.take(doc, self.new_list, self.step, self._bubble_spot)
+                return self.explode.by_list(doc), said
+            got = self._edit(swap)
             if self.sheet_id not in [s['id'] for s in self.doc['sheets']]:
                 self.sheet_id = self.doc['sheets'][0]['id']     # a BOM sheet left empty is gone
             return got

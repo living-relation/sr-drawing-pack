@@ -24,7 +24,7 @@ from . import explode_panel, links
 WANTED = 'first_explode'        # the drawing's property: its exploded view is still to come
 MARK = 'first'                  # on such a view until it has its scale and balloons: {'items': its BOM rows, 'half', 'row': its
                                 # part of the sheet (_halves), 'rest': the round}
-LABEL = 'Exploded view'
+LABEL = explode_panel.LABEL
 EDGE = 12.0                     # sheet edge to the inside of the border
 STRIP = 12.0                    # the title strip of a later sheet, with its gap
 BALLOONS = 26.0                 # round the view, for its balloons
