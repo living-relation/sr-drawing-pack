@@ -1,4 +1,4 @@
-"""SR Fastener: pick a screw, nut or washer (type, size, length, material), click hole edges, and it is placed,
+"""SR Fastener: pick a screw, nut or washer (type, size, length, material), click holes, and it is placed,
 joined and BOM-filled. Tick 'Stack nuts/washers' to add any number of nuts and washers on either side of the screw
 (or of the hole); one Insert places the whole stack on every picked hole.
 
@@ -20,7 +20,7 @@ from . import panels as sp  # noqa: E402
 
 CMD_ID = 'srFastenerInsertCmd'
 CMD_NAME = 'SR Fastener'
-CMD_TIP = ('Insert screws, bolts, nuts and washers at hole edges. Sizes match the hole (screws) or the screw '
+CMD_TIP = ('Insert screws, bolts, nuts and washers in holes. Sizes match the hole (screws) or the screw '
            '(nuts and washers). Tick Stack nuts/washers to add any number of nuts and washers on either side; one '
            'Insert places the whole stack on every picked hole. Warns about mismatched size, thread or material.')
 SYSTEMS = [('metric', 'Metric'), ('inch', 'Inch')]
@@ -92,6 +92,7 @@ class _State:
         self.kind = 'screw'
         self.code = None
         self.size = None
+        self.picked_size = False   # the engineer chose the size: a hole never changes it
         self.length = None
         self.finish = 'SS'
         self.items = {}
@@ -194,7 +195,7 @@ def _refresh(inputs, level):
                 elif press:
                     help_box.text = 'Nuts and washers go on the far side, on the stud thread. The thread must match.'
                 else:
-                    help_box.text = ('Near side = the picked edge (under the screw head). Far side = the other end of '
+                    help_box.text = ('Near side = the side you picked (under the screw head). Far side = the other end of '
                                      'the hole. Each side stacks from the part out, top row first.')
                 help_box.isVisible = bool(stack.value)
     _bom_preview(inputs)
@@ -216,15 +217,26 @@ def _bom_preview(inputs):
 
 
 def _edges(inputs):
+    """[(edge or face, clicked point)] of the picks."""
     sel = inputs.itemById('holes')
-    return [sel.selection(i).entity for i in range(sel.selectionCount)]
+    picks = [sel.selection(i) for i in range(sel.selectionCount)]
+    return [(p.entity, p.point) for p in picks]
+
+
+def _set_family(inputs, level):
+    """_refresh() after another type: a size the engineer chose stays chosen only if this type has it."""
+    before = _st.size
+    _refresh(inputs, level)
+    _st.picked_size = _st.picked_size and _st.size == before
 
 
 class _Hole:
-    """What the dialog knows about the first picked hole."""
+    """What the dialog knows about the first picked hole. part: the SR screw, nut or washer that was picked instead of
+    the hole itself; sizes then come from its thread, never from its width."""
+    unread = False
 
-    def __init__(self, hole=None, screw=None, existing=()):
-        self.hole, self.screw, self.existing = hole, screw, list(existing)
+    def __init__(self, hole=None, screw=None, existing=(), part=None):
+        self.hole, self.screw, self.existing, self.part = hole, screw, list(existing), part
 
     @property
     def thread(self):
@@ -239,13 +251,16 @@ def _first_hole(inputs):
     edges = _edges(inputs)
     if not edges:
         return _Hole()
+    part = fp.picked_part(_catalog(), edges[0])
+    if part is not None and part['kind'] == 'screw':
+        return _Hole(screw=part, part=part)
     hole = fp.read_hole(edges[0], inputs.itemById('flip').value)
     if hole is None:
         return _Hole()
     design = adsk.fusion.Design.cast(_app().activeProduct)
     existing = fp.existing_items(_catalog(), design, hole)
     screw = next((i for i in existing if i['kind'] == 'screw'), None)
-    return _Hole(hole, screw, existing)
+    return _Hole(hole, screw, existing, part)
 
 
 def _screw_ref(h):
@@ -255,7 +270,22 @@ def _screw_ref(h):
         return fc.thread_ref(_st.family(), _st.row())
     if h.screw is not None:
         return fc.thread_ref(h.screw['fam'], h.screw['row'])
+    if h.part is not None:
+        return fc.thread_ref(h.part['fam'], h.part['row'])
     return None
+
+
+def _take_size(inputs, size):
+    """Put a size read from the hole or its screw in the dialog, unless the engineer chose one. Returns what to say."""
+    if not inputs.itemById('auto').value:
+        return ''
+    if _st.picked_size:
+        return ' Your size %s is kept.' % _st.size
+    if size and size != _st.size:
+        _st.size = size
+        _refresh(inputs, 'family')
+        return ' Size set to %s.' % size
+    return '' if size else ' No size in this type fits; check it.'
 
 
 def _hole_note(inputs):
@@ -265,11 +295,11 @@ def _hole_note(inputs):
     edges = _edges(inputs)
     if not edges:
         if _st.kind == 'press-in':
-            box.text = ('Pick the hole edge on the install face. Tick the stack box to add the mating screw, '
+            box.text = ('Pick the hole on the install face side. Tick the stack box to add the mating screw, '
                         'or a nut and washer on a stud. The thread must match.')
         else:
-            box.text = ('Pick circular hole edges on the side the part goes: the top edge (or countersink) for a screw '
-                        'or a washer under its head, the bottom edge of a through hole for a nut.')
+            box.text = ('Pick a hole anywhere on the side the part goes: an edge, the wall, the countersink or the '
+                        'counterbore. For a nut pick the bottom end of a through hole. ' + fc.ORDER_NOTE)
         _st.hole = _Hole()
         _refresh_stack(inputs)
         return
@@ -278,31 +308,44 @@ def _hole_note(inputs):
         _st.hole = h
         fam = _st.family()
         unit = ('%.3f in' % (h.dia / 2.54) if fam['system'] == 'inch' else '%.2f mm' % (h.dia * 10)) if h.dia else '?'
-        msg = '%d hole(s). First hole: %s, %s.' % (len(edges), unit,
-                                                   ('tapped ' + h.thread) if h.thread else 'not tapped')
-        if h.screw is not None:
+        shape = h.hole.shape if h.hole else None
+        if h.hole is None and h.part is not None:
+            said = '' if _st.kind not in ('nut', 'washer') else _take_size(inputs, fc.row_for_ref(fam, _screw_ref(h)))
+            box.text = fc.on_screw_note(h.part, _st.kind) + said
+            _refresh_stack(inputs)
+            return
+        if h.hole is None:
+            box.text = 'The first pick is not on a hole. Pick an edge or the wall of a hole.'
+            _refresh_stack(inputs)
+            return
+        design = adsk.fusion.Design.cast(_app().activeProduct)
+        count = len(fp.holes_at(_catalog(), edges, inputs.itemById('flip').value, design)[0])
+        msg = '%d hole(s). First hole: %s, %s%s.' % (count, unit, (shape.recess + ', ') if shape and shape.recess else '',
+                                                     ('tapped ' + h.thread) if h.thread else 'not tapped')
+        if h.part is not None:
+            msg = '%d hole(s). The first pick is on %s, already in place.' % (count, fc.item_label(_catalog(), h.part))
+        elif h.screw is not None:
             msg += ' Already has %s.' % fc.item_label(_catalog(), h.screw)
-        if inputs.itemById('auto').value and _st.kind == 'press-in':
-            size = fc.press_size_for(fam, h.dia)
-            if size and size != _st.size:
-                _st.size = size
-                _refresh(inputs, 'family')
-                msg += ' Size set to %s.' % size
-            elif not size:
-                msg += ' No PEM size matches this hole; check it.'
-            _prefill_sheet(inputs, edges[0])
-        elif inputs.itemById('auto').value:
+        if h.hole.unclear:
+            msg += ' No size picked: %s. Pick the size yourself.' % h.hole.unclear
+        elif inputs.itemById('auto').value and _st.kind == 'press-in' and not _st.picked_size:
+            size, why = fc.press_size_for(fam, h.dia)
+            msg += _take_size(inputs, size) if size else ' ' + why
+        elif _st.picked_size:
+            msg += _take_size(inputs, None)
+        elif h.part is not None:
+            ref = fc.thread_ref(h.part['fam'], h.part['row']) if _st.is_screw() else _screw_ref(h)
+            msg += _take_size(inputs, fc.row_for_ref(fam, ref))
+        else:
             sref = None if _st.is_screw() else _screw_ref(h)
-            size = fc.size_for(_catalog(), fam, sref, h.thread, h.dia)
-            if size and size != _st.size:
-                _st.size = size
-                _refresh(inputs, 'family')
-                msg += ' Size set to %s.' % size
-            elif not size:
-                msg += ' No size in this type fits; check it.'
+            msg += _take_size(inputs, fc.size_for(_catalog(), fam, sref, h.thread, h.dia))
+        if inputs.itemById('auto').value and _st.kind == 'press-in' and h.hole.edge is not None:
+            _prefill_sheet(inputs, h.hole.edge)
         box.text = msg
     except Exception as e:
-        box.text = 'Could not read that edge: %s' % e
+        box.text = 'Could not read that hole: %s' % e
+        _st.hole = _Hole()
+        _st.hole.unread = True
     _refresh_stack(inputs)
 
 
@@ -636,6 +679,8 @@ def _stack_items(inputs):
 
 def _warnings(inputs, h=None):
     h = h or getattr(_st, 'hole', None) or _Hole()
+    if h.unread:
+        return ['the hole could not be read, so the size is not from it']
     if _st.kind == 'press-in' and _st.code and _st.size and _st.length is not None:
         spec = fc.mount_spec(_st.family(), _st.row(), _st.length)
         hole_mm = (h.dia * 10.0) if h and h.dia else None
@@ -648,7 +693,9 @@ def _warnings(inputs, h=None):
         return warns
     main = _main_item()
     items = list(h.existing) + ([main] if main else []) + _stack_items(inputs)
-    return fc.compat_warnings(_catalog(), items, h.thread, h.dia) if items else []
+    warns = fc.compat_warnings(_catalog(), items, h.thread, h.dia) if items else []
+    note = fp.seat_of(main, h.hole)[1] if main and h.hole else None
+    return warns + ([note] if note else [])
 
 
 def _show_warnings(inputs):
@@ -728,6 +775,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             _st.length = s.get('length')
             _st.finish = s.get('finish', 'SS')
             _st.stack, _st.uid, _st.sel, _st.hole = [], 0, None, None
+            _st.picked_size = False
             for r in s.get('stack_rows') or []:
                 if r.get('side') in ('near', 'far') and r.get('kind') in ('nut', 'washer', 'screw'):
                     _st.uid += 1
@@ -747,8 +795,10 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             inputs.addDropDownCommandInput('length', 'Length', adsk.core.DropDownStyles.TextListDropDownStyle)
             inputs.addDropDownCommandInput('shank', 'Shank', adsk.core.DropDownStyles.TextListDropDownStyle)
             inputs.addDropDownCommandInput('finish', 'Material', adsk.core.DropDownStyles.TextListDropDownStyle)
-            sel = inputs.addSelectionInput('holes', 'Holes', 'Pick circular hole edges')
-            sel.addSelectionFilter('CircularEdges')
+            sel = inputs.addSelectionInput('holes', 'Holes', 'Pick any edge or wall of each hole')
+            for name in ('CircularEdges', 'EllipticalEdges', 'CylindricalFaces', 'ConicalFaces', 'ToroidalFaces',
+                         'SplineFaces', 'PlanarFaces'):     # _PreSelect leaves only the faces of holes
+                sel.addSelectionFilter(name)
             sel.setSelectionLimits(1, 0)
             # Daniel 2026-11-17: on by default every time the dialog opens
             inputs.addBoolValueInput('auto', 'Match size to first hole', True, '', True)
@@ -765,10 +815,10 @@ class _Created(adsk.core.CommandCreatedEventHandler):
                 btn = ti.addBoolValueInput(bid, label, False, '', False)
                 btn.tooltip = tip
                 table.addToolbarCommandInput(btn)
-            inputs.addTextBoxCommandInput('stk_help', '', 'Near side = the picked edge (under the screw head). Far '
+            inputs.addTextBoxCommandInput('stk_help', '', 'Near side = the side you picked (under the screw head). Far '
                                           'side = the other end of the hole. Each side stacks from the part out, '
                                           'top row first.', 2, True)
-            inputs.addTextBoxCommandInput('holeinfo', 'Hole', '', 2, True)
+            inputs.addTextBoxCommandInput('holeinfo', 'Hole', '', 4, True)
             inputs.addTextBoxCommandInput('mount', 'Mounting', '', 4, True)
             inputs.addTextBoxCommandInput('sheet', 'Sheet thickness mm', '', 1, False)
             inputs.addTextBoxCommandInput('edge', 'Centerline to edge mm', '', 1, False)
@@ -783,7 +833,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             inputs.itemById('stk_help').isVisible = inputs.itemById('stack').value
             _hole_note(inputs)  # also hides the stack table (and its buttons) while the checkbox is off
             for ev, h in ((cmd.inputChanged, _Changed()), (cmd.executePreview, _Preview()),
-                          (cmd.execute, _Execute()), (cmd.validateInputs, _Validate()),
+                          (cmd.execute, _Execute()), (cmd.validateInputs, _Validate()), (cmd.preSelect, _PreSelect()),
                           (cmd.destroy, _Destroy())):
                 ev.add(h)
                 _handlers.append(h)
@@ -805,19 +855,20 @@ class _Changed(adsk.core.InputChangedEventHandler):
             cid = args.input.id
             if cid == 'system':
                 _st.system = _sel_key(inputs.itemById('system'), SYSTEMS)
-                _refresh(inputs, 'system')
+                _set_family(inputs, 'system')
                 _hole_note(inputs)
             elif cid == 'kind':
                 _st.kind = _sel_key(inputs.itemById('kind'), list(fc.KINDS))
                 _st.code = None
-                _refresh(inputs, 'system')
+                _set_family(inputs, 'system')
                 _hole_note(inputs)
             elif cid == 'family':
                 _st.code = _sel_key(inputs.itemById('family'), _st.items['family'])
-                _refresh(inputs, 'family')
+                _set_family(inputs, 'family')
                 _hole_note(inputs)
             elif cid == 'size':
                 _st.size = _sel_key(inputs.itemById('size'), _st.items['size'])
+                _st.picked_size = True
                 _refresh(inputs, 'size')
                 _refresh_stack(inputs)
             elif cid in ('length', 'shank'):
@@ -832,6 +883,8 @@ class _Changed(adsk.core.InputChangedEventHandler):
                 _bom_preview(inputs)
                 _show_warnings(inputs)
             elif cid in ('holes', 'flip', 'auto'):
+                if cid == 'auto':       # ticked again: the hole picks the size once more
+                    _st.picked_size = False
                 _hole_note(inputs)
             elif cid == 'stack':
                 inputs.itemById('stk_help').isVisible = args.input.value
@@ -843,6 +896,18 @@ class _Changed(adsk.core.InputChangedEventHandler):
                 _stack_row_changed(inputs, cid)
         except Exception:
             _ui().messageBox('SR Fastener:\n' + traceback.format_exc(), CMD_NAME)
+
+
+class _PreSelect(adsk.core.SelectionEventHandler):
+    """Only the walls and floors of holes light up among the faces."""
+
+    def notify(self, args):
+        try:
+            entity = args.selection.entity
+            if fp.fh.is_face(entity):
+                args.isSelectable = fp.fh.selectable(entity)
+        except Exception:
+            pass
 
 
 class _Validate(adsk.core.ValidateInputsEventHandler):
@@ -873,17 +938,14 @@ class _Execute(adsk.core.CommandEventHandler):
                 return
             main, rows = picked
             warns = []
-            for edge in _edges(inputs):
-                hole = fp.read_hole(edge, inputs.itemById('flip').value)
-                if hole is None:
-                    continue
+            design = adsk.fusion.Design.cast(_app().activeProduct)
+            for hole in fp.holes_at(_catalog(), _edges(inputs), inputs.itemById('flip').value, design)[0]:
                 if main and main['kind'] == 'press-in':
                     spec = fc.mount_spec(main['fam'], main['row'], main['length'])
                     warns += fc.press_warnings(spec, hole.radius * 20.0, _read_num(inputs, 'sheet'),
                                                _read_num(inputs, 'edge'), _read_num(inputs, 'hard'))
                     warns += [msg for _, msg in fc.press_stack_issues(_catalog(), main, rows)]
                     continue
-                design = adsk.fusion.Design.cast(_app().activeProduct)
                 items = fp.existing_items(_catalog(), design, hole) + ([main] if main else []) + rows
                 warns += fc.compat_warnings(_catalog(), items, hole.thread, 2 * hole.radius)
             occs, notes = _run_place(inputs, main, rows)
