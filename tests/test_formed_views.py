@@ -91,7 +91,7 @@ def test_a_part_with_no_bend_has_no_second_set_of_sizes(tmp_path):
     slot = (B.box(30, 25, -5, 14, 6, 20), B.drill(30, 28, 3.0), B.drill(44, 28, 3.0))
     doc, _s = drawn(tmp_path, B.cut(B.plate([(0, 0), (80, 0), (80, 40), (0, 40)]), B.drill(12, 12, 2.5), *slot))
     assert [s['id'] for s in doc['sheets']] == ['s1', 'flat'] and callouts(doc) == []
-    assert on_flat(doc) == {'⌀5.0 THRU': 1, 'SLOT 6.0 X 20.0 THRU': 1}
+    assert on_flat(doc) == {'⌀5.0 THRU': 1, 'SLOT 6.0 X 20.0 OVERALL THRU': 1}
 
 
 def test_a_slot_whose_round_ends_come_in_pieces_is_a_slot():
@@ -173,14 +173,16 @@ def test_an_older_drawings_callouts_move_to_the_flat_pattern_with_their_words(tm
     assert n == 1 and '+0.1' in text and text.endswith('REAM')
 
 
-def test_checks_asks_for_the_holes_when_the_flat_pattern_goes(tmp_path):
-    """The next model cannot be laid flat, and the Dimensions sheet has no view that shows its hole."""
-    doc, _s = drawn(tmp_path, angle(*SEVERAL))
+@pytest.mark.parametrize('segs, back', (([60, 90, 40], ['⌀8.0 THRU']), ([60, 90, 30, 90, 20], [])))
+def test_the_holes_are_not_lost_when_the_flat_pattern_goes(tmp_path, segs, back):
+    """The next model cannot be laid flat. The formed views give the hole again, or Checks asks for it when the Dimensions sheet the drawing
+    already has shows it in no view."""
+    doc, _s = drawn(tmp_path, B.cut(B.strip(segs), B.drill(20, 20, 4.0, -5, 10)))
     sharp = _step(tmp_path, B.cut(B.join(B.box(0, 0, 0, 60, 40, B.T), B.box(0, 0, 0, B.T, 40, 30)), B.drill(20, 20, 4.0)), 'next.step')
     doc = execute(doc, 'sheet_metal', {'facts': _facts(), 'step': sharp, 'unfold_again': True})['document']
     doc = execute(doc, 'part_dimensions', {'step': sharp})['document']
-    assert not any(s['id'] == 'flat' for s in doc['sheets']) and callouts(doc) == []
-    assert len([w for w in partdims.warnings(D(doc)) if '1 hole' in w]) == 1
+    assert not any(s['id'] == 'flat' for s in doc['sheets']) and callouts(doc) == back
+    assert len([w for w in partdims.warnings(D(doc)) if '1 hole' in w]) == 1 - len(back)
 
 
 def test_checks_lists_a_size_to_a_hole_the_flat_pattern_gives(tmp_path):

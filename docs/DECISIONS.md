@@ -2088,6 +2088,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   released drawings and files in sparkCAD, which they already can (checked on staging 2026-12-12).
 - Supersedes: ADR-130; ADR-128's "Read-only: view only" line. ADR-128's sign-in, 12 h limit and Fusion hand-over stand.
 - Reopen if: someone other than an Engineer needs the editor for a job sparkCAD cannot do.
+
 ## ADR-133: The Fusion Desktop app lock now lives in handbuilt-cad (2026-12-12, Daniel; first written 2026-12-10 in an unpushed workstation-core 7759ae2 refresh)
 - Status: Accepted
 - Context: ADR-054 points at the workstation `fusion-desktop` lock and AGENTS.md at workstation
@@ -4245,6 +4246,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   for "who has what").
 - Tests: `tests/test_vault_strip.py`. Pictures with stand-in data: project files `renders/2026-12-22-sparkcad-strip/`.
 - Reopen if: the live trial shows the panel in the way, or Daniel wants a button to bring it back.
+
 ## ADR-242: No engine release that a server would refuse (2026-12-23, Claude Code; continues ADR-115, ADR-123)
 - Found: today the IAP's install refuses v0.2.1, and v0.2.0 too. It compares the engine's explode planner copy with sparkCAD's own
   planner files, and sparkCAD's `cad-model.ts` changed on 2026-12-21 (76 lines of old measuring helpers removed; the
@@ -4299,6 +4301,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   purchased file outside the hub's purchased-parts folder is in BACKLOG. Stand-in tests only.
 - Tests: `tests/test_purchased_list.py`.
 - Reopen if: engineers need to say "customer supplied" for a part; that would be read from data, never ticked.
+
 ## ADR-224: A material changed on sparkCAD's Data Card is set in the Fusion part (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-201, ADR-216)
 - Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
   sync." After ADR-216 the number, the file name and the description follow sparkCAD. sparkCAD kept no material at all: Fusion's
@@ -5456,6 +5459,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - A part with no number in Fusion still stops the save (ADR-226).
 - Tests: `tests/test_typed_maker_number.py`.
 - Reopen if: the list and the BOM show different numbers.
+
+## ADR-308: Slots and cut-outs of a sheet metal part are called out and placed on the flat pattern as one thing each (2026-12-24, handbuilt-cad rule 81a, its PR 238; adds to ADR-304, changes ADR-158)
+- Context: on the flat pattern sheet a slot was placed by the middles of both round ends beside its overall length, which says its length twice. A rectangle had four edge locations and no callout.
+- Decision:
+  - Slot: `2X SLOT 6.0 X 20.0 OVERALL THRU`. Rectangle: `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, wide across the sheet, with `R2.0 CORNERS` for four equal rounded corners. Both are placed by their
+    centre, with a centre mark there. A turned one gets a second line with its angle to horizontal.
+  - Any other shape: ordinates to its corners (a rounded one as if sharp) and arc centres, and one radius callout for each size, counted over the sheet. No word says what a cut-out is for.
+  - A side that is no arc and no straight line cannot be sized: `CUTOUT THRU, CURVED SIDE PER 3D MODEL`, how far it reaches, and a line in Checks.
+  - A leader ends on the edge of the slot or cut-out. Note 1 says that cut-outs are sized here and how they are placed.
+  - A tolerance or words the engineer typed on a slot of a formed view move to the flat pattern.
+  - A bent part gets no Dimensions sheet for its bend radii alone: its notes and bend table give them.
+- An older drawing keeps its look until its next change.
+- Read for this: handbuilt-cad's own sources in its PR 238; its code was read and written again for this engine (ADR-009).
+- Tests: `tests/test_flat_cutouts.py`, `tests/test_formed_views.py`.
+- Reopen if: a shop asks for a slot by its centre-to-centre length.
 
 ## ADR-310: One of our numbers on two parts stops Save to vault (2026-12-24, Claude Code; found by the BOM test of the Rebuild button; continues ADR-210, ADR-292)
 - Context: Fusion copies the Part Number along with Save As. A cover made from a bracket kept PRT-0002, and because one number is one BOM row (ADR-292), the BOM

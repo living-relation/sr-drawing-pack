@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-308 · slots and cut-outs of a bent part on the flat pattern
+- Folder: `2026-12-24-cutouts-on-flat/`: `cuts-before-after.png` (a made-up bent part with two slots, a rectangle and an L-shaped cut-out; the flat pattern sheet).
+- Result: a slot was placed by both round ends and a rectangle by four edges with no callout; now each has one callout and one place. The extra sheet that gave only bend radii is gone. Cloud, not tried in Fusion.
+
 ## 2026-12-25 · ADR-314 · a thick plate that is cut and milled
 - Folder: `2026-12-25-two-steps/`: `before-after.png` (a made-up 100 x 60 x 10 steel plate, laser cut and milled), `suggestion-star.png` (the question once the shape is read).
 - Result: the block prints ±4, ±0.8, ±0.50 as for the laser cut alone (it was ±2, ±0.3, ±0.20). The star comes about a second after the shape is read and never over the engineer's own tick. Cloud, not tried in Fusion.
