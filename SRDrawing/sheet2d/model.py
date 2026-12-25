@@ -23,7 +23,6 @@ from .revs import (
     check_letter_matches,
     drawn_by,
     initials_problems,
-    rev_a_date,
     table_rows,
 )
 
@@ -41,9 +40,11 @@ VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_prese
                 'projection', 'units_from')
 # Save to vault's part type and shop files answer, kept with the drawing (ADR-166; values in srdp_lifecycle.package).
 DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
+                   'bom_by_file',                                        # the BOM has one row per sub-assembly file, ADR-317
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
+                   'typed_sizes',                                        # sizes typed in Fusion, with their decimals, ADR-295
                    'tapped_open',                                        # where the blind ones open, ADR-235
                    'tapped_behind',                                      # their ends hidden by a hole in line, ADR-245
                    'tilted_holes',                                       # holes along no model axis, ADR-172
@@ -56,7 +57,7 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_
                    'callouts_beside',                                    # callouts stand beside the views; absent: as last issued, ADR-263
                    'first_explode')                                      # the first exploded view is still to come, ADR-201
 TITLE_FIELDS = (
-    'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
+    'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'drawn', 'approved',
     'approved_date', 'source', 'tol',
 )
 
@@ -69,9 +70,7 @@ _EMPTY_PROPS = {
     'material': 'SEE BOM',
     'scale': '',
     'units': '',        # set from the model (ADR-135); never assumed
-    'date': '',
     'drawn': '',
-    'drawn_date': '',
     'approved': '',
     'approved_date': '',
     'source': '',
@@ -106,7 +105,6 @@ class DrawingDocument(object):
         self.notes = []
         self.sheets = []
         self.sizes = {}
-        self.hole_tol = None
         self.suggestions = []
         self.formats = {}
         self.rev_drafts = set()   # letters whose rev-log date is New Rev's draft date until sparkCAD approves (ADR-148)
@@ -122,7 +120,6 @@ class DrawingDocument(object):
             'notes': [dict(n) for n in self.notes],
             'sheets': copy.deepcopy(self.sheets),
             'sizes': copy.deepcopy(self.sizes),
-            'hole_tol': copy.deepcopy(self.hole_tol),
             'suggestions': copy.deepcopy(self.suggestions),
             'formats': copy.deepcopy(self.formats),
         }
@@ -151,7 +148,6 @@ class DrawingDocument(object):
         doc.notes = list(data.get('notes') or [])
         doc.sheets = list(data.get('sheets') or [])
         doc.sizes = dict(data.get('sizes') or {})
-        doc.hole_tol = data.get('hole_tol') or None
         doc.suggestions = list(data.get('suggestions') or [])
         doc.formats = dict(data.get('formats') or {})
         for sug in doc.suggestions:
@@ -284,12 +280,19 @@ def process_text(doc):
     return '', False
 
 
+def process_steps(doc):
+    """Every step the part is made in, one text each (ADR-314): as ticked, else read from the note's words."""
+    from .processes import split
+    note = process_note(doc)
+    return list((note or {}).get('processes') or split(process_text(doc)[0]))
+
+
 def props_with_process(doc):
     """The title fields plus the process note's words and the part's thinnest size: the tolerance block follows them
     (ADR-166, ADR-168). An assembly mixes part types, so it gets the general block whatever its note says, unless it is a
     harness or a circuit board (ADR-208)."""
     text = process_text(doc)[0]
-    if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 for row in doc.bom):      # one row placed once is a part
+    if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 or row.get('sub') for row in doc.bom):      # one row placed once is a part
         return dict(doc.properties, process=text if process_kind(text) in ('harness', 'pcb') else 'ASSEMBLY')
     return dict(doc.properties, process=text, thin_mm=thinnest_mm(doc)) if text else doc.properties
 
@@ -342,11 +345,7 @@ def notes_with_auto(doc, sheet=None):
     where = sheet.get('id') if sheet else home
     if where != home and any(n.get('sheet') == where for n in doc.notes):
         return sheet_notes(doc, where)
-    from .annotate import hole_note_text
     notes = sheet_notes(doc, home) if doc.sheets else list(doc.notes)
-    text = hole_note_text(doc.hole_tol, doc.properties)
-    if text:
-        notes.append({'key': '_hole_tol', 'text': text})
     from .sheetmetal import part_notes
     for i, line in enumerate(part_notes(doc.properties)):
         notes.append({'key': '_sheet_metal%d' % i, 'text': line})
@@ -379,8 +378,6 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
         info['scale'] = '-'
     if not info.get('drawn'):
         info['drawn'] = drawn_by(doc.revlog) or ''
-    if info.get('drawn') and not info.get('drawn_date'):
-        info['drawn_date'] = rev_a_date(doc.revlog) or ''
     spec = size_of(doc, sheet.get('size') or 'B')
     info['size_label'] = spec.get('label') or sheet.get('size') or 'B'
     info['size'] = sheet.get('size') or 'B'
@@ -703,16 +700,13 @@ def _faceted_warnings(doc, warnings):
 
 
 def _annotation_warnings(doc, warnings):
-    from .annotate import hole_note_text, is_default_name, same_scale, scale_value
+    from .annotate import is_default_name, same_scale, scale_value
     letters = {}
-    has_notes_block = False
     for sheet in doc.sheets:
         sc = sheet_scale(doc, sheet)
         for el in sheet.get('elements') or []:
             kind = el.get('type')
-            if kind == 'notes':
-                has_notes_block = True
-            elif kind == 'view':
+            if kind == 'view':
                 vk = el.get('kind') or 'standard'
                 if vk in ('detail', 'section'):
                     if not el.get('letter'):
@@ -747,5 +741,3 @@ def _annotation_warnings(doc, warnings):
             warnings.append('view letter %s is used more than once (%s)' % (letter, ', '.join(ids)))
     if doc.properties.get('tol') and doc.properties.get('tol_tiers'):
         warnings.append('the custom tol text replaces the tolerance tiers in the title block')
-    if hole_note_text(doc.hole_tol, doc.properties) and not has_notes_block:
-        warnings.append('the hole tolerance note has no notes block to print in')

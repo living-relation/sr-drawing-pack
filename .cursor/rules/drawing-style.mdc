@@ -9,14 +9,18 @@ alwaysApply: false
 
 Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled with DECISIONS. Where this file and
 `docs/DECISIONS.md` disagree, DECISIONS wins. The engine's own rule list is handbuilt-cad `drawing/DRAWING-RULES.md`.
+Before building or answering how a drawing shows, sizes or notes something, look the practice up online (Machinery's Handbook,
+the Fusion, SOLIDWORKS and Inventor help, engineering sites, free parts of standards) and put the links in the PR or the
+answer. Name a standard only for text you read. Where a source differs, these rules win: say so in one line (DRAWING-RULES 110, ADR-302).
 
 ## Sheet and template
 - Size B, 11x17 in landscape (431.8 x 279.4 mm). Double border, 8 x 4 zone grid (8..1 across, D..A down).
 - Title block bottom right: COMPANY / PROJECT, TITLE, PART / DWG NO., REV, MATERIAL (`SEE BOM` on an assembly),
-  SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd), DRAWN, SOURCE (the STEP
+  SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd, the approval date), DRAWN, SOURCE (the STEP
   name), projection symbol (third angle unless the drawing is first angle). Every field filled on a released sheet. REV equals the newest rev-log row (ADR-011).
 - DRAWN and BY are a person's initials from the drawing-initials setting, never an agent or tool name. DRAWN
-  (initials and date) is filled when the drawing is made; REV, APPROVED BY and its date stay blank until release;
+  is filled when the drawing is made; REV, APPROVED BY and DATE stay blank until the vault stamps them at approval, and no
+  drawn date prints anywhere (ADR-306);
   every other field is filled (ADR-121). MATERIAL says `SEE BOM` only when the drawing has a BOM.
 - Sheet 1: REVISIONS table top right (Rev | Description | By | Date dd/mm/yy, newest 6 rows, Rev A = `Initial`).
   Sheet 2 and on: one thin strip (ADR-155: company, number, REV, SIZE, SCALE, UNITS, SHEET, "see sheet 1" for the
@@ -50,7 +54,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Lines are smooth and continuous and never look like a mesh, whatever the model is (ADR-039). A mesh body is drawn
   from its creases and silhouettes, never from its triangles.
 - A change that makes views come out with other sizes or lines raises `VIEW_RULES` in `SRDrawing/sheet2d/viewsheet.py`
-  in the same PR, so drawings made before it offer Update views (ADR-264).
+  in the same PR, so drawings made before it ask for Rebuild (ADR-264, ADR-298).
 - Quality per view (ADR-052, ADR-074): **high** (Exact Lines: exact B-rep edges, visibility from the GPU depth
   buffer, true arcs) or **draft** (Quick Look: a coarser depth picture, no arc fitting, for previews while editing).
   Released files use high quality. Any mode over 2 minutes from STEP to views on any model fails (ADR-051).
@@ -71,6 +75,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 
 ## Dimensions and holes
 - Each key dimension once, in the view where the feature is true size; repeats as `4X` / `(xN)`. No unit suffix.
+- Sizes, hole callouts and hole tables only where the feature is parallel to the screen: never on a 3D view (isometric, trimetric, most
+  exploded views) or a detail of one, by hand either. The program puts no note or note flag on a 3D view of a part or weldment; one the
+  engineer puts there stays, with a line in Checks. Checks lists an angle whose sides run into its view (DRAWING-RULES 49, ADR-302).
 - First draft (ADR-121, handbuilt-cad `part.make_part`): a part drawing gets overall width and height on the front
   view and depth on the right view (real sizes), no BOM and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
 - Dimension style (ADR-218): the value level, in the middle of its line, the line broken 1 mm each side of it; extension lines
@@ -85,7 +92,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   table of the way the part is made and is locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).
-- Inch drawings print 2 places; a sheet metal part and a weldment print 3; a dimension's own decimals win (ADR-221).
+- A size prints the decimals the engineer typed in Fusion, else those of the model's exact number, else 1 in mm and 2 in inches, never fewer, zeros kept, sheet metal too (ADR-295). Two features of
+  one size typed two ways each print their own. An angle prints up to 2 decimals when that is exact, else the nearest whole degree; a bend radius that is not exact 3 places in inches, 2 in mm. SR Drawing adds
+  no decimals and no tolerance of its own; only a bend's allowance and deduction, worked out here, get one more. On an inch weldment a weld size, a root gap and a stock size keep 3.
 - An assembly's BOM sits on top of the title block as a parts list (header at the bottom, item 1 above it, growing up) and
   stops 25 mm under the rev log; the views keep clear of it (ADR-221).
 - An exploded view has no `EXPLODED VIEW` caption; only a name the engineer typed prints. A long MATERIAL breaks onto two
@@ -111,9 +120,10 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   model, never typed; the simple tolerance block with the weldment values (ADR-218); ISO 2553 system B weld symbols with a size letter (`z`, `a` on mm
   drawings, `s`), on a weldment drawing only; weld notes and symbol key.
 - A tapped hole shows the thread symbol, cut or only marked in Fusion; a thread whose start side is unknown gets none (ADR-235).
-- Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes thread plus tap drill; blind holes the real
-  thread depth and the drill depth when deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). Thread and tap drill
-  come from Fusion's own features, never from a bore's size; a tilted hole is flagged, not drawn (ADR-172).
+- Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes the thread as Fusion names it; blind holes the real
+  thread depth, and the bore's own diameter and depth when it is deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). A thread
+  comes from Fusion's own features, never from a bore's size, and no tap drill is printed (ADR-172, ADR-295). Never
+  call a hole slanted, tilted or oval on a drawing, in the editor or in a reply: a hole is called out in the view that looks straight at it (Daniel 2026-12-24, ADR-289).
 - The model drives the drawing: change the model or spec and regenerate; never hand-edit a PDF or DXF.
 
 ## Balloons and BOM
@@ -137,8 +147,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   never with a rev, version, copy word or date; blank Fusion fields are filled from the name; a bad name blocks Save
   to vault (ADR-090). SR Drawing works out the new name and the engineer approves it (ADR-169). An old number such as
   `FH-201` gets a vault number, and a part of an imported STEP counts once (ADR-174).
-- Every part is one Part; how it is made is a PROCESS note the engineer edits, never a list to pick from (ADR-166).
-- The sheet-1 BOM stops below the views; rows that do not fit continue on added sheets, every row once (ADR-089).
+- Every part is one Part; how it is made is a PROCESS note (ADR-166): the engineer ticks every step or types it, each step is saved on its own (ADR-314).
+- The sheet-1 BOM stops 25 mm under the rev log (ADR-221); rows that do not fit continue on added sheets, every row once (ADR-089).
 - Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part's own
   drawn outline, tips 4 mm apart, balloons in the order of their tips so no two leaders cross, clear of captions,
   dimensions and every sheet item (ADR-089, ADR-121, DRAWING-RULES 24 and 27); a balloon is big enough for its number.

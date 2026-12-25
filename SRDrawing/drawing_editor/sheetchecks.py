@@ -34,7 +34,7 @@ def _name(doc, sheet, el):
         return 'Dimension %s' % _short(dimension_text(doc, sheet, el))
     if kind == 'hole':
         from sheet2d.annotate import hole_callout_lines
-        return 'Hole callout %s' % _short(hole_callout_lines(el, doc.hole_tol, doc.properties)[0])
+        return 'Hole callout %s' % _short(hole_callout_lines(el, doc.properties)[0])
     if kind == 'balloon':
         return 'Balloon %s' % (item_of(doc, el.get('bom_key')) or '')
     if kind == 'text_note':
@@ -111,8 +111,17 @@ def vault_stops(doc):
         return []
     items = [str(row.get('item')) for row in rows]
     return ["BOM item%s %s: no part number. Every part needs a Spark part number or a maker's number: set it in Fusion "
-            'and click SR Drawing again, or type the maker\'s number in MFR P/N on the drawing'
+            'and click Rebuild, or type the maker\'s number in MFR P/N on the drawing'
             % ('' if len(items) == 1 else 's', _some(items))]
+
+
+def blank_views(doc):
+    """[(sheet, view, line)]: views that print "Out of date" in place of their lines (ADR-114). They stop Save to vault."""
+    from sheet2d.render import out_of_date
+    many = len(doc.sheets) > 1
+    return [(sheet, el, '%s%s prints "Out of date", not the model' % (_name(doc, sheet, el), ' (sheet %d)' % (n + 1) if many else ''))
+            for n, sheet in enumerate(doc.sheets) for el in sheet.get('elements') or []
+            if el.get('type') == 'view' and out_of_date(doc, el)]
 
 
 def _typed_fasteners(doc):
@@ -139,12 +148,15 @@ def _not_stainless(doc):
              'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': '', 'bom_key': first.get('key')}]
 
 
-def drafting(doc, skip=()):
-    """Drafting practice on a part drawing (`sheet2d.draftcheck`), one line each. A check that breaks says so, so no line always means
-    looked at and fine."""
-    from sheet2d.draftcheck import problems
+def drafting(doc, skip=(), slopes=None):
+    """Drafting practice (`sheet2d.draftcheck`), one line each: sizes on a 3D view on every drawing, the rest on a part's. A check that
+    breaks says so, so no line always means looked at and fine. slopes: the model's, once they are read."""
+    from sheet2d.draftcheck import angles_not_true, on_3d_views, problems
+
+    def name(sheet, el):
+        return _name(doc, sheet, el) or 'A label'
     try:
-        found = problems(doc, lambda sheet, el: _name(doc, sheet, el) or 'A label', skip)
+        found = on_3d_views(doc, name) + angles_not_true(doc, name, slopes) + problems(doc, name, skip)
     except Exception as exc:        # a line that says so, never an editor that does not open
         return [{'text': 'The drafting check did not run on this drawing (%s); report it' % (exc or type(exc).__name__),
                  'sheet': doc.sheets[0].get('id'), 'id': None, 'kind': 'view'}]
@@ -238,9 +250,9 @@ def _own_words(doc, sheet, el):
         return ' '.join(str(el.get(k) or '') for k in TEXT_FIELDS)
     if kind == 'view':
         return el.get('label') or ''
-    if kind == 'part_dims':
-        return ' '.join(str(e.get('name') or '') for e in el.get('edits') or [])
-    return ''
+    from sheet2d.annotate import TEXT_FIELDS
+    typed = [str(o.get(k) or '') for o in el.get('own') or [] for k in TEXT_FIELDS]        # on a size the drawing writes (ADR-295)
+    return ' '.join([str(e.get('name') or '') for e in el.get('edits') or []] + typed)
 
 
 def naming_checks(doc):
@@ -267,7 +279,9 @@ def sheet_checks(ses, printed=()):
     drawing; each is listed, once."""
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
-    out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc) + _not_stainless(doc)
+    blank = [] if ses.views.busy() else blank_views(doc)       # while views are being drawn that is no news
+    out = [{'text': line, 'sheet': sheet.get('id'), 'id': el['id'], 'kind': 'view', 'rebuild': True} for sheet, el, line in blank]
+    out += no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc) + _not_stainless(doc)
     from sheet2d.partdims import SHEET, face_checks
     from sheet2d.smallsteps import step_checks
     for text, sheet, view, size in face_checks(doc):    # one click adds the size where the sheet can hold it (ADR-248)
@@ -276,10 +290,14 @@ def sheet_checks(ses, printed=()):
     for text, sheet, view in step_checks(doc):      # with the model, one click adds the detail (ADR-248)
         out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'], 'id': view['id'], 'kind': 'view',
                     'detail': ses.step is not None})
+    from sheet2d.ownsize import lost
+    for sheet, el, typed in lost(doc):
+        out.append({'text': '%s was typed on a size the model no longer has, so it does not print: type it again where it belongs' % typed,
+                    'sheet': sheet['id'], 'id': el.get('id'), 'kind': el['type']})
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}
-    out += drafting(doc, crossing)
+    out += drafting(doc, crossing, (ses.model_features() or {}).get('slopes'))
     naming = naming_checks(doc)
     block = next(((sh, el) for sh in doc.sheets for el in sh.get('elements') or [] if el.get('type') == 'notes'), None)
     out += [{'text': line, 'sheet': (block[0] if block else doc.sheets[0]).get('id'), 'id': block[1]['id'] if block else None,

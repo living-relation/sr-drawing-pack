@@ -10,6 +10,7 @@ import re
 
 import engine_version
 from sheet2d.drawingfile import model_fingerprint
+from sheet2d.meshparts import path_steps
 
 from .part_numbers import bom_cells, classify, is_shop_hardware, is_vault_number, with_name_fields
 
@@ -51,8 +52,8 @@ def step_protocol(path):
 
 
 def _direct_count(occurrences):
-    """Occurrences one level under the top: paths without '+' (sr-export writes 'Arm:1+Bracket:1' below)."""
-    return sum(1 for p in occurrences or [] if '+' not in p)
+    """Occurrences one level under the top: paths of one step (sr-export writes 'Arm:1+Bracket:1' below)."""
+    return sum(1 for p in occurrences or [] if len(path_steps(p)) == 1)
 
 
 def children_from_sidecar(sidecar, overrides=None):
@@ -86,6 +87,19 @@ def children_from_sidecar(sidecar, overrides=None):
         size = model_size(comp.get('physical')) if c['source'] == 'made' else None
         out.append(dict(row, model_size=size) if size else row)
     return out
+
+
+def use_typed_numbers(record, typed):
+    """The maker's number an engineer typed over Fusion's on the drawing goes in the record too, so sparkCAD's purchased
+    list says what the BOM says (ADR-307). `typed` is {Fusion's number: the typed one}. Fusion's stays beside it in
+    `fusion_number`, so a later save, also of a drawing opened from the vault, can put it back."""
+    rows = [(k, 'part_number') for k in record.get('children') or [] if k.get('source') == 'bought']
+    rows += [(p, 'number') for p in record.get('purchased') or []]
+    for row, key in rows:
+        own = row.pop('fusion_number', None) or row.get(key) or ''
+        row[key] = typed.get(own, own)
+        if row[key] != own:
+            row['fusion_number'] = own
 
 
 def model_size(physical):

@@ -181,13 +181,13 @@ def build_package(out_root, handover, files, wanted):
     no longer matches the record's fingerprint (the model was exported again after the drawing was made).
     Returns (folder, record)."""
     if handover.get('status') != 'ready':
-        raise PackageError('this drawing is a draft (%s); set up the vault, then click SR Drawing in Fusion again'
+        raise PackageError('this drawing is a draft (%s); set up the vault, then click Rebuild'
                            % '; '.join(handover.get('draft_reasons') or ['not ready']))
     step = files.get('step') or ''
     if not step or not os.path.isfile(step):
-        raise PackageError('the model file is missing; click SR Drawing in Fusion again')
+        raise PackageError('the model file is missing; click Rebuild')
     if ho.sha256_file(step) != handover.get('step_sha256'):
-        raise PackageError('the STEP changed after the drawing was made; click SR Drawing in Fusion again')
+        raise PackageError('the STEP changed after the drawing was made; click Rebuild')
     problems = []
     for role in wanted:
         paths = _paths(files.get(role))

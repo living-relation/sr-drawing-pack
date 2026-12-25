@@ -4,7 +4,7 @@ One view of the blank as the model's flat pattern gives it, plus `flat_item` ele
 model and the engineer's answers at every render (nothing here is stored text):
 
     marks    title, ordinates from the blank's bottom-left 0,0 (a slanted bend line by both ends), bend tags, callouts, numbered problem boxes
-    tables   bend table, clinch hardware table (rule 86b), hole table (more than MAX_CALLED_OUT holes; they then leave the ordinates), rolling
+    tables   bend table, hole table (more than MAX_CALLED_OUT holes; they then leave the ordinates), rolling
              direction arrow, and a draft's numbered problems (rule 99), stacked down the right side
     notes    flat pattern notes
 
@@ -16,12 +16,12 @@ import json
 import math
 
 from . import gauges as G
-from . import pressin as P
 from . import sheetmetal as SM
 from .canvas import DIM_GAP
 from .features import DIA, num
 from .font import text_width_mm
-from .units import tight
+from . import ownsize
+from .units import bent, degrees_text, tight
 
 SHEET = 'flat'
 VIEW = 'v_flat'
@@ -197,38 +197,39 @@ def slant_lines(st):
     for b in st['bends']:
         if b['skew']:
             a = math.degrees(math.atan2(abs(b['p1'][1] - b['p0'][1]), abs(b['p1'][0] - b['p0'][0])))
-            by.setdefault('%g\u00b0' % round(a, 1), []).append(b['id'])
+            by.setdefault(degrees_text(a) + '\u00b0', []).append(b['id'])
     return ['%s %s (%s) FROM HORIZONTAL; %s END LOCATIONS GOVERN.' % (
         ', '.join(ids), 'LINES RUN' if len(ids) > 1 else 'LINE RUNS', a, 'THEIR' if len(ids) > 1 else 'ITS') for a, ids in by.items()]
 
 
-def _tight(st, dia):
-    """True for a hole with a tolerance of its own on the formed views: its size and place print one more decimal (rule 50a)."""
-    return any(abs(dia - d) < .08 for d in st.get('tight', ()))
-
-
-def _printed(st, values, axis):
-    """(values, their texts) of the cut features along one axis. Two that print alike are one line (rule 81): a number printed twice only
+def _printed(st, values):
+    """The values of the cut features along one axis. Two that print alike are one line (rule 81): a number printed twice only
     makes the shop look for the difference."""
-    fits = [h['c'][axis] for h in st['blank']['holes'] if _tight(st, h['d'])]
     out = []
     for v in values:
-        t = num(v, tight(st['units']) if any(abs(v - f) <= .05 for f in fits) else st['units'])
+        t = num(v, st['units'])
         if not out or t != out[-1][1] or not st['named']:
             out.append((v, t))
-    return [v for v, _t in out], [t for _v, t in out]
+    return [v for v, _t in out]
 
 
-def _ordinate_row(sh, side, box, base, values, scale, texts):
-    """One row of ordinates beside the view box. base: sheet coordinate of the 0 line along the row's axis. texts: what each one
-    prints."""
+def _ordinate_row(sh, side, box, base, values, scale, names, own):
+    """One row of ordinates beside the view box. base: sheet coordinate of the 0 line along the row's axis. names: what stands
+    after each number. own: (item, units, properties) for the engineer's own tolerance on one."""
     x0, y0, x1, y1 = box
     at = {'below': y0 - ORD_OFF, 'above': y1 + ORD_OFF, 'left': x0 - ORD_OFF, 'right': x1 + ORD_OFF}[side]
     edge = {'below': y0, 'above': y1, 'left': x0, 'right': x1}[side]
     sg = 1.0 if at > edge else -1.0
     where = [base + v * scale for v in values]
     longest = 0.0
-    for c, pos, t in zip(where, spread(where, ORD_STEP), texts):
+    el, units, props = own
+    for v, c, pos, name in zip(values, where, spread(where, ORD_STEP), names):
+        mine = ownsize.find(el, side, (v,))
+        t = ' '.join(x for x in (ownsize.worded(mine, ownsize.sized(mine, 'size', v, units, props)), name) if x)
+        wide, half = text_width_mm(t, ORD_H), ORD_STEP / 2
+        lo, hi = sorted((at + sg * 0.8, at + sg * (0.8 + wide)))
+        if v > 0:
+            ownsize.hit(sh, el, side, (v,), t, (lo, pos - half, hi, pos + half) if side in ('left', 'right') else (pos - half, lo, pos + half, hi))
         longest = max(longest, text_width_mm(t, ORD_H))
         pts = [(c, edge + sg * DIM_GAP), (c, at - sg * 5.0), (pos, at - sg * 1.5), (pos, at)]
         if side in ('left', 'right'):
@@ -249,14 +250,21 @@ def _groups(items, key):
     return [out[k] for k in sorted(out)]
 
 
-def hole_groups(st):
-    """[(letter, note without the count, [centres])]: every hole and slot size, holes first, small to large."""
-    u = st['units']
-    out = [(next(('%s THRU, %s' % (P.hole_size(r, u), r['tag']) for r in st['hardware'] if P.takes(r, g[0]['d'])),
-                 '%s%s THRU' % (DIA, num(g[0]['d'], tight(u) if _tight(st, g[0]['d']) else u))), [h['c'] for h in g])
-           for g in _groups(st['blank']['holes'], lambda h: round(h['d'], 2))]
-    out += [('SLOT %s X %s THRU' % (num(g[0]['w'], u), num(g[0]['l'], u)), [s['c'] for s in g])
-            for g in _groups(st['blank']['slots'], lambda s: (round(s['w'], 2), round(s['l'], 2)))]
+def hole_groups(st, el=None, props=None, keys=None):
+    """[(letter, note without the count, [centres])]: every hole and slot size, holes first, small to large. el: the item
+    with the engineer's own tolerances; keys: a list that gets the (kind, numbers, parts) of each note."""
+    from .partdims import SLOT_PARTS, slot_text
+    u, out, ids = st['units'], [], [] if keys is None else keys
+    for g in _groups(st['blank']['holes'], lambda h: round(h['d'], 2)):
+        d = g[0]['d']
+        ids.append(('hole', (d,), (('size', 'Hole', False),)))
+        own = ownsize.find(el, 'hole', (d,))
+        out.append((ownsize.worded(own, ownsize.sized(own, 'size', d, u, props, DIA, kind='dia') + ' THRU'), [h['c'] for h in g]))
+    for g in _groups(st['blank']['slots'], lambda s: (round(s['w'], 2), round(s['l'], 2))):
+        w, l = g[0]['w'], g[0]['l']
+        ids.append(('slot', (w, l), SLOT_PARTS))
+        own = ownsize.find(el, 'slot', (w, l))
+        out.append((ownsize.worded(own, slot_text(own, w, l, u, props) + ' THRU'), [s['c'] for s in g]))
     return [(_letter(i), note, sorted(cs, key=lambda c: (c[1], c[0]))) for i, (note, cs) in enumerate(out)]
 
 
@@ -269,8 +277,8 @@ def uses_hole_table(st):
     return sum(len(c) for _l, _n, c in hole_groups(st)) > MAX_CALLED_OUT
 
 
-def _radius_notes(st):
-    """[(text, model point on the arc)]: corner radii, outside and inside apart (rule 54)."""
+def _radius_notes(st, el=None, props=None):
+    """[(text, model points on the arcs, (kind, numbers, parts))]: corner radii, outside and inside apart (rule 54)."""
     found = {}
     for edges, cutout in [(st['blank']['outer'], False)] + [(o, True) for o in st['blank']['openings']]:
         for e in edges:
@@ -281,12 +289,18 @@ def _radius_notes(st):
             outside = not cutout and SM._inside(st['blank']['poly'], (e['c'][0], e['c'][1])) and SM._inside(
                 st['blank']['poly'], (e['c'][0] + 0.9 * (p[0] - e['c'][0]), e['c'][1] + 0.9 * (p[1] - e['c'][1])))
             found.setdefault((not outside, round(e['r'], 2)), []).append((p, e['r']))
-    return [('%sR%s %s' % ('%dX ' % len(ps) if len(ps) > 1 else '', num(ps[0][1], st['units']),
-                           'INSIDE' if inside else 'OUTSIDE'), [p for p, _r in ps]) for (inside, _key), ps in sorted(found.items())]
+    out = []
+    for (inside, _key), ps in sorted(found.items()):
+        r = ps[0][1]
+        key = ('radius', (r, float(inside)), (('size', 'Radius', False),))
+        own = ownsize.find(el, *key[:2])
+        text = '%s%s %s' % ('%dX ' % len(ps) if len(ps) > 1 else '', ownsize.sized(own, 'size', r, st['units'], props, 'R', kind='rad'), 'INSIDE' if inside else 'OUTSIDE')
+        out.append((ownsize.worded(own, text), [p for p, _r in ps], key))
+    return out
 
 
-def _callouts(st, place, occupied, bounds, apart=True):
-    """[(line, tip, (x, y))]: one leader note per hole size, slot size and corner radius, on free paper. apart: a note also stays
+def _callouts(st, place, occupied, bounds, apart=True, el=None, props=None):
+    """[(line, tip, (x, y), (kind, numbers, parts))]: one leader note per hole size, slot size and corner radius, on free paper. apart: a note also stays
     off the leaders placed before it (rule 13a); a drawing from before ADR-266 keeps its look till its next issue."""
     from .anchors import to_sheet
     from .autodims import _text_box, place_text
@@ -294,26 +308,28 @@ def _callouts(st, place, occupied, bounds, apart=True):
     mid = (st['blank']['w'] / 2, st['blank']['h'] / 2)
     if not uses_hole_table(st):
         sizes = {h['c']: h['d'] / 2 for h in st['blank']['holes']}
-        for _letter_, note, cs in sorted(hole_groups(st), key=lambda g: ', H' in g[1]):       # the long press-in ones find room last
+        keys = []
+        groups = hole_groups(st, el, props, keys)
+        for (_letter_, note, cs), key in zip(groups, keys):
             c = max(cs, key=lambda c: (c[0] - mid[0]) + 0.6 * (c[1] - mid[1]))
-            jobs.append((('%dX ' % len(cs) if len(cs) > 1 else '') + note, c, sizes.get(c)))
-        jobs = [(t, c, r if r is not None else min(s['w'] / 2 for s in st['blank']['slots'] if s['c'] == c))
-                for t, c, r in jobs]
+            jobs.append((('%dX ' % len(cs) if len(cs) > 1 else '') + note, c, sizes.get(c), key))
+        jobs = [(t, c, r if r is not None else min(s['w'] / 2 for s in st['blank']['slots'] if s['c'] == c), key)
+                for t, c, r, key in jobs]
     out = []
-    for text, c, r in jobs:
-        out.append((text, to_sheet(place, *c), c[0] >= mid[0], r * place['s']))
-    for text, ps in _radius_notes(st):
+    for text, c, r, key in jobs:
+        out.append((text, to_sheet(place, *c), c[0] >= mid[0], r * place['s'], key))
+    for text, ps, key in _radius_notes(st, el, props):
         p = max(ps, key=lambda p: (p[0] - mid[0]) + 0.6 * (p[1] - mid[1]))
-        out.append((text, to_sheet(place, *p), p[0] >= mid[0], 0.0))
+        out.append((text, to_sheet(place, *p), p[0] >= mid[0], 0.0, key))
     placed = []
-    for text, tip, right, r in out:
+    for text, tip, right, r, key in out:
         # the hole's own rim is no obstacle to its leader (it made a leader leave through the row of sizes below)
         others = [b for b in occupied if max(abs(b[0] - tip[0]), abs(b[2] - tip[0]), abs(b[1] - tip[1]), abs(b[3] - tip[1])) > r + 2 * EDGE]
         x, y = place_text([text], tip, right, others, bounds, min_dy=r + 4.0)
         occupied.append(_text_box([text], x, y, tip[0] <= x))
         L = max(math.hypot(x - tip[0], y - tip[1]), 1e-9)       # the arrow meets the rim, pointing at the centre
         tip = (tip[0] + (x - tip[0]) / L * r, tip[1] + (y - tip[1]) / L * r)
-        placed.append((text, tip, (x, y)))
+        placed.append((text, tip, (x, y), key))
         if apart:
             a, b, c, d = occupied[-1]       # in level strips: a leader through the words costs several lines, not one
             occupied += [(a, b + (d - b) * i / 5, c, b + (d - b) * (i + 1) / 5) for i in range(5)]
@@ -354,7 +370,7 @@ def _line_boxes(st, place):
 _PLACED = {}
 
 
-def _marks(sh, doc, sheet, st, place):
+def _marks(sh, doc, sheet, st, place, el):
     from .anchors import to_sheet
     from .canvas import draw_hole_callout
     u, s = st['units'], place['s']
@@ -363,18 +379,18 @@ def _marks(sh, doc, sheet, st, place):
     box = (x0, y0, x1, y1)
     table = uses_hole_table(st)
     xs, ys = ordinate_values(st, with_holes=not table)
-    xs, x_texts = _printed(st, xs, 0)
-    ys, y_texts = _printed(st, ys, 1)
-    below = _ordinate_row(sh, 'below', box, x0, xs, s, x_texts)
-    left = _ordinate_row(sh, 'left', box, y0, ys, s, y_texts)
+    xs, ys = _printed(st, xs), _printed(st, ys)
+    own = (el, u, doc.properties)
+    below = _ordinate_row(sh, 'below', box, x0, xs, s, [''] * len(xs), own)
+    left = _ordinate_row(sh, 'left', box, y0, ys, s, [''] * len(ys), own)
     ends = st['bend_ends']      # an older drawing keeps the look it was issued with until it is changed
     bx = _distinct(p[0] for b in st['bends'] if (ends if b['skew'] else b['upright']) for p in (b['p0'], b['p1']))     # a slanted one by
     by = _distinct(p[1] for b in st['bends'] if (ends if b['skew'] else not b['upright']) for p in (b['p0'], b['p1']))  # both ends (81)
     nx, ny = [''] * len(bx), [''] * len(by)
     if st['named']:
         (bx, nx), (by, ny) = ([[r[0] for r in rows], [r[1] for r in rows]] for rows in bend_ordinates(st))
-    above = _ordinate_row(sh, 'above', box, x0, bx, s, [('%s %s' % (num(v, u), n)).strip() for v, n in zip(bx, nx)]) if bx else 0.0
-    right = _ordinate_row(sh, 'right', box, y0, by, s, [('%s %s' % (num(v, u), n)).strip() for v, n in zip(by, ny)]) if by else 0.0
+    above = _ordinate_row(sh, 'above', box, x0, bx, s, nx, own) if bx else 0.0
+    right = _ordinate_row(sh, 'right', box, y0, by, s, ny, own) if by else 0.0
     off = SM.origin_off(st) if st['named'] else None
     sh.txt(x0 - 1.5, y0 - (2.5 if off else 1.5), '0,0 (OFF PART)' if off else '0,0', h=2.2, ha='right', va='top')     # under the 0.00 beside it
     if off:                                 # the two edges, carried to the corner where they would meet
@@ -410,7 +426,7 @@ def _marks(sh, doc, sheet, st, place):
             for n, c in enumerate(cs, 1):
                 p = to_sheet(place, *c)
                 sh.txt(p[0] + 1.6, p[1] + 1.6, '%s%d' % (letter, n), h=2.0, ha='left', va='bottom')
-    key = (st['key'], st['tight'], st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
+    key = (st['key'], repr((doc.properties.get('typed_sizes'), el.get('own'))), st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
     if key not in _PLACED:
         _PLACED.clear()
         occupied = [(x0, y0 - below, x1, y0), (x0 - left, y0, x0, y1), (x0, y1, x1, top + 10.0),
@@ -418,8 +434,10 @@ def _marks(sh, doc, sheet, st, place):
         if st['bend_ends']:         # the title's own strips: a leader through it costs more than one box (rule 13a, ADR-267)
             half = text_width_mm('FLAT PATTERN', 3.8, True) / 2 + 1.0
             occupied += [((x0 + x1) / 2 - half, top + 5.0 + i, (x0 + x1) / 2 + half, top + 6.0 + i) for i in range(5)]
-        _PLACED[key] = _callouts(st, place, occupied, (12.0, 64.0, TABLE_X - 3.0, 266.0), st['bend_ends'])
-    for text, tip, (x, y) in _PLACED[key]:
+        _PLACED[key] = _callouts(st, place, occupied, (12.0, 64.0, TABLE_X - 3.0, 266.0), st['bend_ends'], el, doc.properties)
+    from .autodims import _text_box
+    for text, tip, (x, y), (k, p, numbers) in _PLACED[key]:
+        ownsize.hit(sh, el, k, p, text, _text_box([text], x, y, tip[0] <= x), numbers)
         draw_hole_callout(sh, {'x': x, 'y': y, 'ax': tip[0], 'ay': tip[1]}, [text])
 
 
@@ -465,6 +483,12 @@ def draw_table(sh, x0, ytop, cols, header, rows, title=None, h=2.2):
     return y
 
 
+def cell_box(x0, ytop, cols, row, col):
+    """(x0, y0, x1, y1) of a cell of a titled `draw_table`; row 0 is the first under the header."""
+    x, y = x0 + sum(cols[:col]), ytop - ROW_H * (2 + row)
+    return (x, y - ROW_H, x + cols[col], y)
+
+
 def direction_lines(st, doc=None):
     """What the bend table says about UP and DOWN. They are read from the side the sheet shows, so while nobody knows that side, or a
     bend came with no direction, the shop is sent to the formed views (rules 80, 83, ADR-274)."""
@@ -476,72 +500,100 @@ def direction_lines(st, doc=None):
     return out
 
 
-def bend_rows(st):
-    u, k, t = tight(st['units']), st['k'], st['t_mm']      # one place more than a size (rules 50a, 83)
-    out, unknown = [], SM.side_unknown(st)
-    if SM.mixed_radii(st):
-        return [[b['id'], '-' if unknown else b['dir'] or '-', '%g\u00b0' % round(b['angle'], 1), 'SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-']
-                for b in st['bends']]
+def bend_rows(st, el=None, props=None, keys=None):
+    """The bend table's rows. The radius is the model's own; the allowance and deduction are worked out from it with one place more
+    (rules 50a, 83, ADR-295). keys: a list that gets [(column, kind, numbers, parts)] of each row's sizes."""
+    u, k, t = st['units'], st['k'], st['t_mm']
+    out, unknown, ids = [], SM.side_unknown(st), [] if keys is None else keys
     for b in st['bends']:
+        at, row = [(p + q) / 2 for p, q in zip(b['p0'], b['p1'])], []
+        ids.append(row)
+
+        def own(col, kind, name, angle=False):
+            row.append((col, kind, at, (('size', name, angle),)))
+            return ownsize.find(el, kind, at)
+        a = own(2, 'angle', 'Angle', True)
+        cells = [b['id'], '-' if unknown else b['dir'] or '-', ownsize.worded(a, ownsize.angled(a, 'size', b['angle']))]
+        if SM.mixed_radii(st):
+            out.append(cells + ['SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-'])
+            continue
         r = SM.bend_radius(st, b)
         ded = G.bend_deduction(b['angle'], r, t, k)
-        out.append([b['id'], '-' if unknown else b['dir'] or '-', '%g\u00b0' % round(b['angle'], 1), 'R' + num(r, u), ('%.2f' % k).lstrip('0'),
-                    num(G.bend_allowance(b['angle'], r, t, k), u), '-' if ded is None else num(ded, u)])
+        mine = own(3, 'bend_radius', 'Inside radius')
+        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R', kind='rad')), ('%.2f' % k).lstrip('0')]
+        for col, kind, name, v in ((5, 'allowance', 'Bend allowance', G.bend_allowance(b['angle'], r, t, k)), (6, 'deduction', 'Bend deduction', ded)):
+            mine = own(col, kind, name) if v is not None else {}
+            cells.append('-' if v is None else ownsize.worded(mine, ownsize.sized(mine, 'size', v, tight(u), props)))
+        out.append(cells)
     return out
 
 
-def _bends(sh, st, x, y, doc=None):
+def _bends(sh, st, x, y, doc=None, el=None):
     if not st['bends']:
         return y
-    y = draw_table(sh, x, y, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
-                   bend_rows(st), title='BEND TABLE')
+    keys = []
+    rows = bend_rows(st, el, doc.properties if doc else None, keys)
+    heads = ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.']
+    cols = _room(BEND_COLS, heads, rows) if (el or {}).get('own') else BEND_COLS
+    _cells(sh, el, x, y, cols, rows, keys)
+    y = draw_table(sh, x, y, cols, heads, rows, title='BEND TABLE')
     lines = direction_lines(st, doc) + (slant_lines(st) if st['named'] else [])
     for i, line in enumerate(lines):
         sh.txt(x, y - 1.5 - 3.6 * i, line, h=2.2, ha='left', va='top')
     return y - 9.0 - 3.6 * (len(lines) - 1)
 
 
-HARDWARE_COLS = (8.5, 8.5, 21.0, 41.0, 25.5, 10.5)
+def _room(cols, heads, rows):
+    """The column widths with room for what the engineer typed in a cell, taken from the columns with room to spare. The table
+    keeps its width."""
+    need = [max(text_width_mm(str(r[i]), 1.9 if r is heads else 2.2, r is heads or not i) for r in [heads] + rows) + 2.0 for i in range(len(cols))]
+    short, spare = [max(0.0, n - c) for n, c in zip(need, cols)], [max(0.0, c - n) for n, c in zip(need, cols)]
+    if not sum(short):
+        return cols
+    part = min(1.0, sum(spare) / sum(short))
+    return tuple(c + a * part - (b * sum(short) * part / sum(spare) if sum(spare) else 0.0) for c, a, b in zip(cols, short, spare))
 
 
-def _hardware(sh, st, x, y):
-    """The CLINCH HARDWARE table under the bend table (handbuilt-cad DRAWING-RULES 86b, ADR-266)."""
-    if not st['hardware']:
-        return y
-    y = draw_table(sh, x, y, HARDWARE_COLS, ['TAG', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'HOLE', 'SIDE'], P.table_rows(st),
-                   title='CLINCH HARDWARE')
-    sh.txt(x, y - 1.5, 'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.' if SM.side_unknown(st) else
-           'SIDE = FACE IT IS PRESSED INTO. NEAR = TOWARD VIEWER.', h=2.2, ha='left', va='top')
-    return y - 9.0
+def _cells(sh, el, x, y, cols, rows, keys):
+    """Note the sizes of a table's cells for the editor. keys: [(column, kind, numbers, parts)] for each row."""
+    for r, (row, marks) in enumerate(zip(rows, keys)):
+        for col, k, p, numbers in marks if el else ():
+            ownsize.hit(sh, el, k, p, row[col], cell_box(x, y, cols, r, col), numbers)
 
 
 HOLE_SIZE_W = 60.0      # the SIZE column: the table then fills the column's 115 mm
 HOLE_FLOOR = 80.0       # a one-piece table must end above this, so the grain mark and notes keep their room
 
 
-def _holes(sh, st, x, y):
+def _holes(sh, st, x, y, doc=None, el=None):
     """The hole table. With SIZE in the table when it fits the column in one piece (handbuilt-cad DRAWING-RULES 52,
     ADR-229); a longer one is split in two halves side by side, which leaves no room for SIZE, so the sizes are
     listed under it by tag range."""
     if not uses_hole_table(st):
         return y
-    rows, sizes = [], []
-    for letter, note, cs in hole_groups(st):
-        u = tight(st['units']) if any(_tight(st, h['d']) and h['c'] in cs for h in st['blank']['holes']) else st['units']
-        rows += [['%s%d' % (letter, i), num(c[0], u), num(c[1], u), note]
-                 for i, c in enumerate(cs, 1)]
+    rows, marks, sizes, u, keys, props = [], [], [], st['units'], [], doc.properties if doc else None
+    for (letter, note, cs), key in zip(hole_groups(st, el, props, keys), keys):
+        for i, c in enumerate(cs, 1):
+            own = [ownsize.find(el, k, c) for k in 'xy']
+            rows.append(['%s%d' % (letter, i)] + [ownsize.worded(o, ownsize.sized(o, 'size', v, u, props)) for o, v in zip(own, c)] + [note])
+            marks.append([(1, 'x', c, (('size', 'X', False),)), (2, 'y', c, (('size', 'Y', False),)), (3,) + key])
         sizes.append('%s%s: %s' % (letter + '1', ' - %s%d' % (letter, len(cs)) if len(cs) > 1 else '', note))
     if y - (len(rows) + 2) * ROW_H >= HOLE_FLOOR:
+        _cells(sh, el, x, y, HOLE_COLS + (HOLE_SIZE_W,), rows, marks)
         return draw_table(sh, x, y, HOLE_COLS + (HOLE_SIZE_W,), ['TAG', 'X LOC', 'Y LOC', 'SIZE'], rows,
                           title='HOLE TABLE') - 5.0
     rows = [r[:3] for r in rows]
     half = (len(rows) + 1) // 2
+    for i, at in enumerate((0, half)):
+        _cells(sh, el, x + i * (sum(HOLE_COLS) + 5), y, HOLE_COLS, rows[at:at + half], [m[:2] for m in marks[at:at + half]])
     bottoms = [draw_table(sh, x + i * (sum(HOLE_COLS) + 5), y, HOLE_COLS, ['TAG', 'X LOC', 'Y LOC'], part,
                           title='HOLE TABLE' if i == 0 else 'HOLE TABLE (CONTINUED)')
                for i, part in enumerate((rows[:half], rows[half:])) if part]
     y = min(bottoms) - 1.5
-    for t in sizes:
+    for t, (k, p, numbers) in zip(sizes, keys):
         sh.txt(x, y, t, h=2.2, ha='left', va='top')
+        if el:
+            ownsize.hit(sh, el, k, p, t, (x, y - 3.0, x + text_width_mm(t, 2.2), y + 0.4), numbers)
         y -= 3.8
     return y - 5.0
 
@@ -583,28 +635,26 @@ def _grain(sh, x, y, axis):
 def draw_item(sh, doc, sheet, el):
     """One flat_item. The column on the right stacks in order: bend table, hole table, grain arrow, problems."""
     from .anchors import view_place
-    from .partdims import tight_sizes
     st = SM.state(doc.properties)
     if st is None or st['blank'] is None:
         return
-    st = dict(st, tight=tight_sizes(doc))
     part = el.get('part')
     if part == 'marks':
         view = next((e for e in sheet.get('elements') or [] if e.get('id') == el.get('view')), None)
         place = view_place(doc, sheet, view) if view is not None else None
         if place:
-            _marks(sh, doc, sheet, st, place)
+            _marks(sh, doc, sheet, st, place, el)
         return
     if part == 'notes':
         _numbered(sh, NOTES_XY[0], NOTES_XY[1], 'NOTES:', SM.flat_notes(doc.properties, doc), NOTES_W)
         return
     if part != 'tables':
         return
-    _column(sh, st, doc)
+    _column(sh, st, doc, el)
 
 
-def _column(sh, st, doc=None):
-    y = _holes(sh, st, TABLE_X, _hardware(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP, doc)))
+def _column(sh, st, doc=None, el=None):
+    y = _holes(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP, doc, el), doc, el)
     axis = grain_axis(st)
     if axis:
         y = _grain(sh, TABLE_X, y, axis)

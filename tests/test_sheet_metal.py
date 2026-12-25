@@ -122,7 +122,7 @@ def test_hole_size_edge_and_bend_distances_are_checked():
 def test_the_models_own_radius_is_drawn_not_flagged():
     """The owner, 2026-12-21: no limit tied to one shop's tooling."""
     st = _state(radius=T, radii=[T])        # Fusion's own rules bend at one thickness
-    assert st['problems'] == [] and FS.bend_rows(st)[0][3] == 'R.060'
+    assert st['problems'] == [] and FS.bend_rows(st)[0][3] == 'R.0598'
     assert G.match_gauge('steel_hr', .0598 * IN)[0]['min_flange'] == round(4 * .0598, 3)
 
 
@@ -279,11 +279,11 @@ def test_a_hole_note_near_the_end_leaves_through_that_end_and_not_through_the_si
     corners = [[0, 0], [104.8, 0], [104.8, 15], [0, 15]]
     st = {'blank': {'w': 104.8, 'h': 15.0, 'outer': [line(a, b) for a, b in zip(corners, corners[1:] + corners[:1])],
                     'openings': [], 'cutouts': [[{'kind': 'circle', 'c': c, 'r': 3.25}] for c in ([10, 7.5], [94.8, 7.5])], 'slots': [],
-                    'holes': [{'c': (10, 7.5), 'd': 6.5}, {'c': (94.8, 7.5), 'd': 6.5}]}, 'bends': [], 'hardware': [], 'units': 'mm'}
+                    'holes': [{'c': (10, 7.5), 'd': 6.5}, {'c': (94.8, 7.5), 'd': 6.5}]}, 'bends': [], 'units': 'mm'}
     place = {'s': 1.5, 'cx': 140.0, 'cy': 155.5, 'uc': 52.4, 'vc': 7.5}
     x0, x1, y0, y1 = 61.4, 218.6, 144.25, 166.75
     rows = [(x0, y0 - 25.0, x1, y0), (x0, y1, x1, y1 + 30.0)]       # the sizes below, the title and the bend's size above
-    (_text, tip, at), = FS._callouts(st, place, rows + FS._line_boxes(st, place), (12.0, 64.0, 290.0, 266.0))
+    (_text, tip, at, _rec), = FS._callouts(st, place, rows + FS._line_boxes(st, place), (12.0, 64.0, 290.0, 266.0))
     out = tip[1] + (at[1] - tip[1]) * (x1 - tip[0]) / (at[0] - tip[0])          # where it passes the blank's end
     assert at[0] > x1 and y0 < out < y1
 
@@ -714,3 +714,16 @@ def test_a_relief_says_how_wide_it_is_and_how_far_it_runs(up, wide, says):
     said = SM.summary(drawing('mm', flat=flat)['properties'])['problems']
     assert len(said) == 1 and says in said[0], said
 
+
+def test_a_slanted_bend_line_is_placed_by_both_ends():
+    f = facts()
+    f['flat']['bends'].append({'p0': [70.0, 10.0], 'p1': [100.0, 30.0], 'up': True, 'angle': 30.0})
+    doc = execute(drawing('mm'), 'sheet_metal', {'facts': f})['document']
+    texts = _texts(doc)
+    assert {'70.0 B4 LEFT', '100.0 B4 RIGHT', '10.0 B4 LEFT', '30.0 B4 RIGHT'} <= set(texts)
+    assert not any('by hand' in w for w in SM.warnings(doc['properties']))
+    for mark in ('bend_names', 'bend_ends'):
+        if mark == 'bend_ends':
+            assert {'70.0', '100.0', '10.0', '30.0'} <= set(_texts(doc))         # issued between ADR-266 and ADR-273
+        del doc['properties']['sheet_metal'][mark]           # saved by an older version: it looks as it was issued
+    assert not {'70.0', '100.0'} & set(_texts(doc)) and any('by hand' in w for w in SM.warnings(doc['properties']))

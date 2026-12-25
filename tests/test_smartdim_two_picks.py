@@ -125,20 +125,20 @@ def test_arc_conditions_centre_min_and_max_like_solidworks(plate):
 def test_two_lines_that_are_not_parallel_make_an_angle_on_the_pointer_side(plate):
     bottom, slant = _pt(plate, 60, 0), _pt(plate, 70, 20)
     doc, res = _go(plate, 'smart_dimension', id='an', picks=[bottom, slant], at=_pt(plate, 68, 6))
-    assert res['measure'] == 'angle' and _text(doc, 'an') == '63.4°'
+    assert res['measure'] == 'angle' and _text(doc, 'an') == '63°'
     doc, _ = _go(doc, 'smart_dimension', id='ob', picks=[bottom, slant], at=_pt(plate, 92, 6))
-    assert _text(doc, 'ob') == '116.6°'
+    assert _text(doc, 'ob') == '117°'
     # the left side and the bottom: square
     doc, _ = _go(doc, 'smart_dimension', id='sq', picks=[_pt(plate, 0, 20), bottom], at=_pt(plate, 8, 8))
     assert _text(doc, 'sq') == '90°'
     # dragging the text across a line measures the side it is now on
     doc, _ = _go(doc, 'move_annotation', id='an', **_pt(plate, 92, 6))
-    assert _text(doc, 'an') == '116.6°'
+    assert _text(doc, 'an') == '117°'
     # it follows its view at another scale, value unchanged, and draws on the sheet and in the checks
     before = _el(doc, 'an')
     doc, _ = _go(doc, 'set_view_scale', id='v_top', scale='2:1')
     after = _el(doc, 'an')
-    assert _text(doc, 'an') == '116.6°' and (after['cx'], after['cy']) != (before['cx'], before['cy'])
+    assert _text(doc, 'an') == '117°' and (after['cx'], after['cy']) != (before['cx'], before['cy'])
     d = DrawingDocument.from_dict(doc)
     assert render_sheets(d)[0].items
     assert element_box(d, find_element(d, 'an')[1]) is not None

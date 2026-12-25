@@ -15,7 +15,7 @@ from .font import text_width_mm
 from .model import DrawingDocument, _bom_colw, _bom_text_h, bom_regions, layout_bom, size_of
 from .render import dimension_text, render_sheets
 from .suggest import status_bar
-from .annotate import TEXT_FIELDS, hole_callout_lines, is_threaded
+from .annotate import TEXT_FIELDS, hole_callout_lines
 from .bomlink import NO_NUMBER, numberless
 
 NO_NUMBER_RED = '#c62828'
@@ -44,9 +44,11 @@ def build_scene(document, sheet_id=None, selected_key=None, look=None):
     svg = render_svg(canvas.items, width, height, pieces, marks, _balloon_hits(doc, sheet))
     dims, callouts = _readouts(doc, sheet)
     from .partdims import readouts as ordinate_readouts     # ADR-160
+    from .ownsize import readouts as size_readouts     # ADR-295
     from .weldment import summary as weldment_summary, symbols as weld_symbols     # ADR-161
     return {
         'ordinates': ordinate_readouts(doc, sheet),
+        'sizes': size_readouts(doc, sheet),
         'sheet': {'id': sheet.get('id'), 'name': sheet.get('name') or '', 'width': width, 'height': height,
                   'size': sheet.get('size') or 'B'},
         'sheet_sizes': sheet_sizes(doc),       # the editor's Sheet size list (ADR-221)
@@ -337,7 +339,8 @@ def _text_notes(sheet):
 def _readouts(doc, sheet):
     """Dimensions and hole callouts of the sheet: their text, the box a click picks them by, their unit settings
     and whether they lost their model geometry (ADR-135)."""
-    from .smartdim import text_box
+    from .ownsize import part_rows
+    from .smartdim import size_parts, text_box
     dims, callouts = [], []
     for el in sheet.get('elements') or []:
         if el.get('type') not in ('dim', 'hole'):
@@ -359,7 +362,8 @@ def _readouts(doc, sheet):
             'lost': any(a.get('lost') for a in (el.get('anchors') or {}).values()),
             'tied': bool(el.get('anchors')),
         }
-        common['tol'] = el.get('tol')
+        parts = size_parts(doc, el)
+        common['parts'] = part_rows(el, parts)
         common.update({k: el.get(k) or '' for k in TEXT_FIELDS})
         if el.get('type') == 'dim':
             ends = {k: (a.get('cond') or 'center') for k, a in (el.get('anchors') or {}).items()
@@ -369,7 +373,7 @@ def _readouts(doc, sheet):
                              alt_decimals=el.get('alt_decimals'),
                              arc_ends=ends if (el.get('measure') or 'linear') == 'linear' else {}))
         else:
-            callouts.append(dict(common, threaded=is_threaded(el), text='\n'.join(hole_callout_lines(el, doc.hole_tol, doc.properties))))
+            callouts.append(dict(common, text='\n'.join(hole_callout_lines(el, doc.properties))))
     return dims, callouts
 
 

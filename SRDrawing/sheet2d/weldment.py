@@ -16,7 +16,7 @@ from .canvas import leader
 from .features import num
 from .font import text_width_mm
 from .annotate import units_key
-from .units import shown_units
+from .units import degrees_text, shown_units
 
 KEY = 'weldment'
 IN = 25.4
@@ -111,7 +111,8 @@ def stock_text(cut, units):
 def cut_row(props, row):
     """{'stock', 'length' (mm or None), 'a1', 'a2' (degrees or None)} of one BOM row: all from the model (ADR-134)."""
     cuts = (data_of(props) or {}).get('cuts') or {}
-    cut = next((cuts[n] for n in list(row.get('names') or []) + [row.get('name')] if n in cuts), {})
+    found = [cuts[n] for n in list(row.get('names') or []) + [row.get('name')] if n in cuts]
+    cut = found[0] if found and (len(found) == 1 or not row.get('sub')) else {}     # a sub-assembly of several pieces has no one stock
     angles = cut.get('angles') or (None, None)
     units = shown_units(props)          # a stock size is a name, not a size to hold: .083 wall, never .08 (ADR-279)
     parts = [stock_text(cut, units if units_key(units) == 'mm' else 'in'), row_material(row)]
@@ -119,7 +120,7 @@ def cut_row(props, row):
 
 
 def _deg(v):
-    return '-' if v is None else '%g°' % round(v, 1)
+    return '-' if v is None else degrees_text(v) + '°'
 
 
 def table(props):
@@ -497,7 +498,7 @@ def weld_rows(doc):
         at[n] = len(rows)
         rows.append([n, ', '.join([kind] + marks), SIDES[side].upper(), size or '-', length or 'FULL',
                      max(1, int(el.get('places') or 1)), el.get('process') or _material(data_of(plain) or {})[1],
-                     '%g\u00b0' % round(el['angle'], 1) if el.get('angle') else '-',
+                     _deg(el['angle']) if el.get('angle') else '-',
                      num(el['root_gap'], plain.get('units') or 'mm') if el.get('root_gap') else '-'])
     return [[str(c) for c in row] for row in rows]
 

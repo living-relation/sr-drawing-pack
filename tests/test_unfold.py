@@ -119,8 +119,16 @@ def test_fusions_flat_pattern_is_held_against_the_bent_model(tmp_path):
     assert 'its blank is' in said and 'cutouts' in said and '60' in said
 
 
+def _over(flat):
+    """The same blank seen from its other face, as Fusion may show it: mirrored, with each bend the other way."""
+    def p(q):
+        return [-q[0], q[1]]
+    edges = [[dict(e, **{k: p(e[k]) for k in ('a', 'b', 'c') if k in e}) for e in lp['edges']] for lp in flat['loops']]
+    return {'loops': [dict(lp, edges=e) for lp, e in zip(flat['loops'], edges)],
+            'bends': [dict(b, p0=p(b['p0']), p1=p(b['p1']), up=not b['up']) for b in flat['bends']]}
+
+
 def test_the_sheet_says_which_side_it_shows(tmp_path):
-    from test_press_in_parts import _over
     from sheet2d.render import render_sheets
     part = B.cut(B.strip([30, 90, 20]), B.drill(10, 20, 3, -1, 5))
     good = {k: unfold(part, B.K)[k] for k in ('loops', 'bends')}
@@ -145,7 +153,7 @@ def test_a_slanted_flange_says_where_zero_is_and_names_every_bend_location(tmp_p
     text = _flat_sheet(doc)
     for want in ('0,0 (OFF PART)', 'TO ZERO ON METAL USE THE CORNER AT X 22.1, Y 0.0.', '20.0 B1', '27.0 B2', '113.0 B3 LEFT',
                  '143.0 B3 RIGHT', '110.0 B3 LEFT', '80.0 B3 RIGHT', 'B3 LINE RUNS (45\u00b0) FROM HORIZONTAL; ITS END LOCATIONS GOVERN.',
-                 '3X \u23006.0 THRU', 'R2.00', '4.08', '2.92'):
+                 '3X \u23006.0 THRU', 'R2.0', '4.08', '2.92'):
         assert want in text, want
     plain = _flat_sheet(_drawing(tmp_path, B.strip([30, 90, 60, 90, 30])))
     assert '0,0' in plain and not any(w in plain for w in ('OFF PART', 'ZERO ON METAL', 'FROM HORIZONTAL'))
@@ -177,11 +185,11 @@ def _say(doc, side):
 
 
 def test_a_side_nobody_can_tell_is_never_printed_as_known(tmp_path):
-    """handbuilt-cad DRAWING-RULES 80, 83, 86b (template 8fd1bf9a4fb3, ADR-274)."""
-    doc = execute(_sharp(tmp_path)[0], 'sheet_metal', {'hardware': {'d': 5.41, 'pn': 'S-M4-1ZI', 'side': 'near'}})['document']
+    """handbuilt-cad DRAWING-RULES 80, 83 (template 8fd1bf9a4fb3, ADR-274)."""
+    doc = _sharp(tmp_path)[0]
     dashes = ('THE SIDE OF THE PART SHOWN HERE IS NOT CONFIRMED; THE FORMED VIEWS ON SHEET 1 GOVERN.',
-              'DIRECTIONS NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.', 'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.', 'B1 - 90\u00b0')
-    known = ('TOP VIEW', 'TOWARD VIEWER', ' UP ', ' DOWN ', ' NEAR ', ' FAR ')
+              'DIRECTIONS NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.', 'B1 - 90\u00b0')
+    known = ('TOP VIEW', 'TOWARD VIEWER', ' UP ', ' DOWN ')
     for doc in (doc, _say(doc, 'unknown')):
         text = _flat_sheet(doc)
         assert all(w in text for w in dashes) and not any(w in text for w in known)
@@ -190,7 +198,7 @@ def test_a_side_nobody_can_tell_is_never_printed_as_known(tmp_path):
     for side, title in (('same', 'SAME SIDE AS TOP VIEW, SHEET 1'), ('opposite', 'OPPOSITE SIDE TO TOP VIEW, SHEET 1')):
         said = _say(doc, side)
         text = _flat_sheet(said)
-        assert title in text and 'B1 UP 90\u00b0' in text and ' NEAR ' in text and 'NOT CONFIRMED' not in text
+        assert title in text and 'B1 UP 90\u00b0' in text and 'NOT CONFIRMED' not in text
         assert not SM.warnings(said['properties'])
 
 
@@ -221,18 +229,18 @@ def test_sheet_metal_prints_the_places_of_the_other_drawings():
     from sheet2d.units import primary_decimals, shown_units
     metal, before = ({'units': 'mm', 'sheet_metal': d} for d in ({'bend_names': True}, {}))
     assert [num(17.0, shown_units(p)) for p in (metal, before, {'units': 'mm'})] == ['17.0', '17.0', '17.0']
-    assert [num(31.39, shown_units(p)) for p in (metal, before)] == ['31.4', '31.39']         # as issued, till it is changed
-    assert primary_decimals(31.39, shown_units(metal)) == 1 and primary_decimals(31.39, shown_units(before)) == 2
+    assert [num(31.39157, shown_units(p)) for p in (metal, before)] == ['31.4', '31.39']         # as issued, till it is changed
+    assert primary_decimals(31.39157, shown_units(metal)) == 1 and primary_decimals(31.39157, shown_units(before)) == 2
     assert [num(25.4, shown_units({'units': 'in', 'sheet_metal': d})) for d in ({'bend_names': True}, {})] == ['1.00', '1.000']
 
 
 def test_a_size_added_by_hand_prints_as_the_drawings_own_on_metric_sheet_metal():
-    """Sixth look in work Fusion, 2026-12-24: Smart dimension printed 75.0 and R3.0 beside the drawing's own 75.00 (ADR-273); now 1 place on both (ADR-282)."""
+    """Sixth look in work Fusion, 2026-12-24: Smart dimension printed 75.0 and R3.0 beside the drawing's own 75.00 (ADR-273); now the same places on both (ADR-295)."""
     from sheet2d.render import value_text
     doc = execute(None, 'add_sheet', {'id': 's1'})['document']
     doc['sheets'][0]['scale'] = '1:1'
     drawing = DrawingDocument.from_dict(doc)
-    el = {'type': 'dim', 'x1': 0, 'y1': 0, 'x2': 75.04, 'y2': 0}
+    el = {'type': 'dim', 'x1': 0, 'y1': 0, 'x2': 75.04004, 'y2': 0}
     for metal, says in (({'bend_names': True}, '75.0'), ({}, '75.04')):
         drawing.properties.update(units='mm', sheet_metal=metal)
         assert value_text(drawing, drawing.sheets[0], el) == says
@@ -297,22 +305,9 @@ def test_a_moved_hole_is_laid_flat_again_when_the_drawing_is_opened(tmp_path):
     assert not again.dirty and hole(again.doc) == pytest.approx(hole(ses.doc))
 
 
-def test_a_hole_with_its_own_tolerance_prints_one_more_place_on_the_flat_pattern(tmp_path):
-    """Size and location, and nothing else but the bend table's numbers (handbuilt-cad DRAWING-RULES 50a, template e43f2790d8b6)."""
-    part = B.cut(B.strip([60, 90, 40]), B.drill(12.34, 20, 3.0, -1, 5), B.drill(40, 12.34, 2.0, -1, 5))
-    for units, plain, tight, other in (('mm', '\u23006.0 THRU', '\u23006.00 THRU', '\u23004.0 THRU'), ('in', '\u2300.24 THRU', '\u2300.236 THRU', '\u2300.16 THRU')):
-        doc = _drawing(tmp_path, part)
-        doc['properties']['units'] = units
-        assert plain in _flat_sheet(doc) and other in _flat_sheet(doc)
-        doc['sheets'][0]['elements'].append({'id': 'h', 'type': 'hole', 'x': 60, 'y': 200, 'ax': 50, 'ay': 190, 'feature': {'dia': 6.0, 'through': True},
-                                             'tol': {'kind': 'pm', 'value': .02}})
-        text = _flat_sheet(doc)
-        assert tight in text and plain not in text and other in text
-
-
 def test_two_flat_pattern_locations_that_print_alike_are_one_line():
     from sheet2d.flatsheet import _printed
     from sheet2d.units import shown_units
-    st = {'units': shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}}), 'named': True, 'tight': (), 'blank': {'holes': [{'c': (25.5, 0), 'd': 5.0}]}}
-    assert _printed(st, [0.0, 25.4, 25.5, 50.8], 0) == ([0.0, 25.4, 50.8], ['.00', '1.00', '2.00'])
-    assert _printed(dict(st, tight=(5.0,)), [0.0, 25.4, 25.5], 0)[1] == ['.00', '1.00', '1.004']
+    st = {'units': shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}}), 'named': True}
+    assert _printed(st, [0.0, 25.4, 25.50001, 50.8]) == [0.0, 25.4, 50.8]
+    assert _printed(st, [0.0, 25.4, 25.5016]) == [0.0, 25.4, 25.5016]         # 1.004 in the model: two places that print apart

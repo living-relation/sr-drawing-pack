@@ -64,13 +64,9 @@ def render_sheets(doc):
             if kind == 'view':
                 shown = resolved_view(doc, sheet, el)
                 caption = view_caption(shown, sheet_scale(doc, sheet))
-                if el.get('kind') == 'exploded' and (exploded_out_of_date(doc, el) or view_stale(el.get('geom'))):
-                    # Never old lines (ADR-114): blank with the warning until it is drawn from the new plan.
-                    draw_out_of_date(canvas, shown, caption, EXPLODE_OUT_OF_DATE)
-                    continue
-                if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el):
-                    # Never stale lines (ADR-114): blank with the warning until the parent's lines are redrawn.
-                    draw_out_of_date(canvas, shown, caption, OUT_OF_DATE)
+                old = out_of_date(doc, el)
+                if old:
+                    draw_out_of_date(canvas, shown, caption, old)
                     continue
                 geom = view_geometry(el.get('geom'))
                 if geom is not None and el.get('kind') == 'detail':
@@ -186,7 +182,17 @@ def draw_annotation(canvas, doc, sheet, el):
     elif kind == 'center_mark':
         draw_center_mark(canvas, float(el['x']), float(el['y']), _mark_radius(doc, sheet, el))
     elif kind == 'hole':
-        draw_hole_callout(canvas, el, hole_callout_lines(el, doc.hole_tol, doc.properties))
+        draw_hole_callout(canvas, el, hole_callout_lines(el, doc.properties))
+
+def out_of_date(doc, el):
+    """The warning a view prints in place of its lines, or '': never old lines (ADR-114), blank until it is drawn from the
+    new plan or its parent's new lines."""
+    if el.get('kind') == 'exploded' and (exploded_out_of_date(doc, el) or view_stale(el.get('geom'))):
+        return EXPLODE_OUT_OF_DATE
+    if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el):
+        return OUT_OF_DATE
+    return ''
+
 
 def linked_out_of_date(doc, el):
     """True when a detail or section view's parent view has changed and its lines are not redrawn yet: the
@@ -245,29 +251,25 @@ def dimension_text(doc, sheet, el):
 def value_text(doc, sheet, el):
     """The value part of a dimension: its value plus its own tolerance, and its alternate unit when it has one.
 
-    With no tol of its own, a hole position dimension uses the drawing's hole
-    position tolerance, and anything else prints the value only (the
-    title-block general tolerance applies). A dimension tied to the model (ADR-135) shows the true model size
+    With no tol of its own it prints the value only (the title-block general
+    tolerance applies). A dimension tied to the model (ADR-135) shows the true model size
     between its anchors; others measure their sheet points at their view's scale. Values print in the drawing's
     units (sheet2d.units): model millimetres are converted for an inch drawing.
     """
-    from .anchors import measure as true_size
-    from .units import alt_text, from_mm, primary_decimals, units_of
+    from .anchors import feature_test, measure as true_size
+    from .features import num
+    from .units import alt_text, from_mm, primary_decimals, printed, units_of
     tol = el.get('tol')
-    if not tol and el.get('role') == 'hole_position':
-        tol = (doc.hole_tol or {}).get('position')
-    if not tol and el.get('role') == 'hole_size':
-        tol = (doc.hole_tol or {}).get('size')
-    from .units import shown_units
+    from .units import degree_places, shown_units
     units = shown_units(doc.properties)
     kind = el.get('measure') or 'linear'
     if kind == 'chamfer':
-        from .features import num
+        from .ownsize import angled, sized
         leg = float(el.get('leg') or 0.0)
         angle = float(el.get('angle') or 45.0)
         if abs(angle - 45.0) <= 0.5:
-            return 'C%s' % num(leg, units, el.get('decimals'))
-        return '%s X %g\u00b0' % (num(leg, units, el.get('decimals')), round(angle, 1))
+            return sized(el, 'size', leg, units, doc.properties, 'C', el.get('decimals'), 'cham')
+        return '%s X %s' % (sized(el, 'size', leg, units, doc.properties, '', el.get('decimals'), 'cham'), angled(el, 'angle', angle))
     if kind == 'angle':
         deg = el.get('value')
         if deg in (None, ''):
@@ -276,7 +278,7 @@ def value_text(doc, sheet, el):
             return '?\u00b0'
         dec = el.get('decimals')
         if dec is None:
-            dec = 0 if abs(float(deg) - round(float(deg))) < 0.05 else 1
+            dec = degree_places(deg, .005)       # as modeled: 22.25 prints 22.25
         return _with_degrees(dim_text(round(float(deg), int(dec)), tol, decimals=int(dec)))
     value = el.get('value')
     value_mm = None
@@ -285,13 +287,16 @@ def value_text(doc, sheet, el):
         if value_mm is None:
             value_mm = round(dim_measure(el) / _paper_scale(doc, sheet, el), 6)
         value = from_mm(value_mm, units)
-        decimals = primary_decimals(value, units, el.get('decimals'), normalize_or_none(tol))
+        asked = {'diameter': 'dia', 'radius': 'rad'}.get(kind), feature_test(doc, el) if getattr(units, 'typed', None) else None
+        decimals = primary_decimals(value_mm, units, el.get('decimals'), *asked)
     else:
         decimals = el.get('decimals')
     prefix = el.get('prefix')
     if prefix is None:
         prefix = {'diameter': '\u2300', 'radius': 'R'}.get(kind, '')
-    text = dim_text(value, tol, prefix=prefix, decimals=decimals, props=doc.properties)
+    text = dim_text(value, tol, prefix=prefix, decimals=decimals, props=doc.properties, exact=value if value_mm is not None else None)
+    if value_mm is not None and not tol:
+        printed(num(value_mm, units, decimals, *asked), units)
     if el.get('alt_units') and value_mm is not None and units_of(el['alt_units']) != units:
         # ISO 129-1: the alternate value in brackets after the value.
         lines = text.split('\n')
@@ -304,14 +309,6 @@ def _with_degrees(text):
     """An angle's text with a degree sign after each number: 45\u00b0 \u00b10.5\u00b0."""
     import re
     return re.sub(r'(\d+(?:\.\d+)?)', '\\1\u00b0', text)
-
-
-def normalize_or_none(tol):
-    from .annotate import normalize_tol
-    try:
-        return normalize_tol(tol)
-    except ValueError:
-        return None
 
 
 def _paper_scale(doc, sheet, el):

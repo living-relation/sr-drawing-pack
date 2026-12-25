@@ -6,7 +6,8 @@ this looks at what the engineer added or moved, for the editor's Checks tab. It 
     13a text printed over other text, or with a leader, an extension line or the part drawn through it (ADR-267)
     47  a label names a snap feature and the drawing has no detail and no section; a size given over the bumps
     48  two sizes whose ends print closer than NEAR_MM: nobody can tell them apart (steps without a size: smallsteps)
-    49  text on a view of the part; a longer dimension inside a shorter one; one size given twice
+    49  text on a view of the part; a longer dimension inside a shorter one; one size given twice; an angle whose sides are not
+        parallel to its view, and what stands on a 3D view (`on_3d_views`, ADR-302)
     50  plain length dimensions beside ordinates on one sheet
     53  a slot whose ends no shown ordinate or dimension places (its width and length are always in its callout)
     62  extension lines that cross more of the view than on its other side, run over it from the far side, or lie on the
@@ -20,8 +21,8 @@ tested (63): the drawing keeps lines, not the depth of a face. Plain Python."""
 import math
 import re
 
-from .anchors import ROUND_KINDS, is_pictorial, snap_index, to_model, to_sheet, view_place
-from .units import shown_units
+from .anchors import ROUND_KINDS, is_pictorial, snap_index, to_model, to_sheet, view_basis, view_place
+from .units import shown_units, watch_sizes
 
 NEAR_MM = 1.0        # sheet mm: two sizes whose ends are both this close cannot be told apart
 ANGLE_MM = 1.0       # sheet mm of clear space round an angle's text
@@ -80,7 +81,7 @@ def _text(doc, sheet, el):
         return plain_text(el.get('paras'))
     if el.get('type') == 'hole':
         from .annotate import hole_callout_lines
-        return ' '.join(hole_callout_lines(el, doc.hole_tol, doc.properties))
+        return ' '.join(hole_callout_lines(el, doc.properties))
     from .render import dimension_text
     return dimension_text(doc, sheet, el)
 
@@ -364,13 +365,12 @@ def _cells(x0, y0, x1, y1):
     return [(i, j) for i in range(int(x0 // CELL_MM), int(x1 // CELL_MM) + 1) for j in range(int(y0 // CELL_MM), int(y1 // CELL_MM) + 1)]
 
 
-def _overprint(doc, name, listed):
+def _overprint(doc, name, listed, canvases):
     """Rule 13a: text over other text and lines through a text, on the sheets as they print. One line for each item and kind.
     One-letter marks sit on lines on purpose, a text with its own white ground hides what is under it, and text round an angle
     is rule 72's. listed: ids of items on the part already (rule 49), whose text the part's own lines are bound to run through."""
-    from .render import render_sheets
     out = []
-    for sheet, canvas in zip(doc.sheets, render_sheets(doc)):
+    for sheet, canvas in zip(doc.sheets, canvases):
         views = {e.get('id'): e for e in sheet.get('elements') or [] if e.get('type') == 'view'}
         texts, lines, grid = [], [], {}
         for (first, el), (end, _next) in zip(canvas.drawn, canvas.drawn[1:]):
@@ -410,6 +410,93 @@ def _overprint(doc, name, listed):
             fix = 'put that size or leader on another side of the view' if rows[0][0].get('type') == 'view' else (
                 'move the text or the leader clear, or draw the view larger')
             out.append(('%s has a line through it%s: %s' % (what, _more(len(rows)), fix), sheet, shown))
+    return out
+
+
+def _decimals(doc, sizes):
+    """ADR-295: a size prints the decimals the model gives it. sizes: the texts printed with no tolerance of their own. One with more
+    decimals than the tolerance block has rows has no tolerance; one typed two ways in Fusion where nothing
+    tells which feature it is prints the fewer."""
+    from .annotate import block_tiers
+    out, tiers = [], block_tiers(doc.properties)
+    most = max((t['decimals'] for t in tiers), default=None)
+    fine = sorted((t for t in sizes if most is not None and len(t.partition('.')[2]) > most), key=float)
+    if fine:
+        out.append(('%s %s more decimals than the tolerance block has rows, so no tolerance applies: give %s one, or change it in Fusion'
+                    % (_some(fine), 'has' if len(fine) == 1 else 'have', 'it' if len(fine) == 1 else 'each'), None, None))
+    for text, low, high in sorted(sizes.mixed):
+        if text in sizes:
+            out.append(('%s is typed in Fusion with %d and with %d decimals, and nothing tells which feature this is; the drawing '
+                        'prints %d' % (text, low, high, low), None, None))
+    return out
+
+
+def _some(texts, most=6):
+    more = len(texts) - most
+    return ', '.join(texts[:most]) + (' and %d more' % more if more > 0 else '')
+
+
+def on_3d_views(doc, name):
+    """Rule 49 (ADR-302): [(line, sheet, item)] for sizes on a view that looks along no model axis, on any drawing (one made before
+    has them), and for the notes and note flags an engineer put on one of a part or weldment. Balloons belong there."""
+    from .weldment import data_of
+    one = not doc.bom or data_of(doc.properties) is not None
+    out = []
+    for sheet in doc.sheets:
+        views = {k for k, (_el, place) in _places(doc, sheet).items() if is_pictorial(place)}
+        for el in sheet.get('elements') or []:
+            if el.get('view') not in views:
+                continue
+            if el['type'] in ('dim', 'hole'):
+                out.append(('%s is on a 3D view: give it in a view that looks straight at its feature' % name(sheet, el), sheet, el))
+            elif one and el['type'] in ('text_note', 'note_flag'):
+                out.append(('%s points at a 3D view: a view that looks straight at the feature shows it better' % name(sheet, el), sheet, el))
+    return out
+
+
+def _side_in_model(basis, a, slopes):
+    """True when a side of an angle, as its view draws it, is parallel to the screen in the model; None when no sloping edge or
+    face of the model lies there. A level or upright side always counts as parallel."""
+    (u0, v0), (u1, v1) = a['a'], a['b']
+    size = math.hypot(u1 - u0, v1 - v0)
+    if not size or min(abs(u1 - u0), abs(v1 - v0)) < 1e-4 * size:
+        return True
+    su, sv = (u1 - u0) / size, (v1 - v0) / size
+    toward, right, up = basis
+    tol = max(0.02, 1e-4 * size)
+
+    def dot(p, q):
+        return sum(x * y for x, y in zip(p, q))
+    found = None
+    for n, d in slopes[1]:          # a face seen on its edge shows its own slope, whatever way its edges run
+        if abs(dot(n, toward)) < 1e-4 and abs(dot(n, right) * su + dot(n, up) * sv) < 1e-3 and abs(dot(n, right) * u0 + dot(n, up) * v0 - d) < tol:
+            return True
+    for p, q in slopes[0]:
+        ends = [(dot(e, right) - u0, dot(e, up) - v0) for e in (p, q)]
+        if any(abs(x * sv - y * su) > tol for x, y in ends):
+            continue
+        lo, hi = sorted(x * su + y * sv for x, y in ends)
+        if min(hi, size) - max(lo, 0.0) > tol:
+            if abs(dot(p, toward) - dot(q, toward)) < 1e-3 * math.dist(p, q):
+                return True
+            found = False
+    return found
+
+
+def angles_not_true(doc, name, slopes):
+    """Rule 49: [(line, sheet, item)] for angles whose sides are not parallel to their view, which then prints another angle than
+    the model has. Sections are left out. slopes: `vieweng.holes.slopes` of the model, or None."""
+    out = []
+    for sheet in doc.sheets if slopes else ():
+        views = _places(doc, sheet)
+        for el in sheet.get('elements') or []:
+            view, ends = views.get(el.get('view')), (el.get('anchors') or {}).values()
+            if el.get('type') != 'dim' or el.get('measure') != 'angle' or view is None or view[1]['geom'].get('section') or is_pictorial(view[1]):
+                continue
+            basis = view_basis(view[1])
+            if basis and any(_side_in_model(basis, a, slopes) is False for a in ends if a.get('a') and not a.get('lost')):
+                out.append(('%s is not the angle in the model, because its sides are not parallel to this view: give it in a view or section '
+                            'that looks straight at it' % name(sheet, el), sheet, el))
     return out
 
 
@@ -458,6 +545,7 @@ def problems(doc, name, skip=()):
     calls an item. skip: ids of overall sizes the caller already lists for their extension lines."""
     if doc.bom:
         return []
+    from .render import render_sheets
     out, rows, listed = [], [], set()
     for sheet in doc.sheets:
         def say(el, sheet=sheet):
@@ -471,4 +559,6 @@ def problems(doc, name, skip=()):
         out += _mixed(sheet, lengths, say) + _leaders(doc, sheet, views, say) + _angles(doc, sheet, say)
     by_id = {id(el): sheet for sheet, el, _p in rows}
     out += _twice(doc, rows, lambda el: name(by_id[id(el)], el))
-    return out + _overprint(doc, name, listed) + _slots(doc) + _words(doc, name) + _model_note(doc)
+    with watch_sizes() as sizes:
+        canvases = render_sheets(doc)
+    return out + _overprint(doc, name, listed, canvases) + _decimals(doc, sizes) + _slots(doc) + _words(doc, name) + _model_note(doc)

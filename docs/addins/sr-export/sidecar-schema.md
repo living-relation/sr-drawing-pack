@@ -31,6 +31,7 @@ A full example is in [sample.bom.json](sample.bom.json).
 | `generator` | object | `{"tool": "SR Export", "version": "1.1.0"}` |
 | `exported_at` | string | Export time, ISO 8601 local time with UTC offset |
 | `step_file` | string | STEP file name (same folder) |
+| `step_sha256` | string or null | SHA-256 of the STEP this file was written with |
 | `source` | object | Where the model came from (below) |
 | `units` | object | Units used everywhere in the file |
 | `scope` | object | `component` exported, `is_root`, and `selected_occurrence` (full path) when one component was picked |
@@ -39,6 +40,7 @@ A full example is in [sample.bom.json](sample.bom.json).
 | `components` | array | BOM rows (below) |
 | `holes` | array | One record per hole feature (below) |
 | `hole_groups` | array | Identical holes merged for a hole table |
+| `typed_sizes` | array | One row per size the engineer typed in Fusion, with the decimals typed (ADR-295): `{"component_id": "...", "kind": "diameter", "size_mm": 2.15, "decimals": 3, "unit": "mm", "text": "2.150 mm"}`. `kind` is `diameter`, `radius`, `distance`, `depth`, `chamfer` or `angle` (an angle has `size_deg`). A formula or a fraction is not listed. A diameter, a hole's depth, a sketch radius or a round cut also has `at` and `axis` (a point on the feature's axis and its direction, model mm), one row per hole of a hole feature; a sketch distance or an extrude has `from` and `to`. They are left out where Fusion does not say. Only the exported part's own (an assembly's parts have their own files) |
 | `warnings` | array of strings | Anything that could not be read, plus `unsaved changes` if the open design differs from its saved version |
 
 ### `source`

@@ -13,8 +13,8 @@ the tool works out what kind of dimension or note it is (sheet2d.features):
   else the distance between them: a circle counts by its centre (a hole location) unless its end is set to its
   near (min) or far (max) side, two parallel lines by the gap between them, a corner and a line by the square
   distance to the line; horizontal, vertical or aligned by where the text goes, or as `orient` says;
-- in an isometric, trimetric or exploded view a length is the true model length along a model axis, and a
-  dimension that does not run along one is refused; angles are refused there.
+- a view that looks along no model axis (isometric, trimetric, most exploded views) takes no size at all: a size goes
+  where its feature is parallel to the screen (handbuilt-cad DRAWING-RULES 49, ADR-302).
 
 Every result is tied to the model (sheet2d.anchors): its value is true size, it follows the view, and it is
 found again after a model change. Units come from the drawing (sheet2d.units); a dimension can add an
@@ -251,6 +251,8 @@ def cmd_smart_dimension(doc, args):
         raise ValueError('click on a view to dimension it')
     if place is None:
         raise ValueError('%s has no lines yet: draw it from the model first' % (vel.get('label') or vel['id']))
+    if A.is_pictorial(place):
+        raise ValueError(A.NO_SIZE)
     if h1 is None:
         raise ValueError('nothing to dimension there: click on a line, corner, circle or arc')
     h2 = None
@@ -306,17 +308,9 @@ def cmd_smart_dimension(doc, args):
     p2 = A.to_sheet(place, a2['u'], a2['v'])
     if math.hypot(p2[0] - p1[0], p2[1] - p1[1]) < 1e-6:
         raise ValueError('the two picks are the same point')
-    pictorial = A.is_pictorial(place)
-    if pictorial:
-        found = A.axis_length(A.view_basis(place), a2['u'] - a1['u'], a2['v'] - a1['v'])
-        if found is None:
-            raise ValueError('in an isometric, trimetric or exploded view a dimension must run along a model axis '
-                             '(X, Y or Z) to show its true length')
-        orient = 'aligned'
-    else:
-        orient = args.get('orient') or 'auto'
-        if orient == 'auto':
-            orient = forced or _auto_orient(p1, p2, at)
+    orient = args.get('orient') or 'auto'
+    if orient == 'auto':
+        orient = forced or _auto_orient(p1, p2, at)
     a1, a2 = (_near_end(place, a, orient, at) for a in (a1, a2))
     p1, p2 = (A.to_sheet(place, a['u'], a['v']) for a in (a1, a2))
     el = dict(base, type='dim', measure='linear', orient=orient, anchors={'p1': a1, 'p2': a2},
@@ -354,9 +348,6 @@ def _edge_length(idx, h):
 def _angle(doc, sheet, place, base, h1, h2, at, args):
     """An angle between two straight lines; `at` (or `side_at`, a locked pointer spot) picks which of the
     four angles round the corner."""
-    if A.is_pictorial(place):
-        raise ValueError('angles are measured on a flat view (front, top, side, section, detail), '
-                         'not an isometric, trimetric or exploded one')
     keep = ('u', 'v', 'kind', 'a', 'b', 't', 'style')
     p1 = {k: h1[k] for k in keep if k in h1}
     p2 = {k: h2[k] for k in keep if k in h2}
@@ -421,8 +412,7 @@ def _hole_callout(doc, sheet, place, vel, circle, detail, at, args):
     el['bind'] = A._snapshot(place)
     A._write(el, place, place)
     _center_mark(doc, sheet, place, circle)
-    return {'id': el['id'], 'type': 'hole', 'measure': 'hole', 'lines': hole_callout_lines(el, doc.hole_tol,
-                                                                                          doc.properties)}
+    return {'id': el['id'], 'type': 'hole', 'measure': 'hole', 'lines': hole_callout_lines(el, doc.properties)}
 
 
 def cmd_place_center_mark(doc, args):
@@ -461,57 +451,94 @@ def cmd_set_dimension_units(doc, args):
 
 
 def cmd_set_dimension_tol(doc, args):
-    """A dimension's or plain hole callout's own tolerance (ADR-146, ADR-190): tol null for the general (title
-    block) tolerance, or a tolerance dict (annotate.normalize_tol): pm, dev, limits, basic, ref or an ISO 286 fit."""
-    _s, el = find_element(doc, args.get('id'))
-    if el is None or el.get('type') not in ('dim', 'hole'):
-        raise ValueError('no dimension or hole callout %r' % args.get('id'))
-    from .annotate import is_threaded, normalize_tol
+    """The engineer's own tolerance on any size (ADR-146, ADR-295): a dimension, a hole callout, or a size the drawing writes by
+    itself (its id from ownsize). part: which of its numbers, when it has more than one ('depth', 'drill', 'cbore0');
+    left out, its first. tol null for the general (title block) tolerance, or a tolerance dict (annotate.normalize_tol): pm,
+    dev, limits, basic, ref or an ISO 286 fit."""
+    from . import ownsize
+    from .annotate import normalize_tol
+    sheet, el, h = _sized(doc, args.get('id'))
+    parts = h['parts'] if h else size_parts(doc, el)
+    part = next((p for p in parts if p[0] == (args.get('part') or parts[0][0])), None)
+    if part is None:
+        raise ValueError('that size has no number %r' % args.get('part'))
     tol = normalize_tol(args.get('tol'))
     if tol is not None:
-        if el['type'] == 'hole' and is_threaded(el):
-            raise ValueError("a tapped hole takes no size tolerance: its thread class sets the fit")
-        if el.get('measure') == 'chamfer':
-            raise ValueError('a chamfer note takes no tolerance of its own')
-        if tol['kind'] == 'basic' and (el['type'] == 'hole' or el.get('measure') == 'angle'):
-            raise ValueError('basic is for lengths, diameters and radii')
-        if tol['kind'] == 'fit' and el.get('measure') == 'angle':
+        if tol['kind'] == 'basic' and (part[2] or el['type'] != 'dim' or el.get('measure') == 'chamfer'):
+            raise ValueError('basic is for lengths, diameters and radii')       # the box is drawn round a dimension's value
+        if tol['kind'] == 'fit' and part[2]:
             raise ValueError('a fit is for sizes, not angles')
-    if tol is None:
-        el.pop('tol', None)
-    else:
-        el['tol'] = tol
-    text = _text_of(doc, _s, el)
+
+    def text():
+        return ownsize.resolve(doc, h['id'])[2]['text'] if h else _text_of(doc, sheet, el)
+
+    def put(value):
+        if h:
+            ownsize.put(el, h, lambda own: ownsize.set_tol(own, part[0], value))
+        else:
+            ownsize.set_tol(el, part[0], value)
+    put(None)
+    plain = text()
+    put(tol)
+    now = text()
     # The same as the title block's: it is not printed twice, and the engineer is told so.
-    return {'id': el['id'], 'text': text, 'tol': el.get('tol'),
-            'same_as_block': bool(tol and tol['kind'] != 'basic' and text == _text_of(doc, _s, dict(el, tol=None, role=None)))}
+    return {'id': args['id'], 'part': part[0], 'text': now, 'tol': tol, 'same_as_block': bool(tol and tol['kind'] != 'basic' and now == plain)}
+
+
+def _sized(doc, name):
+    """(sheet, item, the size as noted or None) for the id of a dimension, a hole callout or a size the drawing writes by itself."""
+    from . import ownsize
+    if '|' in str(name or ''):
+        return ownsize.resolve(doc, name)
+    sheet, el = find_element(doc, name)
+    if el is None or el.get('type') not in ('dim', 'hole'):
+        raise ValueError('no dimension or hole callout %r' % name)
+    return sheet, el, None
+
+
+def size_parts(doc, el):
+    """[(id, name, is an angle)] of the numbers of a dimension or hole callout that take a tolerance."""
+    if el['type'] == 'hole':
+        from .annotate import hole_callout_lines
+        parts = []
+        hole_callout_lines(el, doc.properties, parts)
+        return parts
+    if el.get('measure') == 'chamfer':
+        slant = abs(float(el.get('angle') or 45.0) - 45.0) > 0.5
+        return [('size', 'Length', False)] + ([('angle', 'Angle', True)] if slant else [])
+    return [('size', 'Size', el.get('measure') == 'angle')]
 
 
 def _text_of(doc, sheet, el):
     if el['type'] == 'hole':
         from .annotate import hole_callout_lines
-        return '\n'.join(hole_callout_lines(el, doc.hole_tol, doc.properties))
+        return '\n'.join(hole_callout_lines(el, doc.properties))
     from .render import dimension_text
     return dimension_text(doc, sheet, el)
 
 
 def cmd_set_dimension_text(doc, args):
-    """The engineer's own text round a dimension or hole callout (ADR-190): before and after the value, and a line
-    below. Only the fields given change; empty text takes one away. The value itself always comes from the model."""
+    """The engineer's own text round any size (ADR-190, ADR-295): before and after the value, and a line below (after it, where
+    the size has one line only). Only the fields given change; empty text takes one away. The value always comes from the model."""
+    from . import ownsize
     from .annotate import TEXT_FIELDS, TEXT_MAX
-    _s, el = find_element(doc, args.get('id'))
-    if el is None or el.get('type') not in ('dim', 'hole'):
-        raise ValueError('no dimension or hole callout %r' % args.get('id'))
-    for key in TEXT_FIELDS:
-        if key in args:
-            text = ' '.join(str(args[key] or '').split())
-            if len(text) > TEXT_MAX:
-                raise ValueError('keep the text under %d letters: use a note for more' % TEXT_MAX)
-            if text:
-                el[key] = text
-            else:
-                el.pop(key, None)
-    return dict({'id': el['id'], 'text': _text_of(doc, _s, el)}, **{k: el.get(k) or '' for k in TEXT_FIELDS})
+    sheet, el, h = _sized(doc, args.get('id'))
+    given = {k: ' '.join(str(args[k] or '').split()) for k in TEXT_FIELDS if k in args}
+    if any(len(t) > TEXT_MAX for t in given.values()):
+        raise ValueError('keep the text under %d letters: use a note for more' % TEXT_MAX)
+
+    def write(target):
+        for k, t in given.items():
+            target.pop(k, None)
+            if t:
+                target[k] = t
+    if h:
+        ownsize.put(el, h, write)
+        el, text = ownsize.find(el, h['k'], h['p']), ownsize.resolve(doc, h['id'])[2]['text']
+    else:
+        write(el)
+        text = _text_of(doc, sheet, el)
+    return dict({'id': args['id'], 'text': text}, **{k: el.get(k) or '' for k in TEXT_FIELDS})
 
 
 def cmd_delete_center_mark(doc, args):

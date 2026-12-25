@@ -5,6 +5,7 @@ isolate one occurrence at a time and then put isolation and the camera back. Tha
 default because it touches view state; it also fails cleanly (a warning, no thumbnails) in a
 read-only script context.
 """
+import math
 import os
 import sys
 
@@ -13,8 +14,10 @@ import adsk.fusion
 
 try:
     from . import sidecar_core as core
+    from .part_ids import ids_in
 except ImportError:  # loaded as a plain module (tests, scripts)
     import sidecar_core as core
+    from part_ids import ids_in
 
 VERSION = '1.1.0'
 
@@ -86,27 +89,29 @@ def is_assembly(comp):
     return comp.occurrences.count > 0
 
 
-def collect_components(scope_comp, warnings, fields=None, around=()):
+def collect_components(scope_comp, warnings, fields=None, around=(), part_id=None):
     """[(component, record)] counted from scope_comp.allOccurrences (ExtractBOM rule). A design with no
     occurrences (a single part) gets one row for the scope component itself. fields: {component id: (name, part
     number, description)} already read by the caller (each read asks the cloud). around: ids of components that only hold one
-    imported part; they get no row, and their part moves up into their place."""
+    imported part; they get no row, and their part moves up into their place. part_id: gives a component its id (part_ids)"""
+    part_id = part_id or ids_in(scope_comp)
     occs = scope_comp.allOccurrences
     order, comps, recs = [], {}, {}
     for i in range(occs.count):
         occ = occs.item(i)
         c = occ.component
-        order.append(c.id)
-        if c.id not in comps:
-            comps[c.id] = c
-            recs[c.id] = {'is_linked': bool(_safe(lambda: occ.isReferencedComponent, False)),
-                          'linked_source': _linked_source(occ) if _safe(lambda: occ.isReferencedComponent, False) else None,
-                          'occurrences': []}
-        recs[c.id]['occurrences'].append(_safe(lambda: occ.fullPathName, occ.name))
+        cid = part_id(c)
+        order.append(cid)
+        if cid not in comps:
+            comps[cid] = c
+            recs[cid] = {'is_linked': bool(_safe(lambda: occ.isReferencedComponent, False)),
+                         'linked_source': _linked_source(occ) if _safe(lambda: occ.isReferencedComponent, False) else None,
+                         'occurrences': []}
+        recs[cid]['occurrences'].append(_safe(lambda: occ.fullPathName, occ.name))
     if not order:
-        comps[scope_comp.id] = scope_comp
-        recs[scope_comp.id] = {'is_linked': False, 'linked_source': None, 'occurrences': []}
-        order = [scope_comp.id]
+        order = [part_id(scope_comp)]
+        comps[order[0]] = scope_comp
+        recs[order[0]] = {'is_linked': False, 'linked_source': None, 'occurrences': []}
     out = []
     core.lift_parts(recs, around)
     for cid, qty in core.count_components(order).items():
@@ -265,7 +270,7 @@ def assembly_thumbnail(app, step_path, size=256):
     return None
 
 
-def component_thumbnails(app, scope_comp, comp_pairs, step_path, warnings, size=128):
+def component_thumbnails(app, scope_comp, comp_pairs, step_path, warnings, part_id, size=128):
     """Optional: isolate the first occurrence of each component, fit, save, then restore isolation and the
     camera. Fills record['thumbnail'] with a path relative to the STEP folder."""
     vp = app.activeViewport
@@ -276,13 +281,13 @@ def component_thumbnails(app, scope_comp, comp_pairs, step_path, warnings, size=
     occs = scope_comp.allOccurrences
     for i in range(occs.count):
         o = occs.item(i)
-        first.setdefault(o.component.id, o)
+        first.setdefault(part_id(o.component), o)
     try:
         for c, rec in comp_pairs:
-            occ = first.get(c.id)
+            occ = first.get(rec['id'])
             if occ is None:
                 continue
-            p = os.path.join(d, core.safe_file_part(c.id) + '.png')
+            p = os.path.join(d, core.safe_file_part(rec['id']) + '.png')
             try:
                 occ.isIsolated = True
                 vp.fit()
@@ -305,6 +310,165 @@ def component_thumbnails(app, scope_comp, comp_pairs, step_path, warnings, size=
 
 # ---- entry point ------------------------------------------------------------------------------------
 
+def _mm(p):
+    return [round(v * 10.0, 6) for v in (p.x, p.y, p.z)]
+
+
+def _unit(v):
+    n = math.sqrt(sum(c * c for c in v))
+    return [round(c / n, 9) for c in v] if n > 1e-9 else None
+
+
+def _point_of(sketch, entity):
+    """A point of what a sketch dimension measures from, in the component's space: a point itself, a curve's start or centre."""
+    g = entity.geometry
+    for name in ('startPoint', 'center'):
+        at = _safe(lambda: getattr(g, name))
+        if at is not None:
+            return sketch.sketchToModelSpace(at)
+    return sketch.sketchToModelSpace(g)
+
+
+def _dimension_place(d, size):
+    """Where a sketch dimension's size is in the component: [{'at', 'axis'}] of a circle or arc, [{'from', 'to'}] of a distance."""
+    sketch = d.parentSketch
+    x, y = ([getattr(v, c) for c in 'xyz'] for v in (sketch.xDirection, sketch.yDirection))
+    axis = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]
+    kind = d.objectType.split('::')[-1]
+    if kind in ('SketchDiameterDimension', 'SketchRadialDimension'):
+        return [{'at': _mm(sketch.sketchToModelSpace(d.entity.geometry.center)), 'axis': _unit(axis)}]
+    if kind == 'SketchLinearDimension':
+        ends = d.entityOne, d.entityTwo
+    elif kind == 'SketchOffsetDimension':
+        ends = d.line, d.entityTwo
+    else:
+        return []
+    p, q = (_mm(_point_of(sketch, e)) for e in ends)
+    run = [b - a for a, b in zip(p, q)]
+    ways = [w for w in (x, y, _unit(run)) if w]
+    line = _safe(lambda: ends[0].geometry)
+    if _safe(lambda: line.startPoint) is not None:                  # square to the line it is measured from
+        a, b = (_mm(sketch.sketchToModelSpace(v)) for v in (line.startPoint, line.endPoint))
+        t = _unit([w - v for v, w in zip(a, b)])
+        ways.insert(0, [axis[1] * t[2] - axis[2] * t[1], axis[2] * t[0] - axis[0] * t[2], axis[0] * t[1] - axis[1] * t[0]])
+    for way in ways:
+        far = sum(a * b for a, b in zip(run, way))
+        if abs(abs(far) - size) < 1e-3:
+            return [{'from': p, 'to': [round(a + far * b, 6) for a, b in zip(p, way)]}]
+    return []
+
+
+def _hole_place(h):
+    """Every hole a Fusion hole feature made: [{'at', 'axis'}]."""
+    out = []
+    for i in range(h.sideFaces.count):
+        g = _safe(lambda: h.sideFaces.item(i).geometry)
+        if g is not None and g.objectType.endswith('::Cylinder'):
+            axis = _unit([g.axis.x, g.axis.y, g.axis.z])
+            at = _mm(g.origin)
+            if not any(abs(sum(a * b for a, b in zip(axis, r['axis']))) > 0.9999 and
+                       math.dist(*([v - sum(a * b for a, b in zip(q, axis)) * c for v, c in zip(q, axis)] for q in (at, r['at']))) < 0.01 for r in out):
+                out.append({'at': at, 'axis': axis})
+    return out
+
+
+def _extrude_place(f, size):
+    """How far an extrude goes: [{'from', 'to'}], from its start face, or from its end face where a cut has no other; with the 'at' and
+    'axis' of each round hole it makes. The corners of its sides say where it ends when a face is missing."""
+    caps = [c for c in (_safe(lambda: faces.item(0).geometry) for faces in (f.startFaces, f.endFaces)) if c is not None]
+    way, p = _unit([caps[0].normal.x, caps[0].normal.y, caps[0].normal.z]), _mm(caps[0].origin)
+    sides = [f.sideFaces.item(i) for i in range(_safe(lambda: f.sideFaces.count, 0))]
+    ends = [_mm(c.origin) for c in caps[1:]] or [_mm(s.vertices.item(k).geometry) for s in sides for k in range(_safe(lambda: s.vertices.count, 0))]
+    far = next((d for d in (sum((b - a) * c for a, b, c in zip(p, q, way)) for q in ends) if abs(abs(d) - size) < 1e-3), None)
+    if far is None:
+        return []
+    span = {'from': p, 'to': [round(a + far * b, 6) for a, b in zip(p, way)]}
+    return [dict(span, **hole) for hole in _safe(lambda: _hole_place(f)) or [{}]]
+
+
+def _places(p, size, dims, what):
+    """Where a typed size is, for telling two features of one size apart (ADR-295); [{}] where Fusion does not say. dims: the
+    component's sketch dimensions by parameter name (a sketch's parameter says only which sketch made it). what: its kind."""
+    by, kind = p.createdBy, _safe(lambda: p.createdBy.objectType.split('::')[-1], '')
+    if p.name in dims:
+        return _safe(lambda: _dimension_place(dims[p.name], size)) or [{}]
+    if kind == 'HoleFeature':
+        return (_safe(lambda: _hole_place(by)) if what in ('diameter', 'depth') else None) or [{}]
+    if kind == 'ExtrudeFeature':
+        return _safe(lambda: _extrude_place(by, size)) or [{}]
+    return [{}]
+
+
+def _sketch_dimensions(comp):
+    out = {}
+    for i in range(_safe(lambda: comp.sketches.count, 0)):
+        dims = _safe(lambda: comp.sketches.item(i).sketchDimensions)
+        for k in range(_safe(lambda: dims.count, 0) if dims else 0):
+            d = dims.item(k)
+            name = _safe(lambda: d.parameter.name)      # a driven dimension has a value, not a typed size
+            if name:
+                out[name] = d
+    return out
+
+
+def _placed(places, comp, scope, root):
+    """The places of a component in the exported file's space: its own for the exported component, moved with each occurrence of
+    one inside the design; none where that is not known."""
+    if comp.id == scope.id:
+        return places
+    if scope.id != root.id:
+        return [{}]
+    occs, out = root.allOccurrences, []
+    for i in range(occs.count):
+        if occs.item(i).component.id == comp.id:
+            m = occs.item(i).transform2.asArray()
+            for place in places:
+                out.append({k: [round(sum(m[4 * r + c] * v[c] for c in range(3)) + (0.0 if k == 'axis' else m[4 * r + 3] * 10.0), 6)
+                                for r in range(3)] for k, v in place.items()})
+    return out or [{}]
+
+
+def typed_sizes(design, comps, untyped=False):
+    """The sizes the engineer typed in these components, the exported one first (sketch dimensions, holes, extrudes, fillets, the
+    sheet metal rule), with the decimals typed and the place of the feature: a row for each hole of one feature. Fusion keeps no tolerance on them; the decimals say which row of the drawing's tolerance block counts.
+    untyped: also the diameters, depths, radii and round cuts nobody typed, 'decimals' None, so another one's do not stand for them."""
+    length = _safe(lambda: design.unitsManager.defaultLengthUnits, '')
+    named, found, dims, part_id = {}, [], {}, ids_in(design.rootComponent)
+
+    def unit_of(p):
+        return _safe(lambda: p.unit) or length
+
+    def take(comp, p, kind, name=None, placed=False):
+        size = _val(p)
+        named[name or p.name] = (p.expression, unit_of(p))
+        if size is not None:
+            size = math.degrees(size) if unit_of(p) == 'deg' else size * 10.0
+        row = part_id(comp), kind, p.expression, size, unit_of(p)
+        spots = _safe(lambda: _placed(_places(p, size, dims, kind), comp, comps[0], design.rootComponent)) if placed and size else None
+        found.extend((row, spot) for spot in spots or [{}])
+    users = _safe(lambda: design.userParameters)
+    for i in range(users.count if users else 0):
+        p = users.item(i)
+        named[p.name] = (p.expression, unit_of(p))
+    for comp in comps:
+        rule = _safe(lambda: comp.activeSheetMetalRule)
+        for attr, name, kind in (('thickness', 'Thickness', 'distance'), ('bendRadius', 'BendRadius', 'radius')) if rule else ():
+            _safe(lambda: take(comp, getattr(rule, attr), kind, name))
+        params, dims = _safe(lambda: comp.modelParameters), _safe(lambda: _sketch_dimensions(comp), {})
+        for i in range(params.count if params else 0):
+            p = _safe(lambda: params.item(i))
+            made_by = _safe(lambda: p.createdBy.objectType, '')
+            _safe(lambda: take(comp, p, core.typed_kind(made_by.split('::')[-1], _safe(lambda: p.role, '')), placed=True))
+    out = []
+    for row, spot in found:
+        r = core.typed_size(*row, named)
+        if r is None and untyped and row[3] and (row[1] in ('diameter', 'depth', 'radius', 'chamfer') or spot.get('at')):
+            r = {'component_id': row[0], 'kind': row[1], 'size_mm': round(abs(row[3]), 6), 'decimals': None, 'unit': 'mm', 'text': str(row[2])}
+        if r:
+            out.append(dict(r, **spot))
+    return out
+
+
 def thread_tables():
     start = [os.path.dirname(sys.executable)]
     return core.load_thread_tables(core.find_thread_data_dir(start))
@@ -316,7 +480,8 @@ def build(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thu
     app = adsk.core.Application.get()
     warnings = []
     scope = comp or design.rootComponent
-    pairs = collect_components(scope, warnings, fields, around)
+    part_id = ids_in(design.rootComponent)
+    pairs = collect_components(scope, warnings, fields, around, part_id)
     if tables is None:
         tables = thread_tables()
         if not tables:
@@ -326,13 +491,14 @@ def build(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thu
     if src.get('unsaved_changes'):
         warnings.append('document has unsaved changes; the STEP reflects the open state, not the saved version')
     if thumbnails:
-        component_thumbnails(app, scope, pairs, step_path, warnings)
+        component_thumbnails(app, scope, pairs, step_path, warnings, part_id)
     asm = assembly_thumbnail(app, step_path) if assembly_thumb else None
-    scope_rec = {'component': scope.name, 'is_root': scope.id == design.rootComponent.id,
+    scope_rec = {'component': scope.name, 'is_root': part_id(scope) == design.rootComponent.id,
                  'selected_occurrence': _safe(lambda: occ.fullPathName) if occ else None}
     totals = physical_of(scope, warnings)
+    own = [scope] + ([c for c, _r in pairs if c.id != scope.id] if len(pairs) == 1 else [])      # an assembly's parts have their own files
     return core.build_document(src, step_path, [r for _, r in pairs], holes, totals=totals, scope=scope_rec,
-                               warnings=warnings, assembly_thumbnail=asm, generator_version=VERSION)
+                               warnings=warnings, assembly_thumbnail=asm, generator_version=VERSION, typed=typed_sizes(design, own))
 
 
 def write_sidecar(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thumb=True, fields=None,

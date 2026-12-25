@@ -317,7 +317,7 @@ def test_save_to_vault_uploads_the_editor_outputs(tmp_path):
 
 def test_save_to_vault_refuses_a_draft_and_keeps_the_package_without_upload(tmp_path):
     # a legacy number read from the name passes the name rule but is no vault number, so the item is a draft
-    draft = _work(tmp_path, [dict(id='r', name='FH-200 FRAME v3', part_number='', description='', material='Al', is_root=True)])
+    draft = _work(tmp_path, [dict(id='r', name='FH-200 FRAME v3', part_number='', description='Frame', material='Al', is_root=True)])
     pdf = tmp_path / 'drawing.pdf'
     pdf.write_text('%PDF')
     with pytest.raises(package.PackageError, match='draft'):
@@ -391,8 +391,8 @@ def test_a_failed_f3d_export_is_flagged_and_save_to_vault_waits(tmp_path):
     cap = flow.capture_vault_inputs(str(tmp_path), recs, export_step, write_sidecar, broken)
     assert cap['step'] and cap['bom_json'] and cap['f3d'] is None
     assert cap['problems'] == ['The F3D of the model was not written (archive export failed). sparkCAD needs it: click '
-                               'SR Drawing in Fusion again']
-    stop = ['The F3D of the model was not written (archive export failed). Click SR Drawing in Fusion again']
+                               'Rebuild']
+    stop = ['The F3D of the model was not written (archive export failed). Click Rebuild']
     assert flow.f3d_blockers(dict(cap, records=recs)) == stop == flow.vault_blockers(dict(cap, records=recs))[-1:]
     assert flow.f3d_blockers({'records': recs, 'f3d': str(tmp_path / 'gone.f3d')})[0].count('the file is gone') == 1
     linked = recs + [dict(id='b', name='PRT-0002 LID', part_number='PRT-0002', is_linked=True)]

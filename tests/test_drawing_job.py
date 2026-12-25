@@ -153,11 +153,11 @@ def test_save_to_vault_is_an_editor_command(tmp_path, monkeypatch):
     out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
     assert out['vault']['uploaded'] and 'ASY-0001' in out['vault']['message']
     assert 'ASY-0001.sparkcad.json' in os.listdir(out['vault']['folder'])
-    # ADR-126: the record carries where the vault stamps REV and APPROVED BY into the PDF it just got
+    # ADR-126, ADR-306: the record carries where the vault stamps REV, APPROVED BY and DATE into the PDF it just got
     with open(os.path.join(out['vault']['folder'], 'ASY-0001.sparkcad.json'), encoding='utf-8') as f:
         record = json.load(f)
     page = record['stamp_map']['pages'][0]
-    assert record['stamp_map']['version'] == 1 and set(page['fields']) == {'rev', 'approved'}
+    assert record['stamp_map']['version'] == 1 and set(page['fields']) == {'rev', 'approved', 'date', 'drawn'}
     assert page['fields']['rev']['blank'] and page['fields']['approved']['blank']
     assert record['schema_version'] == 2
 

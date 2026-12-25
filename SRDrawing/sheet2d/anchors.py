@@ -757,11 +757,16 @@ def view_basis(place):
     return None
 
 
+NO_SIZE = ('no sizes on a 3D view: give the size in a view that looks straight at its feature (front, top or side view, '
+           'a section, or a detail of one)')
+
+
 def is_pictorial(place):
-    """True for a view that does not look along a model axis (isometric, trimetric, most exploded views): a
-    length on it is not the model length unless it runs along a model axis."""
+    """True for a view that does not look along a model axis (isometric, trimetric, most exploded views, and a detail of
+    one). It takes no size, by the program or by hand (handbuilt-cad DRAWING-RULES 49, ADR-302). A section looks straight
+    at its own cut, whichever way it is cut, so it is never one."""
     basis = view_basis(place)
-    if basis is None:
+    if basis is None or place['geom'].get('section'):
         return False
     toward = basis[0]
     return max(abs(c) for c in toward) < 0.9999
@@ -824,6 +829,28 @@ def measure(doc, sheet, el):
     if orient == 'v':
         return round(abs(dv), 6)
     return round(math.hypot(du, dv), 6)
+
+
+def feature_test(doc, el):
+    """Which feature of the model a bound dimension measures: the test of a typed size's place (units, ADR-295), or None."""
+    from .units import along, in_view
+    anchors, hit = el.get('anchors') or {}, views_of(doc).get((el.get('bind') or {}).get('view'))
+    p1, p2 = anchors.get('p1'), anchors.get('p2')
+    place = view_place(doc, hit[0], hit[1]) if hit and p1 else None
+    basis = view_basis(place) if place else None
+    if basis is None or is_pictorial(place):
+        return None
+    if (el.get('measure') or 'linear') in ('diameter', 'radius'):
+        return in_view(basis, float(p1['u']), float(p1['v']))
+    if not p2 or _has_cond(anchors) or (el.get('measure') or 'linear') != 'linear':
+        return None
+    (u1, v1), (u2, v2) = ((float(p['u']), float(p['v'])) for p in (p1, p2))
+    du, dv = {'h': (1.0, 0.0), 'v': (0.0, 1.0)}.get(el.get('orient'), (u2 - u1, v2 - v1))
+    run = math.hypot(du, dv)
+    if run < 1e-9:
+        return None
+    du, dv = du / run, dv / run
+    return along([du * r + dv * u for r, u in zip(basis[1], basis[2])], u1 * du + v1 * dv, u2 * du + v2 * dv)
 
 
 # ---------------------------------------------------------------- model change
@@ -983,7 +1010,7 @@ def _overall_again(doc, el, old, new, scale, geom=None):
     # how far out the dimension line is from the view, model units (canvas.dimension_layout's offset rule)
     line = pick(float(p1[cross]), float(p2[cross])) + (-1.0 if upright else 1.0) * off / scale
     out, moved = {}, False
-    from .autodims import edge_point
+    from .autodims import edge_point, overall_text
     for key, a in (('p1', p1), ('p2', p2)):
         i = min((lo, lo + 1), key=lambda i: abs(float(a[axis]) - old[i]))
         if abs(float(a[axis]) - old[i]) > tol:
@@ -996,12 +1023,12 @@ def _overall_again(doc, el, old, new, scale, geom=None):
         out[key] = dict(at, kind='point', u0=a['u'], v0=a['v'])       # u0, v0: reanchor writes it again
     ends = pick(out['p1'][cross], out['p2'][cross])
     el['offset'] = round((-1.0 if upright else 1.0) * (line + new_far - old_far - ends) * scale, 4) or el['offset']
-    from .features import num
-    from .units import shown_units
+    from .units import from_mm, places_text, shown_units
     units = shown_units(doc.properties)
     decimals = 1 if (el.get('tol') or {}).get('kind') == 'ref' else 2      # as autodims.overall_dims prints them
-    if el.get('value') == num(old[lo + 1] - old[lo], units, decimals):
-        el['value'] = num(new[lo + 1] - new[lo], units, decimals)
+    said = str(el['value'])         # the old size at its own decimals, which the model may have typed for the old size only
+    if places_text(from_mm(old[lo + 1] - old[lo], units), len(said.partition('.')[2])).lstrip('0') == said.lstrip('0'):
+        el['value'] = overall_text(geom, el.get('orient'), new[lo:lo + 2], units, decimals)
     el['anchors'] = out
     return 'moved' if moved else 'kept'
 

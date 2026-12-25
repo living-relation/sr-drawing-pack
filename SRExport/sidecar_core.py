@@ -5,6 +5,7 @@ sidecar_ops.py. The schema is documented in docs/sidecar-schema.md; bump SCHEMA_
 breaking change.
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -62,6 +63,51 @@ def deg(v_rad, nd=3):
     return None if v_rad is None else round(math.degrees(float(v_rad)), nd)
 
 
+_TYPED = re.compile(r'\s*-?\s*(\d*)(?:\.(\d*))?\s*(mm|cm|m|in|ft|deg|"|\')?\s*$')
+TYPED_MOST = 6      # decimals nobody goes past by hand (1/64 in has six); Fusion's own fill-ins run to nine or ten
+_TO_MM = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
+
+
+def typed_number(expression, unit):
+    """(size in mm or degrees, unit, decimals) of a size typed as a plain number, '2.15 mm', '.250' or '22.5 deg', or None for a
+    formula, a fraction or a number Fusion filled in itself, such as a 10 mm depth in an inch design, '0.3937007874 in'. unit:
+    the parameter's own, for a number typed with none. End zeros count: 2.150 has three decimals."""
+    m = _TYPED.match(str(expression or ''))
+    if not m or not (m.group(1) or m.group(2)) or len(m.group(2) or '') > TYPED_MOST:
+        return None
+    unit = {'"': 'in', "'": 'ft'}.get(m.group(3), m.group(3)) or unit
+    if unit != 'deg' and unit not in _TO_MM:
+        return None
+    return round(float('%s.%s' % (m.group(1) or '0', m.group(2) or '0')) * _TO_MM.get(unit, 1.0), 6), unit, len(m.group(2) or '')
+
+
+def typed_kind(made_by, role):
+    """'diameter', 'radius', 'depth', 'chamfer', 'angle' or 'distance' from what made a parameter and its role there."""
+    text = ('%s %s' % (made_by, role)).lower()
+    for word, kind in (('angle', 'angle'), ('angular', 'angle'), ('diameter', 'diameter'), ('radi', 'radius'), ('depth', 'depth'),
+                       ('chamfer', 'chamfer')):
+        if word in text:
+            return kind
+    if 'length' in text and ('hole' in text or 'thread' in text):       # of a thread
+        return 'depth'
+    return 'distance'
+
+
+def typed_size(component_id, kind, text, value, unit, named):
+    """The `typed_sizes` row of one parameter, or None when its size was not typed as a number. value: its size in mm (degrees for
+    an angle); named: {parameter name: (expression, unit)}, for a size that is only another parameter's name."""
+    for _step in range(8):
+        if str(text or '').strip() not in named:
+            break
+        text, unit = named[str(text).strip()]
+    got = typed_number(text, unit)
+    if got is None or got[0] <= 0 or value is None or abs(got[0] - abs(value)) > 1e-4:
+        return None
+    angle = got[1] == 'deg'
+    return {'component_id': component_id, 'kind': 'angle' if angle else kind, 'size_deg' if angle else 'size_mm': got[0],
+            'decimals': got[2], 'unit': got[1], 'text': str(text).strip()}
+
+
 def physical(mass_kg, volume_cm3, area_cm2, density_kg_cm3, com_cm, accuracy='high'):
     """Physical properties block in sidecar units. com_cm is an (x, y, z) tuple in cm or None."""
     return {
@@ -88,7 +134,7 @@ def lift_parts(recs, around):
     hold: 'Lid (1):1+Lid:1' becomes 'Lid:1', so the part counts at the level the outer one stood."""
     outer = sorted((p for cid in around for p in recs.pop(cid, {}).get('occurrences') or []), key=len, reverse=True)
     for path in outer:
-        above = path.rpartition('+')[0]
+        above = (re.match(r'(.*:\d+)\+', path) or ('', ''))[1]        # a '+' inside a name is part of the name
         for rec in recs.values():
             rec['occurrences'] = [(above + '+' if above else '') + p[len(path) + 1:] if p.startswith(path + '+') else p
                                   for p in rec['occurrences']]
@@ -262,10 +308,21 @@ def group_holes(holes):
     return list(groups.values())
 
 
+def file_sha256(path):
+    """The STEP this file was written with, so a reader never pairs it with a later one. None when there is no file."""
+    if not path or not os.path.isfile(path):
+        return None
+    out = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for block in iter(lambda: handle.read(1 << 20), b''):
+            out.update(block)
+    return out.hexdigest()
+
+
 # ---- document ---------------------------------------------------------------------------------------
 
 def build_document(source, step_file, components, holes, totals=None, scope=None, warnings=None,
-                   assembly_thumbnail=None, generator_version='', exported_at=None):
+                   assembly_thumbnail=None, generator_version='', exported_at=None, typed=()):
     """Assemble the sidecar dict. components and holes are lists of records (see docs/sidecar-schema.md).
     Item numbers are assigned 1..N in the given order; each component lists its hole ids."""
     by_comp = {}
@@ -284,6 +341,7 @@ def build_document(source, step_file, components, holes, totals=None, scope=None
         'generator': {'tool': 'SR Export', 'version': generator_version},
         'exported_at': exported_at or now_iso(),
         'step_file': os.path.basename(step_file) if step_file else None,
+        'step_sha256': file_sha256(step_file),
         'source': source,
         'units': dict(UNITS),
         'scope': scope or {},
@@ -292,6 +350,7 @@ def build_document(source, step_file, components, holes, totals=None, scope=None
         'components': comps,
         'holes': holes,
         'hole_groups': group_holes(holes),
+        'typed_sizes': list(typed),
         'warnings': list(warnings or []),
     }
 
