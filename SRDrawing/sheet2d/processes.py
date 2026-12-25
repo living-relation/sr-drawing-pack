@@ -74,11 +74,6 @@ def kind(note):
     return next((k for k in STRONGEST if k in kinds), 'generic' if kinds else '')
 
 
-def cut_process(note):
-    """How a flat part that is only cut is cut ('laser', 'plasma', 'router' ...), else None."""
-    return next((k for k in keys(note) if PROCESSES[k][0] == 'cut'), None) if kind(note) == 'cut' else None
-
-
 def is_plate_cut(note):
     """True when a note names a cut from sheet or plate, also with machining after it. A cut tube is no plate."""
     return any(PROCESSES[k][0] in ('cut', 'bent') for k in keys(note)) and not _TUBE.search(str(note)) \
