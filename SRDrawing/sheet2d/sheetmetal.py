@@ -278,7 +278,7 @@ def set_unfolded(doc, got):
     from .drawingfile import as_saved
     d = data_of(doc.properties)
     if d is not None and got:
-        shape = lambda u: as_saved({k: v for k, v in u.items() if k not in ('holes', 'bores', 'sizes')})        # kept for the words
+        shape = lambda u: as_saved({k: v for k, v in u.items() if k not in ('holes', 'bores', 'sizes', 'angled')})        # kept for the words
         if d.get('unfolded') and shape(d['unfolded']) != shape(got):
             d = dict(d, answers=_kept(d.get('answers')))
         doc.properties[KEY] = dict(d, unfolded=got)
