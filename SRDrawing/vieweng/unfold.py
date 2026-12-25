@@ -448,8 +448,79 @@ class _Near:
         return sorted({i for e, i in self.rows.get(hash(edge), ()) if e.IsSame(edge)})
 
 
-def unfold(solid, k):
-    """The blank and its bends of a bent sheet metal solid (see the top of this file). k: the K factor."""
+def _hole_places(got, faces, lo, holes):
+    """[{'rec': the hole, 'n': the way the shown side looks at it from, 'c': its middle on the blank}], in the order of `holes`. c is
+    None, and n one of its two ends, for a hole that is round on no flat face of the shown skin (it runs over a bend), or on two:
+    nobody can tell where it is."""
+    out = []
+    for h in holes:
+        d, c = np.array(h['dir'], float), np.array(h['center'], float)
+        off = lambda p: np.linalg.norm(p - c - float((p - c) @ d) * d)
+        round_on = []
+        for i, place in got.items() if h.get('through') else ():
+            f = faces[i]
+            if f.kind != 'plane' or abs(abs(float(f.n @ d)) - 1) > 1e-6:
+                continue
+            for e in map(_Edge, f.edges):
+                far = [off(e.at(k / 8.0)) for k in range(9)]
+                if max(far) - min(far) < TOL and np.linalg.norm(e.at(0.0) - e.at(1.0)) < TOL:
+                    round_on.append((i, f.n, place(c + float((f.o - c) @ d) * d)[0] - lo))
+        one = len({i for i, _n, _p in round_on}) == 1
+        out.append({'rec': h, 'n': [float(x) for x in (round_on[0][1] if one else d)],
+                    'c': [round(float(x), 5) for x in round_on[0][2]] if one else None})
+    return out
+
+
+def _bent_sizes(faces, near, t):
+    """The sizes only bending makes, so the formed part's views must give them (handbuilt-cad DRAWING-RULES 80): how far each bent flat
+    reaches from its bend ('end') and where it stands ('face'). [{'what', 'along': the bend's direction, 'any': [[axis 0 | 1 | 2, place
+    along it, a point there]]}]: one of `any` given is enough, a flat has two faces; the one on the outside of the part comes first. The
+    end of a flat at an angle needs its place along both axes: one of them leaves the length of the flat open."""
+    axis = lambda v: next((k for k in range(3) if abs(abs(v[k]) - 1) < 1e-6), None)
+    mid = np.mean([f.o for f in faces if f.kind == 'plane'], axis=0)
+    out = []
+
+    def put(what, at, turn, along, k, points):
+        old = next((o for o in out if o['what'] == what and o['k'] == k and o['turn'] @ turn > 1 - 1e-6 and np.linalg.norm(o['at'] - at) < 1.5 * t), None)
+        if old is None:
+            old = {'what': what, 'k': k, 'at': at, 'turn': turn, 'along': [float(x) for x in along], 'any': []}
+            out.append(old)
+        old['any'] += [[k, float(p[k]), [float(x) for x in p]] for p in points if not any(abs(q[1] - p[k]) < TOL for q in old['any'])]
+        old['any'].sort(key=lambda q: -round(abs(q[1] - mid[k]), 6))
+    for i, f in enumerate(faces):
+        if f.kind != 'plane' or f.t is None or abs(f.t - t) > TOL:
+            continue
+        bent = {}
+        for n, e in enumerate(f.edges):
+            for g in (faces[j] for j in near.find(e) if j != i):
+                if g.kind == 'cylinder' and abs(float(g.d @ f.n)) < 1e-6 and any(
+                        h.kind == 'cylinder' and h is not g and g.coaxial(h) and abs(abs(h.r - g.r) - t) < TOL for h in faces):
+                    bent[n] = g
+        if not bent:
+            continue
+        pts = [(_Edge(e).at(q), n) for n, e in enumerate(f.edges) for q in (0, .5, 1)]
+        for n, g in bent.items():
+            m = np.cross(f.n, g.d)
+            m = m / np.linalg.norm(m)
+            if float((f.o - _Edge(f.edges[n]).at(.5)) @ m) < 0:
+                m = -m
+            top = max(float(p @ m) for p, _n in pts)
+            end = [(p, q) for p, q in pts if abs(float(p @ m) - top) < 1e-3]
+            if any(q in bent for _p, q in end):          # it bends on from there: the next flat's place says it
+                continue
+            p = np.mean([p for p, _q in end], axis=0)
+            for k in range(3):
+                if abs(g.d[k]) < 1e-6 and abs(m[k]) > 1e-6:
+                    put('end', p, m, g.d, k, [p])
+        k = axis(f.n)
+        if k is not None:
+            put('face', f.o, np.abs(f.n), next(iter(bent.values())).d, k, [f.o, f.o - t * f.n])
+    return [{k: v for k, v in o.items() if k in ('what', 'along', 'any')} for o in out]
+
+
+def unfold(solid, k, holes=()):
+    """The blank and its bends of a bent sheet metal solid (see the top of this file). k: the K factor. holes: the model's, as
+    `features3d.model_features` gives them, to say where each lands."""
     sols = _shapes(solid, 'Solid')
     if len(sols) != 1:
         raise UnfoldError('the model has %d solid bodies; a bent part is one' % len(sols))
@@ -491,7 +562,8 @@ def unfold(solid, k):
         b['p0'], b['p1'] = ([round(float(x), 5) for x in np.asarray(p) - lo] for p in (b['p0'], b['p1']))
         radii[round(b['r'], 3)] = radii.get(round(b['r'], 3), 0) + 1
     return {'loops': _loops(got[0], lo), 'bends': bends, 't': round(t, 5), 'top': bool(n[2] > SMOOTH),
-            'radii': sorted(radii, key=lambda r: (-radii[r], r)), 'warnings': warn}
+            'radii': sorted(radii, key=lambda r: (-radii[r], r)), 'warnings': warn, 'holes': _hole_places(sides[0][0], faces, lo, holes),
+            'sizes': _bent_sizes(faces, near, t)}
 
 
 def _points(e, n=24):
@@ -616,13 +688,18 @@ def _loops(face, lo):
 
 
 def unfold_step(step, k):
-    """{'flat': {'loops', 'bends'}, 'radii', 'warnings'} of a part's STEP file, or {'error': why it cannot be unfolded}."""
+    """{'flat': {'loops', 'bends'}, 'radii', 'warnings', 'holes': `_hole_places`, 'bores', 'sizes': `_bent_sizes`} of a part's STEP file, or
+    {'error': why it cannot be unfolded, 'holes', 'bores'}, whose holes have no place."""
+    from .features3d import model_features
     from .xq import _hash, load_shape
     shape = load_shape(step, _hash(step))[0]
+    found = model_features(step)
+    lost = {'holes': _hole_places({}, [], 0, found['holes']), 'bores': found['bores']}
     try:
-        got = unfold(shape, float(k))
+        got = unfold(shape, float(k), found['holes'])
     except UnfoldError as e:
-        return {'error': str(e)}
+        return dict(lost, error=str(e))
     except Exception as e:  # noqa: BLE001 - a broken face in the model: the drawing says so and asks for Fusion's flat pattern
-        return {'error': 'its faces could not be read (%s)' % type(e).__name__}
-    return {'flat': {'loops': got['loops'], 'bends': got['bends']}, 'radii': got['radii'], 'warnings': got['warnings'], 'top': got['top']}
+        return dict(lost, error='its faces could not be read (%s)' % type(e).__name__)
+    return dict({k: got[k] for k in ('radii', 'warnings', 'top', 'holes', 'sizes')}, bores=found['bores'],
+                flat={'loops': got['loops'], 'bends': got['bends']})
