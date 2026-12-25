@@ -3,9 +3,21 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-313 · sheet metal and weld lines from the model
+- Folder: `2026-12-24-model-words/`: `sheet-metal.png` (the SM-101 sample as Stainless Steel) and `weldment.png` (the notes of a made-up frame), before and after; `editor.png` (the new boxes).
+- Result: MATERIAL says STAINLESS STEEL with no grade or finish, no grain arrow, no weld process or quality until typed. Drawn in the cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-301 · a process prints once it is picked
+- Folder: `2026-12-24-process-once-picked/`: `before-after.png` (a made-up plate whose file name says FDM), `picker.png` (the question with the suggestion marked).
+- Result: no PROCESS note, and TOLERANCES: NOT SET in the block, until Use these is pressed. Drawn in the cloud and in a test browser, not tried in Fusion.
+
 ## 2026-12-25 · ADR-317 · a sub-assembly stays whole in the exploded view
 - Folder: `2026-12-25-sub-assembly-in-one-piece/`: `before-after.png` (a made-up machine: a linked frame of two plates and a screw, a cover with its screw, a block; the real editor page and planner).
 - Result: the frame's plate and screw stay in it with no dotted line; the cover, its screw and the block still move off. "Exploded, every part" is offered beside it. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-304 · a bent part's holes on the flat pattern sheet only
+- Folder: `2026-12-24-bent-holes-on-flat/`: `dimensions-sheet.png`, `flat-pattern-sheet.png` (before and after, a made-up bent plate with one flange at 45 degrees and one at 90).
+- Result: the Dimensions sheet gives the two flanges and the bend radii, the flat pattern sheet all seven holes. Cloud, not tried in Fusion.
 
 ## 2026-12-24 · ADR-295 · typed decimals stay with their own feature
 - Folder: `2026-12-25-own-feature-decimals/`: `before-after.png` (a made-up 100 x 60 x 20 plate in inches, three 5 mm holes nobody typed, 12.00 and 5.00 mm typed elsewhere).

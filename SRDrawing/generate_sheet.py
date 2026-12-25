@@ -262,11 +262,12 @@ def build_drawing(out_dir, wait=None):
             # How the part is made is a note the engineer edits (ADR-166); a sheet metal part has its own notes. It
             # goes on before the dimensions, so they keep clear of it.
             from srdp_lifecycle import processnote
-            found = processnote.suggest(((load_work(out_dir) or {}).get('records') or [None])[0])
-            if found:
-                doc = execute(doc, 'set_process', {'text': found['text']})['document']
-            # the engineer confirms how the part is made before its first drawing counts: the editor asks (ADR-221)
-            doc.setdefault('properties', {})['process_confirmed'] = False
+            said = processnote.chosen(((load_work(out_dir) or {}).get('records') or [None])[0])
+            if said:
+                doc = execute(doc, 'set_process', {'text': said, 'confirm': True})['document']
+            else:
+                # nothing prints and no process tolerance is used until the engineer says: the editor asks (ADR-221, ADR-301)
+                doc.setdefault('properties', {})['process_confirmed'] = False
     elif rows:
         doc = execute(doc, 'bom_from_components', {
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'above_title', 'continue_sheets': True,
@@ -279,7 +280,9 @@ def build_drawing(out_dir, wait=None):
         # dimensions before balloons: a dimension has two places, a balloon many, so balloons move round them. A part's
         # Dimensions sheet comes first: an overall size its ordinates give is not repeated on sheet 1 (ADR-221).
         if part:
-            doc = place_part_dimensions(doc, step, bool(occurrences.get('sheet_metal')))
+            if occurrences.get('sheet_metal'):      # its flat pattern sheet gives the holes, so it is there first (ADR-304)
+                doc = place_sheet_metal(doc, occurrences['sheet_metal'], step)
+            doc = place_part_dimensions(doc, step)
         doc = place_overall_dims(doc, part)
     if rows and not part:
         tips = balloon_tips(doc, step) if step else {}
@@ -295,10 +298,8 @@ def build_drawing(out_dir, wait=None):
             doc.setdefault('properties', {})[WANTED] = True      # the editor adds it (ADR-201)
     doc = follow_titles(doc, model_titles(out_dir))
     doc = sign_drawn(doc)
-    if part and occurrences.get('sheet_metal'):
-        doc = place_sheet_metal(doc, occurrences['sheet_metal'], step)
-        if step and not any(sh['id'] == 'flat' for sh in doc['sheets']):
-            doc = place_part_dimensions(doc, step)      # no flat pattern to size the holes of a slanted flange
+    if part and occurrences.get('sheet_metal') and not step:
+        doc = place_sheet_metal(doc, occurrences['sheet_metal'])
     if occurrences.get('tapped_error'):
         note_problem(out_dir, 'The threads of tapped holes could not be read from Fusion (%s): check every hole callout.'
                      % occurrences['tapped_error'])
@@ -390,11 +391,10 @@ def place_overall_dims(doc, part):
     return doc
 
 
-def place_part_dimensions(doc, step, flat=False):
-    """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-160).
-    flat: a flat pattern sheet follows (`place_sheet_metal`)."""
+def place_part_dimensions(doc, step):
+    """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-160)."""
     try:
-        return execute(doc, 'part_dimensions', {'step': step, 'overall': True, 'flat': flat})['document']
+        return execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
     except ImportError:     # no hole finder without OCP: the drawing keeps its views and overall dimensions
         return doc
 

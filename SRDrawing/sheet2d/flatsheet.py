@@ -21,7 +21,7 @@ from .canvas import DIM_GAP
 from .features import DIA, num
 from .font import text_width_mm
 from . import ownsize
-from .units import bent, degrees_text, tight
+from .units import at_hole, bent, degrees_text, tight
 
 SHEET = 'flat'
 VIEW = 'v_flat'
@@ -250,16 +250,53 @@ def _groups(items, key):
     return [out[k] for k in sorted(out)]
 
 
+def hole_key(d, rec=None):
+    """The numbers that tell a hole callout of this sheet from the others (`ownsize`): its size, then its thread and its steps, those
+    of the far side below 0."""
+    rec = rec or {}
+    sign = lambda q: -1.0 if q.get('far') else 1.0
+    out = [sign(rec['thread']) * rec['thread']['major']] if rec.get('thread') else []
+    return (d,) + tuple(out + [v for s in rec.get('steps') or [] for v in (sign(s) * s['dia'], s['value'])])
+
+
+def _hole_words(st, d, call, own, props, parts):
+    """The callout of one hole, its lines parted by a line break: all the hole needs (handbuilt-cad DRAWING-RULES 81). parts: a list that
+    gets its numbers, as in `features.hole_note`. call: see `flatface.hole_calls`, None for a hole of which only the size is known."""
+    from .annotate import with_own_text
+    from .features import hole_note
+    u = st['units']
+    see = bool(call and call['see'])
+    if see or call is None:
+        parts.append(('size', 'Hole', False))
+        text = ownsize.sized(own, 'size', d, u, props, DIA, kind='dia') + ' THRU' + (', SEE %s' % st.get('see', 'SHEET 1') if see else '')
+        return '\n'.join(with_own_text(own, [text]))
+    lines = hole_note(call['rec'], u, 1, own, props, parts)
+    if call['rec'].get('thread'):           # the size to cut first, then the thread
+        bore = next((t for t in lines[1:] if t.startswith(DIA)), None)
+        if bore is None:
+            parts.insert(0, ('drill', 'Bore', False))
+            named = call['rec']['thread'].get('designation')
+            bore = ownsize.sized(own, 'drill', call['rec']['dia'], u, props, DIA, kind='tapped' if named else 'dia',
+                                 where=None if named else at_hole(call['rec'].get('center'))) + ' THRU'
+        lines = [bore] + [t for t in lines if t is not bore]
+    return '\n'.join(with_own_text(own, lines))
+
+
 def hole_groups(st, el=None, props=None, keys=None):
-    """[(letter, note without the count, [centres])]: every hole and slot size, holes first, small to large. el: the item
+    """[(letter, note without the count, [centres])]: every hole callout and slot size, holes first, small to large. el: the item
     with the engineer's own tolerances; keys: a list that gets the (kind, numbers, parts) of each note."""
     from .partdims import SLOT_PARTS, slot_text
     u, out, ids = st['units'], [], [] if keys is None else keys
-    for g in _groups(st['blank']['holes'], lambda h: round(h['d'], 2)):
-        d = g[0]['d']
-        ids.append(('hole', (d,), (('size', 'Hole', False),)))
-        own = ownsize.find(el, 'hole', (d,))
-        out.append((ownsize.worded(own, ownsize.sized(own, 'size', d, u, props, DIA, kind='dia') + ' THRU'), [h['c'] for h in g]))
+    said = st['holes']['calls'] if st.get('holes') else [None] * len(st['blank']['holes'])
+    rows = {}
+    for h, call in zip(st['blank']['holes'], said):
+        d, parts = h['d'], []
+        key = hole_key(d, call and not call['see'] and call['rec'])
+        note = _hole_words(st, d, call, ownsize.find(el, 'hole', key), props, parts)
+        rows.setdefault((round(d, 2), note), (key, tuple(parts), []))[2].append(h['c'])
+    for (_d, note), (key, parts, cs) in sorted(rows.items(), key=lambda r: r[0]):
+        ids.append(('hole', key, parts))
+        out.append((note, cs))
     for g in _groups(st['blank']['slots'], lambda s: (round(s['w'], 2), round(s['l'], 2))):
         w, l = g[0]['w'], g[0]['l']
         ids.append(('slot', (w, l), SLOT_PARTS))
@@ -325,8 +362,9 @@ def _callouts(st, place, occupied, bounds, apart=True, el=None, props=None):
     for text, tip, right, r, key in out:
         # the hole's own rim is no obstacle to its leader (it made a leader leave through the row of sizes below)
         others = [b for b in occupied if max(abs(b[0] - tip[0]), abs(b[2] - tip[0]), abs(b[1] - tip[1]), abs(b[3] - tip[1])) > r + 2 * EDGE]
-        x, y = place_text([text], tip, right, others, bounds, min_dy=r + 4.0)
-        occupied.append(_text_box([text], x, y, tip[0] <= x))
+        words = text.split('\n')
+        x, y = place_text(words, tip, right, others, bounds, min_dy=r + 4.0)
+        occupied.append(_text_box(words, x, y, tip[0] <= x))
         L = max(math.hypot(x - tip[0], y - tip[1]), 1e-9)       # the arrow meets the rim, pointing at the centre
         tip = (tip[0] + (x - tip[0]) / L * r, tip[1] + (y - tip[1]) / L * r)
         placed.append((text, tip, (x, y), key))
@@ -426,7 +464,7 @@ def _marks(sh, doc, sheet, st, place, el):
             for n, c in enumerate(cs, 1):
                 p = to_sheet(place, *c)
                 sh.txt(p[0] + 1.6, p[1] + 1.6, '%s%d' % (letter, n), h=2.0, ha='left', va='bottom')
-    key = (st['key'], repr((doc.properties.get('typed_sizes'), el.get('own'))), st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
+    key = (st['key'], st.get('see'), repr((doc.properties.get('typed_sizes'), el.get('own'))), st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
     if key not in _PLACED:
         _PLACED.clear()
         occupied = [(x0, y0 - below, x1, y0), (x0 - left, y0, x0, y1), (x0, y1, x1, top + 10.0),
@@ -437,8 +475,9 @@ def _marks(sh, doc, sheet, st, place, el):
         _PLACED[key] = _callouts(st, place, occupied, (12.0, 64.0, TABLE_X - 3.0, 266.0), st['bend_ends'], el, doc.properties)
     from .autodims import _text_box
     for text, tip, (x, y), (k, p, numbers) in _PLACED[key]:
-        ownsize.hit(sh, el, k, p, text, _text_box([text], x, y, tip[0] <= x), numbers)
-        draw_hole_callout(sh, {'x': x, 'y': y, 'ax': tip[0], 'ay': tip[1]}, [text])
+        words = text.split('\n')
+        ownsize.hit(sh, el, k, p, text.replace('\n', ' / '), _text_box(words, x, y, tip[0] <= x), numbers)
+        draw_hole_callout(sh, {'x': x, 'y': y, 'ax': tip[0], 'ay': tip[1]}, words)
 
 
 def _problem_box(sh, c, number, tip=None):
@@ -504,6 +543,7 @@ def bend_rows(st, el=None, props=None, keys=None):
     """The bend table's rows. The radius is the model's own; the allowance and deduction are worked out from it with one place more
     (rules 50a, 83, ADR-295). keys: a list that gets [(column, kind, numbers, parts)] of each row's sizes."""
     u, k, t = st['units'], st['k'], st['t_mm']
+    k_cell = ('%.2f' % k).lstrip('0') if st['k_from'] else '-'
     out, unknown, ids = [], SM.side_unknown(st), [] if keys is None else keys
     for b in st['bends']:
         at, row = [(p + q) / 2 for p, q in zip(b['p0'], b['p1'])], []
@@ -515,12 +555,16 @@ def bend_rows(st, el=None, props=None, keys=None):
         a = own(2, 'angle', 'Angle', True)
         cells = [b['id'], '-' if unknown else b['dir'] or '-', ownsize.worded(a, ownsize.angled(a, 'size', b['angle']))]
         if SM.mixed_radii(st):
-            out.append(cells + ['SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-'])
+            out.append(cells + ['SEE MODEL', k_cell, '-', '-'])
             continue
         r = SM.bend_radius(st, b)
+        if r is None or not st['k_from']:       # nothing made up in their place (rules 78 and 83)
+            own(3, 'bend_radius', 'Inside radius')
+            out.append(cells + ['NOT READ' if r is None else 'R' + num(r, bent(u)), k_cell, '-', '-'])
+            continue
         ded = G.bend_deduction(b['angle'], r, t, k)
         mine = own(3, 'bend_radius', 'Inside radius')
-        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R', kind='rad')), ('%.2f' % k).lstrip('0')]
+        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R', kind='rad')), k_cell]
         for col, kind, name, v in ((5, 'allowance', 'Bend allowance', G.bend_allowance(b['angle'], r, t, k)), (6, 'deduction', 'Bend deduction', ded)):
             mine = own(col, kind, name) if v is not None else {}
             cells.append('-' if v is None else ownsize.worded(mine, ownsize.sized(mine, 'size', v, tight(u), props)))
@@ -566,6 +610,8 @@ def _bends(sh, st, x, y, doc=None, el=None):
     _cells(sh, el, x, y, cols, rows, keys)
     y = draw_table(sh, x, y, cols, heads, rows, title='BEND TABLE')
     lines = direction_lines(st, doc) + (slant_lines(st) if st['named'] else [])
+    if st['k_from'] == 'usual':
+        lines.append(SM.k_text(st) + '.')
     for i, line in enumerate(lines):
         sh.txt(x, y - 1.5 - 3.6 * i, line, h=2.2, ha='left', va='top')
     return y - 9.0 - 3.6 * (len(lines) - 1)
@@ -597,10 +643,12 @@ def _holes(sh, st, x, y, doc=None, el=None):
     """The hole table. With SIZE in the table when it fits the column in one piece (handbuilt-cad DRAWING-RULES 52,
     ADR-229); a longer one is split in two halves side by side, which leaves no room for SIZE, so the sizes are
     listed under it by tag range."""
+    from .symbols import draw_line, has_symbols
     if not uses_hole_table(st):
         return y
     rows, marks, sizes, u, keys, props = [], [], [], st['units'], [], doc.properties if doc else None
     for (letter, note, cs), key in zip(hole_groups(st, el, props, keys), keys):
+        note = note.replace('\n', ' / ')
         for i, c in enumerate(cs, 1):
             own = [ownsize.find(el, k, c) for k in 'xy']
             rows.append(['%s%d' % (letter, i)] + [ownsize.worded(o, ownsize.sized(o, 'size', v, u, props)) for o, v in zip(own, c)] + [note])
@@ -619,7 +667,7 @@ def _holes(sh, st, x, y, doc=None, el=None):
                for i, part in enumerate((rows[:half], rows[half:])) if part]
     y = min(bottoms) - 1.5
     for t, (k, p, numbers) in zip(sizes, keys):
-        sh.txt(x, y, t, h=2.2, ha='left', va='top')
+        draw_line(sh, x, y - 2.2, t, 2.2) if has_symbols(t) else sh.txt(x, y, t, h=2.2, ha='left', va='top')
         if el:
             ownsize.hit(sh, el, k, p, t, (x, y - 3.0, x + text_width_mm(t, 2.2), y + 0.4), numbers)
         y -= 3.8
@@ -666,6 +714,9 @@ def draw_item(sh, doc, sheet, el):
     st = SM.state(doc.properties)
     if st is None or st['blank'] is None:
         return
+    if st['holes']:
+        from .partdims import dims_sheets
+        st = dict(st, see='SHEET %d' % (doc.sheets.index(next(iter(dims_sheets(doc)), doc.sheets[0])) + 1))
     part = el.get('part')
     if part == 'marks':
         view = next((e for e in sheet.get('elements') or [] if e.get('id') == el.get('view')), None)
@@ -683,9 +734,8 @@ def draw_item(sh, doc, sheet, el):
 
 def _column(sh, st, doc=None, el=None):
     y = _holes(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP, doc, el), doc, el)
-    axis = grain_axis(st)
-    if axis:
-        y = _grain(sh, TABLE_X, y, axis)
+    if st['answers'].get('grain'):          # only a direction the engineer set (rule 85)
+        y = _grain(sh, TABLE_X, y, st['answers']['grain'])
     if st['mode'] == 'draft':
         y = _numbered(sh, TABLE_X, y, 'MODEL PROBLEMS TO FIX BEFORE RELEASE:',
                       [SM.problem_text(p, st['units']) for p in st['problems']], 114.0, boxes=True)
@@ -703,16 +753,6 @@ def seen_from(st, doc):
         return ''
     face, on = st['face'], SM.top_sheet(doc) if st['named'] else None
     return '' if face is None else '  (%s TOP VIEW%s)' % ('SAME SIDE AS' if face > 0 else 'OPPOSITE SIDE TO', ', SHEET %d' % on if on else '')
-
-
-def grain_axis(st):
-    """'x' or 'y': the rolling direction that runs across most of the bend length (rule 85). None with no bends, or
-    as much bend length one way as the other: then none is shown rather than a guess. A bar's is known: its length."""
-    if st['row'] and st['row'].get('bar'):
-        return st['row']['along']
-    up = sum(b['length'] for b in st['bends'] if b['upright'])
-    flat = sum(b['length'] for b in st['bends'] if not b['upright'])
-    return None if abs(up - flat) < 0.01 * max(up, flat, 1.0) else 'x' if up > flat else 'y'
 
 
 def column_bottom(st):
