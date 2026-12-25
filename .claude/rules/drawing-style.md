@@ -112,7 +112,7 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Every location line runs to its feature: from its centre mark, or 1 mm off its edge, and stops at other words (`sheet2d/ordlines.py`, DRAWING-RULES 62a, ADR-324).
 - Drafting practice (ADR-263, DRAWING-RULES 109; `sheet2d/draftcheck.py`): Checks lists text on the part, a longer size inside a
   shorter one, a size given twice, a size on the far side or across the part, plain sizes beside ordinates, a slot with no place,
-  a leader that ends on nothing or on another size, text on an angle's text, a snap feature with no detail. It only tells.
+  a leader that ends on nothing or on another size, text on an angle's text, a snap feature with no detail. It only tells. On an assembly it lists only text over text and a line through a text.
 - Metric sizes never print as a bare whole number: `50.0`, not `50` (ADR-158).
 - Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-218), and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Its holes, slots and cutouts are sized and placed on that sheet only; the formed views give every size bending makes

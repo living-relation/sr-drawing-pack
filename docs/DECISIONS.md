@@ -4796,6 +4796,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_drafting_practice.py`. Six made-up parts were drawn: before, three had callout text on the part; after, none, and no drafting line on
   any. The same six, saved by the version before this and opened in both, print the same picture pixel for pixel. Picture:
   `renders/2026-12-23-drafting-practice/callouts-before-after.png`. Not tried on FH-200, AOI or in Fusion.
+- [2026-12-25, follows handbuilt-cad 75761c6f6eae, taken in by ADR-284: Checks looks at assemblies and weldments too, for ADR-267's two lines only: text over text, and a line through a
+  text. Not listed there: a view drawn twice, which is the engineer's choice. SR Drawing makes no install steps, so its new rule 31a has nothing to check here.]
 - Reopen if: a line is wrong often enough that engineers stop reading Checks.
 
 ## ADR-264: A drawing made by an older version says so and offers Update views (2026-12-23, Claude Code; follows ADR-197 and ADR-256)
