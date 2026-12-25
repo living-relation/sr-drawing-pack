@@ -22,7 +22,7 @@ Updated: 2026-12-25 -- Claude Code: on main: to ADR-285, 288 to 290, 293, 295, 2
 - [NEXT] Release 1 (parts and BOM) from the integration branch after its own look in work Fusion: ADR-291, 292, 296, 310, the one BOM maker, the Rebuild button, fastener holes and the built updates (ADR-295, 301, 313 to 315). The ADR-295 look passed 2026-12-24.
 
 ## Pointers
-- Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
+- Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
 - Latest_ADR: ADR-317 (one place decides what a BOM row is), ADR-316 (a solid beside parts), ADR-311 (shop files made from the model in the same save)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
