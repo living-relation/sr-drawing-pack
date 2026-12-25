@@ -82,11 +82,14 @@ def typed_number(expression, unit):
 
 
 def typed_kind(made_by, role):
-    """'diameter', 'radius', 'depth', 'angle' or 'distance' from what made a parameter and its role there."""
+    """'diameter', 'radius', 'depth', 'chamfer', 'angle' or 'distance' from what made a parameter and its role there."""
     text = ('%s %s' % (made_by, role)).lower()
-    for word, kind in (('angle', 'angle'), ('angular', 'angle'), ('diameter', 'diameter'), ('radi', 'radius'), ('depth', 'depth')):
+    for word, kind in (('angle', 'angle'), ('angular', 'angle'), ('diameter', 'diameter'), ('radi', 'radius'), ('depth', 'depth'),
+                       ('chamfer', 'chamfer')):
         if word in text:
             return kind
+    if 'length' in text and ('hole' in text or 'thread' in text):       # of a thread
+        return 'depth'
     return 'distance'
 
 

@@ -268,8 +268,8 @@ def value_text(doc, sheet, el):
         leg = float(el.get('leg') or 0.0)
         angle = float(el.get('angle') or 45.0)
         if abs(angle - 45.0) <= 0.5:
-            return sized(el, 'size', leg, units, doc.properties, 'C', el.get('decimals'))
-        return '%s X %s' % (sized(el, 'size', leg, units, doc.properties, '', el.get('decimals')), angled(el, 'angle', angle))
+            return sized(el, 'size', leg, units, doc.properties, 'C', el.get('decimals'), 'cham')
+        return '%s X %s' % (sized(el, 'size', leg, units, doc.properties, '', el.get('decimals'), 'cham'), angled(el, 'angle', angle))
     if kind == 'angle':
         deg = el.get('value')
         if deg in (None, ''):
@@ -287,7 +287,7 @@ def value_text(doc, sheet, el):
         if value_mm is None:
             value_mm = round(dim_measure(el) / _paper_scale(doc, sheet, el), 6)
         value = from_mm(value_mm, units)
-        asked = 'dia' if kind == 'diameter' else None, feature_test(doc, el) if getattr(units, 'typed', None) else None
+        asked = {'diameter': 'dia', 'radius': 'rad'}.get(kind), feature_test(doc, el) if getattr(units, 'typed', None) else None
         decimals = primary_decimals(value_mm, units, el.get('decimals'), *asked)
     else:
         decimals = el.get('decimals')
