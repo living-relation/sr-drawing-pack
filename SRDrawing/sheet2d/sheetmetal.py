@@ -12,7 +12,7 @@ The drawing keeps this in properties['sheet_metal']:
     bend_ends a slanted bend line has both its ends placed; absent: a drawing from before ADR-266, as it was issued
     bend_names the flat pattern sheet as handbuilt-cad 8fd1bf9a4fb3 draws it (ADR-273, ADR-274); absent: a drawing from before, as it was issued
     cut_words  slots and cut-outs are called out and placed as handbuilt-cad's rule 81a says (ADR-308); absent: a drawing from before
-    bend_places a size that depends on a bend prints the normal decimals on a flat pattern unfolded here (ADR-326); absent: a drawing from before
+    bend_places a size that depends on a bend prints the normal decimals (ADR-326); absent: a drawing from before
     hardware the press-in parts the engineer picked, with the maker's numbers (sheet2d.pressin, rule 86b)
     unfolded the blank worked out from the bent model itself (vieweng.unfold, ADR-268): {'flat', 'radii', 'warnings'} or
              {'error'}; it is drawn when Fusion has no flat pattern, and compared with Fusion's when it has one
@@ -73,9 +73,8 @@ def state(props):
     if key not in _CACHE:
         if len(_CACHE) > 16:
             _CACHE.clear()
-        st = _resolve(d, units, taps)
-        _CACHE[key] = dict(st, key=key, bend_ends=bool(d.get('bend_ends')), named=bool(d.get('bend_names')), cuts=bool(d.get('cut_words')),
-                           bend_places=bool(d.get('bend_places')) and st['from_model'])
+        _CACHE[key] = dict(_resolve(d, units, taps), key=key, bend_ends=bool(d.get('bend_ends')), named=bool(d.get('bend_names')), cuts=bool(d.get('cut_words')),
+                           bend_places=bool(d.get('bend_places')))
     return _CACHE[key]
 
 

@@ -1,8 +1,9 @@
-"""Which places on a flat pattern unfolded here depend on a bend (handbuilt-cad DRAWING-RULES 50a, ADR-326).
+"""Which places on a flat pattern depend on a bend (handbuilt-cad DRAWING-RULES 50a, ADR-326).
 
 A size with a bend between its two ends is worked out from the bend allowance, so from the K factor. No feature of the model has it,
 and it can still land on a round number. It prints the drawing's normal decimals, never "the model's own". Any other size on the
-blank keeps the model's, and so does every size of a flat pattern that came with the model from Fusion.
+blank keeps the model's. Fusion works its flat pattern out the same way, so nothing differs when it comes from there; the shop file
+keeps the exact shape.
 
 A bend line cuts the blank in two. A different K factor moves everything on one side away from the other, square to the line. So a
 size depends on a bend when its two ends move apart along it. Plain Python.

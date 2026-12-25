@@ -115,9 +115,10 @@ def test_against_the_same_part_unfolded_with_another_k_factor(tmp_path):
     assert {key: BP.worked_out(st, *key) for key in moved} == moved and set(moved.values()) == {True, False}
 
 
-def test_a_flat_pattern_from_fusion_keeps_its_own_numbers(tmp_path):
-    doc = DrawingDocument.from_dict(_drawing(tmp_path, B.strip([90, 60], 40.125)))
-    data = doc.properties[SM.KEY]
-    assert SM.state(doc.properties)['bend_places']
+def test_a_flat_pattern_from_fusion_prints_the_same(tmp_path):
+    doc = _drawing(tmp_path, B.strip([90, 60], 40.125))
+    ours, data = _flat_sheet(doc), doc['properties'][SM.KEY]
     data['facts']['flat'] = data['unfolded']['flat']
-    assert not SM.state(doc.properties)['bend_places']
+    st = SM.state(DrawingDocument.from_dict(doc).properties)
+    line = next(t for t in ours.split('\n') if 'BLANK' in t).split('  (')[0]
+    assert not st['from_model'] and line in _flat_sheet(doc) and '40.125' in line
