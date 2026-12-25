@@ -129,7 +129,7 @@ class _Side(object):
         import model_stamp
         self.design = design
         self.reader = fusion_read
-        self.steady = model_stamp.Steady(lambda: model_stamp.stamp(design))
+        self.steady = model_stamp.Steady(lambda: model_stamp.stamp(design), lambda: model_stamp.stamp(design, inside=True))
         self.note = note        # why the vault is not used (no sign-in, sign-in failed, engine blocked)
         self.known = {}         # part numbers and descriptions read so far (each read asks the cloud)
         self._to_keep = []      # [(component id, part)]: new files of a split that must take the part's own number
@@ -405,9 +405,13 @@ def _asked_before(side, state):
 
 
 def _question(state):
+    """What a "not now" answers. The names window comes again for something new in it. The two questions about how the design
+    is built come once: every change to the parts list would bring them back."""
+    if state['phase'] != 'approve':
+        return ''
     return repr(sorted(str(sorted((k, str(v)) for k, v in row.items() if k in ('id', 'number', 'name', 'description',
                                                                              'needs_material', 'vault_material')))
-                       for row in state.get('rows') or state.get('parts') or []))
+                       for row in state['rows']))
 
 
 def _answered(side, state, yes):
@@ -528,7 +532,7 @@ class _Step(adsk.core.CustomEventHandler):
             from sheet_job import first_use, spawn_background
             mode = settings.load(LIFECYCLE, LIFECYCLE_DEFAULTS).get('render_mode') or 'Exact Lines'
             phase = state['phase']
-            side.steady.before(phase)
+            side.steady.before(phase, renaming=phase == 'rename' and 'asked' in state)
             state = drawing_job.step(state, work, side, render_mode=mode)
             side.steady.after(phase)
             if state['phase'] == 'approve':
