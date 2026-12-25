@@ -51,7 +51,7 @@ from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, props
 
 # names: the model's part names on the row (ADR-131); boxes: where its parts sit, for a name on more than one row (ADR-292);
 # mat_default: the design's default material, where the part shows it
-ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'boxes', 'mat_default')
+ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'boxes', 'mat_default', 'sub')
 from .formats import owner_of
 from .render import dimension_text, export_pdf as write_document_pdf
 
@@ -577,6 +577,7 @@ def _take_rows(doc, rows, replace):
             'names': list(rec.get('names') or []) or None,
             'boxes': rec.get('boxes') or None,
             'mat_default': rec.get('mat_default') or None,
+            'sub': rec.get('sub') or None,
         })
         made.append(result)
     return {'count': len(made), 'rows': made}

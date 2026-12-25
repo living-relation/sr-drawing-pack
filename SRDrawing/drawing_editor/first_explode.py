@@ -8,7 +8,7 @@ alone.
 
 Up to MOST items is one view of every part. A bigger machine is taken apart in steps, as few as keep the balloons readable:
 the whole with its subassemblies in one piece, then each subassembly on its own (two small ones share a sheet), a crowded
-one in neighbouring stretches. Items none of them could show get another view of just those, a speck by itself.
+one in neighbouring stretches. A sub-assembly that is one row of the parts list stays in one piece, with one balloon (ADR-317). Items none of them could show get another view of just those, a speck by itself.
 """
 import math
 
@@ -52,14 +52,15 @@ def _views(ses):
     doc = DrawingDocument.from_dict(ses.doc)
     found = {v['id']: v for v in (ses.explode.plan or {}).get('variants') or []}
     count = sum(1 for row in doc.bom if row.get('shown', True))
-    whole = (found.get('parts') if count <= MOST else None) or found.get('all') or found.get('parts')
+    apart = count <= MOST and not any(row.get('sub') for row in doc.bom)
+    whole = (found.get('parts') if apart else None) or found.get('all') or found.get('parts')
     if whole is None or len(whole.get('paths') or []) < 2:
         return []
     keys, names = {}, names_apart(ses.step, doc, ses.explode.copy['names'])
     for name in set(names):
         keys[name] = bom_key_of(doc, name)
     every = {row.get('key') for row in doc.bom if row.get('shown', True)}
-    if count <= MOST:
+    if apart:
         return [{'variant': whole['id'], 'items': sorted(every), 'hide': [], 'label': LABEL, 'half': None}]
     own = [v for v in found.values() if str(v['id']).startswith('g:')]
     inside = {i for v in own for i in _solids(v)}

@@ -208,6 +208,10 @@ def refresh(doc, model_rows):
             row['boxes'] = new['boxes']         # where its parts sit: only while several rows share a description
         else:
             row.pop('boxes', None)
+        if new.get('sub'):
+            row['sub'] = True
+        else:
+            row.pop('sub', None)
         if new.get('mat_default'):
             row['mat_default'] = new['mat_default']
         else:

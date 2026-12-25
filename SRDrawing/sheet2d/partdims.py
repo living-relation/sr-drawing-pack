@@ -504,8 +504,9 @@ def round_notes(what, units, scale=None):
     return [n[:3] for n in _round_notes(what, units, scale)]
 
 
-def _round_notes(what, units, scale=None, el=None, props=None):
-    """`round_notes` with (kind, numbers, parts) of each as the engineer's own tolerance finds it, and what el holds on them."""
+def _round_notes(what, units, scale=None, el=None, props=None, basis=None):
+    """`round_notes` with (kind, numbers, parts) of each as the engineer's own tolerance finds it, and what el holds on them. basis:
+    the view's own, for telling which slot of the model a size is (ADR-295)."""
     out, size = [], {}
 
     def add(k, p, pts, r, times, words, parts=(('size', 'Size', False),)):
@@ -515,7 +516,7 @@ def _round_notes(what, units, scale=None, el=None, props=None):
         size.setdefault((round(s['w'], 2), round(s['l'], 2)), []).append(s)
     for _key, rows in sorted(size.items()):
         w, l = rows[0]['w'], rows[0]['l']       # the model's own: rounded once, when printed
-        add('slot', (w, l), [r['ends'][1] for r in rows], w / 2, _times(rows), lambda own: slot_text(own, w, l, units, props), SLOT_PARTS)
+        add('slot', (w, l), [r['ends'][1] for r in rows], w / 2, _times(rows), lambda own: slot_text(own, w, l, units, props, _slot_places(rows[0], basis)), SLOT_PARTS)
     size = {}
     for b in what['bosses']:
         size.setdefault(round(b['r'], 2), []).append(b)
@@ -525,15 +526,26 @@ def _round_notes(what, units, scale=None, el=None, props=None):
     seen = [g for g in what['radii'] if scale is None or g['r'] * scale >= MIN_ROUND]
     for g in seen[:MAX_ROUNDS]:
         add('radius', (g['r'], float(bool(g['inside']))), g['at'], 0.0, _times(g['at']), lambda own: '%s %s' % (
-            ownsize.sized(own, 'size', g['r'], units, props, 'R'), 'INSIDE' if g['inside'] else 'OUTSIDE'))
+            ownsize.sized(own, 'size', g['r'], units, props, 'R', kind='rad'), 'INSIDE' if g['inside'] else 'OUTSIDE'))
     return out
 
 
 SLOT_PARTS = (('size', 'Width', False), ('length', 'Length', False))
 
 
-def slot_text(own, w, l, units, props=None):
-    return 'SLOT %s X %s' % (ownsize.sized(own, 'size', w, units, props), ownsize.sized(own, 'length', l, units, props))
+def _slot_places(slot, basis):
+    """The tests of the two distances of a slot, its width and its length over the ends."""
+    (u1, v1), (u2, v2) = slot['ends']
+    run = math.hypot(u2 - u1, v2 - v1)
+    out = []
+    for (du, dv), size in ((((v1 - v2) / run, (u2 - u1) / run), slot['w']), (((u2 - u1) / run, (v2 - v1) / run), slot['l'])):
+        mid = slot['c'][0] * du + slot['c'][1] * dv
+        out.append(along(basis and [du * r + dv * u for r, u in zip(basis[1], basis[2])], mid - size / 2, mid + size / 2))
+    return out
+
+
+def slot_text(own, w, l, units, props=None, where=(None, None)):
+    return 'SLOT %s X %s' % tuple(ownsize.sized(own, part, v, units, props, where=at) for part, v, at in zip(('size', 'length'), (w, l), where))
 
 
 def _times(rows):
@@ -654,7 +666,7 @@ def _callouts(doc, sheet, parts):
     from .autodims import _text_box
     units = shown_units(doc.properties)
     jobs = [(el['id'], text, pts, r, place, size) for el, _v, place, what in parts
-            for text, pts, r, size in _round_notes(what, units, place['s'], el, doc.properties)]
+            for text, pts, r, size in _round_notes(what, units, place['s'], el, doc.properties, view_basis(place))]
     if not jobs:
         return {}
     holes = [(e.get('id'), e.get('x'), e.get('y'), len(e.get('extra') or ()), e.get('count')) for e in sheet['elements']
@@ -1426,7 +1438,7 @@ def undrawn_radii(doc):
     named = [float(t) for t in re.findall(r'(?<![A-Z0-9.])R ?(\d*\.?\d+)', _said(doc))]
     out = []
     for r, inside, n in rows:
-        text = float(num(r, units))
+        text = float(num(r, units, kind='rad'))
         if not any(abs(t - text) < 1e-6 for t in named) and not any(abs(g - r) <= STEP_TOL for g in given):
             out.append((float(r), bool(inside), int(n)))
     return out
@@ -1464,7 +1476,7 @@ def warnings(doc, faces=True):
     out += [text for text, _sheet, _view, _size in face_checks(doc, parts)] if faces else []
     for r, inside, n in undrawn_radii(doc):
         out.append('%sR%s %s has no view that looks straight at it: add a view square to it, or a note with the radius'
-                   % ('%dX ' % n if n > 1 else '', num(r, units), 'INSIDE' if inside else 'OUTSIDE'))
+                   % ('%dX ' % n if n > 1 else '', num(r, units, kind='rad'), 'INSIDE' if inside else 'OUTSIDE'))
     for el, _v, _p, _w in parts:
         for e in el.get('edits') or []:
             if not any(abs(i['value'] - e['at']) < 0.05 for i in ords[(el['id'], e['axis'])]):

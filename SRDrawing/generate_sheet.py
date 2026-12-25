@@ -32,8 +32,8 @@ def editor_script():
     return path if os.path.isfile(path) else None
 
 
-def component_rows(occurrences, records=()):
-    """One record per component. qty is how many times that part is placed, hidden ones and all: hiding a part in
+def component_rows(occurrences, records=(), by_file=True):
+    """One record per part or sub-assembly that sits in the design. qty is how many times that part is placed, hidden ones and all: hiding a part in
     Fusion never changes the BOM (SPEC, ADR-172), and a part of several bodies counts once, unless they
     are equal screws or the like (fusion_read.pieces).
 
@@ -42,14 +42,16 @@ def component_rows(occurrences, records=()):
     A placement with no description is skipped. Two components can carry one description (every screw of a kind does), so
     they are counted by Fusion's own id for each, 'comp'; which of them are one part is decided by the number
     (sheet2d.callouts, ADR-292). A read from before that has the description only. A bought part made of several components is one row, counted once for each time
-    the whole is placed; 'names' says which components it is (ADR-291).
+    the whole is placed; 'names' says which components it is (ADR-291). So is a sub-assembly that is its own file, with 'sub'
+    and in 'inside' the parts in it (ADR-317). by_file=False: every part of it a row instead, as drawings from before list them.
     """
+    from srdp_lifecycle.bom_list import one_row
     counts = {}
     order = []
     units, whole = {}, set()
     for r in records or ():
-        if r.get('holds'):
-            units[r.get('id')] = units[r.get('fusion_name') or r.get('name')] = r['holds']
+        if one_row(r) and (by_file or r.get('holds')):
+            units[r.get('id')] = units[r.get('fusion_name') or r.get('name')] = r.get('holds')
     parts = occurrences.get('parts')        # every placed part; a read from before ADR-172 has the visible bodies only
     if parts is not None:
         parts = parts + [p for p in occurrences.get('placements') or [] if not p.get('occ')][:1]    # bodies in the design itself
@@ -58,11 +60,12 @@ def component_rows(occurrences, records=()):
         path = path_steps(item.get('occ'))
         ids, boxes = item.get('ids') or [], item.get('boxes') or []
         at = next((i for i, step in enumerate(path) if (ids[i] if i < len(ids) else component_name(step)) in units), None)
+        inner, again = None, False
         if at is not None:
-            if tuple(path[:at + 1]) in whole:
-                continue
+            inner = {'names': [component_name(step) for step in path[at + 1:]], 'part': (ids or path)[-1]}
+            again = tuple(path[:at + 1]) in whole
             whole.add(tuple(path[:at + 1]))
-            item, ids, boxes = {'occ': path[at]}, ids[:at + 1], boxes[:at + 1]
+            item, ids = {'occ': path[at]}, ids[:at + 1]
         body = bodies.get(item.get('key')) or {}
         name = (component_name(item.get('occ') or '') or body.get('name') or '').strip()
         if not name:
@@ -74,17 +77,27 @@ def component_rows(occurrences, records=()):
             counts[key] = {'component_name': name, 'description': name, 'part_number': '', 'qty': 0}
             if comp:
                 counts[key]['comp'] = comp
-            if at is not None:
-                counts[key]['names'] = [name] + units.get(comp, units.get(name) or [])
-        counts[key]['qty'] += item.get('pieces') or 1
+            if inner:
+                holds = units.get(comp, units.get(name))
+                counts[key]['names'] = [name] + list(holds or [])
+                if holds is None:
+                    counts[key].update(sub=True, inside=[])
+        if inner:
+            names, inside = counts[key]['names'], counts[key].get('inside')
+            names += [n for n in dict.fromkeys(inner['names']) if n and n not in names]
+            if inside is not None and inner['part'] not in inside:
+                inside.append(inner['part'])
+        if not again:
+            counts[key]['qty'] += item.get('pieces') or 1
         if boxes and boxes[-1]:
             counts[key].setdefault('boxes', []).append(boxes[-1])
     return [counts[key] for key in order]
 
 
 def tipped(rows, tips):
-    """The rows with the leader tip found for each: on any of its components, where a row has several."""
-    found = [(row, next((tips[n] for n in _seen_as(row) if n in tips), None)) for row in rows]
+    """The rows with the leader tip found for each: on the component that shows most, where a row has several."""
+    seen = [(row, set(_seen_as(row))) for row in rows]
+    found = [(row, next((tip for n, tip in tips.items() if n in names), None)) for row, names in seen]
     return [dict(row, at=at) if at else row for row, at in found]
 
 
@@ -101,6 +114,7 @@ def with_part_numbers(rows, out_dir):
     records (taken from Fusion after the automatic numbering), matched by Fusion's id for the component (by its name in
     a read without ids, and then only when one component has it), by the N4 rule (part_numbers.bom_cells). A name like "FH-201_Flange_revA" gives the number and description where Fusion's
     fields are blank (part_numbers.with_name_fields), with or without that file."""
+    from srdp_lifecycle.bom_list import material_with
     from srdp_lifecycle.flow import load_work
     from srdp_lifecycle.hardware import read_name
     from srdp_lifecycle.part_numbers import bom_cells, with_name_fields
@@ -123,14 +137,17 @@ def with_part_numbers(rows, out_dir):
             cells = bom_cells(rec)
             row = dict(row, part_number=cells['pn'], description=cells['desc'] or row['description'],
                        mfr_pn=cells['mfr'], material=cells['mat'])
-            if rec.get('material_soft') and not cells['mat']:
+            if row.get('sub'):
+                inner = {i: bom_cells(by_id[i])['mat'] if i in by_id else '' for i in row.get('inside') or []}
+                row['material'] = material_with(rec, cells['mat'], inner)
+            elif rec.get('material_soft') and not cells['mat']:
                 row['mat_default'] = (rec.get('material') or '').strip()     # a weldment's cut list may use it (ADR-161)
         out.append(row)
     return out
 
 
-def model_bom_rows(out_dir, occurrences=None):
-    """The model's BOM component rows for the read folder: one per placed part, filled by the N4 rule. The one
+def model_bom_rows(out_dir, occurrences=None, by_file=True):
+    """The model's BOM component rows for the read folder: one per part or sub-assembly file in the design, filled by the N4 rule. The one
     source of BOM cells, for a new drawing and for refreshing an opened one (ADR-134). [] without a read."""
     if occurrences is None:
         path = os.path.join(out_dir, 'occurrences.json')
@@ -139,7 +156,7 @@ def model_bom_rows(out_dir, occurrences=None):
         with open(path, encoding='utf-8') as handle:
             occurrences = json.load(handle)
     from srdp_lifecycle.flow import load_work
-    return with_part_numbers(component_rows(occurrences, (load_work(out_dir) or {}).get('records')), out_dir)
+    return with_part_numbers(component_rows(occurrences, (load_work(out_dir) or {}).get('records'), by_file), out_dir)
 
 
 def description_of(name, number=''):
@@ -258,6 +275,7 @@ def build_drawing(out_dir, wait=None):
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'above_title', 'continue_sheets': True,
             'max_height': list_height,
         })['document']
+        doc.setdefault('properties', {})['bom_by_file'] = True      # ADR-317
     if wait:
         wait.say(waitpage.BALLOONS)
     if step:
