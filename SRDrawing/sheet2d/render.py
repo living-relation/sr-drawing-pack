@@ -64,13 +64,9 @@ def render_sheets(doc):
             if kind == 'view':
                 shown = resolved_view(doc, sheet, el)
                 caption = view_caption(shown, sheet_scale(doc, sheet))
-                if el.get('kind') == 'exploded' and (exploded_out_of_date(doc, el) or view_stale(el.get('geom'))):
-                    # Never old lines (ADR-114): blank with the warning until it is drawn from the new plan.
-                    draw_out_of_date(canvas, shown, caption, EXPLODE_OUT_OF_DATE)
-                    continue
-                if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el):
-                    # Never stale lines (ADR-114): blank with the warning until the parent's lines are redrawn.
-                    draw_out_of_date(canvas, shown, caption, OUT_OF_DATE)
+                old = out_of_date(doc, el)
+                if old:
+                    draw_out_of_date(canvas, shown, caption, old)
                     continue
                 geom = view_geometry(el.get('geom'))
                 if geom is not None and el.get('kind') == 'detail':
@@ -187,6 +183,16 @@ def draw_annotation(canvas, doc, sheet, el):
         draw_center_mark(canvas, float(el['x']), float(el['y']), _mark_radius(doc, sheet, el))
     elif kind == 'hole':
         draw_hole_callout(canvas, el, hole_callout_lines(el, doc.properties))
+
+def out_of_date(doc, el):
+    """The warning a view prints in place of its lines, or '': never old lines (ADR-114), blank until it is drawn from the
+    new plan or its parent's new lines."""
+    if el.get('kind') == 'exploded' and (exploded_out_of_date(doc, el) or view_stale(el.get('geom'))):
+        return EXPLODE_OUT_OF_DATE
+    if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el):
+        return OUT_OF_DATE
+    return ''
+
 
 def linked_out_of_date(doc, el):
     """True when a detail or section view's parent view has changed and its lines are not redrawn yet: the

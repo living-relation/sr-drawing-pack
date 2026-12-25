@@ -18,7 +18,7 @@ from sheet2d.formats import template_for
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
-from . import agent, arrange, docio, explode_panel, exports, first_explode, fusion_link, links, palette_panel, view_jobs
+from . import agent, arrange, bom_change, docio, explode_panel, exports, first_explode, fusion_link, links, palette_panel, view_jobs
 from .freeplace import free_centre
 
 UNDO_DEPTH = 50
@@ -55,7 +55,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while a Rebuild draws every view again (ADR-176): looking, not changing.
-LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
+LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
                      'open_vault_window', 'vault_items')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
@@ -106,6 +106,7 @@ class Session(object):
         self.model_read = folder if folder and os.path.isfile(os.path.join(folder, 'occurrences.json')) else None
         self.read_work = work if self.model_read else None
         self.bom_note = None
+        self.new_list = None     # the model's rows, when they hold a sub-assembly, for a drawing that still lists every part (ADR-317)
         self.metal_unread = None        # why the sheet metal facts of this drawing are not the model's now (ADR-270)
         self._open_doc(doc)
         self._follow_model()
@@ -143,10 +144,10 @@ class Session(object):
         before, was = self.doc, self.sheet_id
         self.doc = doc
         self.source, self.follows = dict(made_from[0]), made_from[1]
-        self._same_model()
         for key, geom in (lines or {}).items():
             if geom is not None:
                 register_view_geometry(key, geom)
+        self._same_model()
         self.dirty = True
         doc = copy.deepcopy(doc)
         for sheet in doc['sheets']:                 # from before its lines came in: they are here now
@@ -187,6 +188,10 @@ class Session(object):
         from sheet2d.drawingfile import model_fingerprint
         recorded = (self.source or {}).get('model_sha256')
         if recorded and self.model_changed(bytes_only=True) and not self.model_changed():
+            from sheet2d.exploded import same_model_again
+            doc = DrawingDocument.from_dict(copy.deepcopy(self.doc))
+            if same_model_again(doc, doc.properties.get(explode_panel.STATES) or [], self.source['step_sha256'], self._fingerprint['sha']):
+                self.doc = doc.to_dict()
             self.source = {'step_name': os.path.basename(self.step), 'step_sha256': self._fingerprint['sha'],
                            'model_sha256': model_fingerprint(self.step)}
 
@@ -388,11 +393,16 @@ class Session(object):
                                     os.path.normcase(os.path.abspath((self.read_work or {}).get('drawing') or read)))
         return made_here or bool(pn and pn == drawing_number(read))
 
+    def _list_waits(self):
+        """True while the drawing lists every part and the model has sub-assemblies that are files of their own."""
+        return bool(self.new_list and not self.doc['properties'].get(bom_change.TAKEN))
+
     def _refresh_bom(self):
         """Refresh every locked BOM cell from the model when this drawing belongs to the Fusion read beside it
         (same part number, or the drawing was made in that read). Typed MFR P/N stay; added, changed and removed
-        rows are flagged. Not an undo step: the BOM always follows the model."""
-        self.bom_note = None
+        rows are flagged. Not an undo step: the BOM always follows the model. A drawing that lists every part of its
+        sub-assemblies keeps doing so until the engineer takes the new list (ADR-317)."""
+        self.bom_note = self.new_list = None
         read = self.model_read
         if not read or not self.doc.get('bom'):
             return None      # no model beside it, or a part drawing (no BOM, ADR-121)
@@ -402,6 +412,9 @@ class Session(object):
         rows = model_bom_rows(read)
         if not rows:
             return None
+        self.new_list = rows if any(row.get('sub') for row in rows) else None
+        if self._list_waits():
+            rows = model_bom_rows(read, by_file=False)
         out = execute(self.doc, 'refresh_bom', {'components': rows})
         report = out['result']
         model = 'unknown'
@@ -1107,6 +1120,15 @@ class Session(object):
             return execute(copy.deepcopy(self.doc), name, self._engine_args(name, a))['result']
         if name == 'rebuild':
             return self.rebuild.start()
+        if name in ('bom_offer', 'take_bom'):
+            if not self._list_waits():
+                raise ValueError('the parts list goes by files already')
+            if name == 'bom_offer':
+                return bom_change.offer(self.doc, self.new_list)
+            got = self._edit(lambda d: bom_change.take(d, self.new_list, self.step, self._bubble_spot))
+            if self.sheet_id not in [s['id'] for s in self.doc['sheets']]:
+                self.sheet_id = self.doc['sheets'][0]['id']     # a BOM sheet left empty is gone
+            return got
         if name == 'update_views':
             return self._update_views()
         if name == 'set_customer':
@@ -1361,7 +1383,7 @@ class Session(object):
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion, then click Rebuild')
-        from .sheetchecks import on_blocks, overlap_stops, vault_stops
+        from .sheetchecks import blank_views, on_blocks, overlap_stops, vault_stops
         stops = vault_stops(DrawingDocument.from_dict(self.doc))
         if stops:       # Daniel 2026-12-23: no part goes to the vault without a number (ADR-227)
             raise ValueError('Not saved to the vault: %s.' % '; '.join(stops))
@@ -1390,6 +1412,10 @@ class Session(object):
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
             raise ValueError('Not saved to the vault: %s' % '; '.join(lost))
+        blank = [line for _sheet, _el, line in blank_views(d)]
+        if blank:
+            raise ValueError('Not saved to the vault: %s. Wait until it is drawn again. If it stays, click Rebuild, or delete the view.'
+                             % '; '.join(blank))
         over = overlap_stops(on_blocks(d))      # rev A fills the rev table's empty row, so the table stays as tall
         if over:
             raise ValueError('Not saved to the vault: %s.' % over[0])    # handbuilt-cad DRAWING-RULES 13a (ADR-289)
@@ -1927,6 +1953,7 @@ class Session(object):
         from sheet2d.bomlink import review_list
         scene['bom_review'] = review_list(DrawingDocument.from_dict(self.doc))
         scene['bom_note'] = self.bom_note
+        scene['bom_waits'] = self._list_waits()
         from sheet2d.sheetmetal import summary
         scene['sheet_metal'] = summary(self.doc.get('properties'), DrawingDocument.from_dict(self.doc))
         scene['model_views'] = self.panel.summary(self.doc)
