@@ -5862,13 +5862,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   on the view label". Here the editor only offered ratios already. But a sheet with no scale printed a dash, the engine took words such as AS SHOWN, and exploded views were each as large as fitted, so the box of
   such a sheet showed the first sheet's scale, which no view on it had.
 - Decision:
-  - Every sheet's SCALE box prints a ratio: the sheet's own scale, else sheet 1's, else 1:1. Words, NTS and the like are refused when set.
+  - Every sheet's SCALE box prints a ratio: the sheet's own scale; else its first view's when every view on it has its own; else sheet 1's; else 1:1. Words, NTS and the like are refused when set.
   - Any view at another scale prints `SCALE n:n` under it. No view says that it is not to scale.
-  - Exploded views on a sheet of their own share one standard scale, the largest they all fit at, and the box prints it. (handbuilt-cad has this for its install step sheets, its own pick.)
+  - Two exploded views on one sheet stay as large as each fits (ADR-205): the box prints the first one's scale, and the other prints its own. Kept difference: handbuilt-cad gives the install steps on one sheet one
+    scale (its own pick). Those show one machine step by step. Here two views on a sheet are two different subassemblies; tried at one scale, the smaller one shrank to a third and its balloons ran together.
   - A sheet with one view only: that view's scale is the sheet's, for an exploded view and a flat pattern too. Before, only for a front, top or side view (ADR-209).
   - A sheet with tables only follows sheet 1's scale, also when that changes later (handbuilt-cad's pick).
   - Checks says which view got another scale with the last Rebuild, from what to what, until the engineer gives it another scale or closes the editor.
-- A drawing saved before this keeps what its box printed until Rebuild, Update views or a change of that scale (ADR-330). Its exploded views keep their scales, each under its view; they get one scale when a Rebuild lays them
-  out again.
+- A drawing saved before this keeps what its box printed until Rebuild, Update views or a change of that scale (ADR-330). The box of a sheet with two exploded views then goes from sheet 1's scale to the first view's.
 - Tests: `tests/test_sheet_scale.py`, `tests/test_first_explode.py`, `tests/test_view_labels_tolerances.py`.
-- Reopen if: exploded views of very different size on one sheet get too small to read.
+- Reopen if: engineers want one scale for all exploded views of a sheet, or SR Drawing gets install step sheets.

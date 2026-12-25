@@ -80,3 +80,23 @@ def test_what_a_rebuild_did_to_the_scales_is_told_apart(two):
     doc = _view(_view(two, 's2', 'a'), 's2', 'b')
     now = links.set_view_scale(doc, 'a', '1:2')[0]
     assert links.rescaled(doc, now) == {'a': ('1:1', '1:2')} and links.rescaled(now, now) == {}
+
+
+def test_a_sheet_whose_views_all_have_their_own_scale_takes_the_first_ones(two):
+    """Two exploded views of a drawing from before ADR-332: the box said sheet 1's scale, which neither was drawn at."""
+    doc = _go(two, 'set_title', field='scale', value='1:4')
+    doc = _view(_view(doc, 's2', 'a', scale='1:2'), 's2', 'b', scale='1:5')
+    assert (_box(doc, 's1'), _box(doc, 's2')) == ('1:4', '1:2')
+    assert [execute(doc, 'view_caption', {'id': v})['result']['caption'][-1:] for v in 'ab'] == [[], ['SCALE 1:5']]
+
+
+def test_checks_names_a_view_a_rebuild_drew_at_another_scale(two, monkeypatch):
+    from drawing_editor.session import Session
+    ses = Session(_view(_view(two, 's2', 'a'), 's2', 'b'))
+    was = ses.doc
+    ses.doc = links.set_view_scale(was, 'a', '1:2')[0]
+    ses.rescaled = links.rescaled(was, ses.doc)
+    lines = [c['text'] for c in ses.scene()['sheet_checks'] if 'last Rebuild' in c['text']]
+    assert len(lines) == 1 and 'from scale 1:1 to 1:2' in lines[0]
+    ses.command('set_view_scale', {'id': 'a', 'scale': '1:1'})
+    assert not [c for c in ses.scene()['sheet_checks'] if 'last Rebuild' in c['text']]
