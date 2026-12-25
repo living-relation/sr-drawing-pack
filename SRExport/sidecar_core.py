@@ -268,7 +268,7 @@ def hole_callout(h):
     depth = h.get('depth') or {}
     thr = h.get('thread')
     if thr:
-        td = (thr.get('tap_drill') or {}).get('diameter_mm')
+        td = h.get('diameter_mm')               # as modeled, never the thread table's drill (ADR-301)
         if td:
             parts.append(pre + '\u00d8' + _fmt(td) + (' \u21a7' + _fmt(depth['value_mm']) if depth.get('value_mm') else
                                                        ' THRU' if depth.get('kind') == 'through_all' else ''))
