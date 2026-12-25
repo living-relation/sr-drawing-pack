@@ -345,27 +345,32 @@ def rows(view, el):
 
 
 def draw_rows(sh, view, el, mid, s, units, props=None, pick=False):
-    """Draw the hole places of a view with its middle at `mid` on the sheet at scale s. Returns [(axis, item, text shape)]."""
-    from . import ownsize
-    from .canvas import DIM_GAP
+    """Draw the hole places of a view with its middle at `mid` on the sheet at scale s, each line from the farthest hole it places
+    (`ordlines`). Returns [(axis, item, text shape)]."""
+    from . import ordlines, ownsize
     from .flatsheet import ORD_H, ORD_OFF, ORD_STEP, spread
     from .font import text_width_mm
-    from .partdims import _row_text
+    from .partdims import SAME, _row_text
     e = _axes(view['aux']['turn'])
     u0, u1, v0, v1 = _box(view)
     c = ((u0 + u1) / 2, (v0 + v1) / 2)
-    low = [min((p[0] - c[0]) * q[0] + (p[1] - c[1]) * q[1] for loop in view['aux']['loops'] for p in loop) * s for q in e]
+    turned = lambda p: tuple(p[0] * q[0] + p[1] * q[1] for q in e)          # along the face's own edges
+    loops, centre = [[turned(p) for p in loop] for loop in view['aux']['loops']], turned(c)
+    low = [min((p[k] - centre[k]) * s for loop in loops for p in loop) for k in (0, 1)]
+    edges = ordlines.Edges([{'pts': loop, 'closed': True} for loop in loops], max(u1 - u0, v1 - v0))
     turn, hits = view['aux']['turn'], []
     for k, (axis, items) in enumerate(sorted(rows(view, el).items())):
         on = lambda a, b: tuple(mid[i] + (a * e[k][i] + b * e[1 - k][i]) for i in (0, 1))      # a: along the row, b: across it
         items = [i for i in items if not i['hidden']]
-        edge = low[1 - k]
-        at = edge - ORD_OFF
+        at = low[1 - k] - ORD_OFF
         where = [low[k] + i['along'] * s for i in items]
-        for item, a, pos in zip(items, where, spread(where, ORD_STEP)):
+        for item, pos in zip(items, spread(where, ORD_STEP)):
             text = ' '.join(t for t in reversed(_row_text(item, units, props)) if t)
             wide, half = text_width_mm(text, ORD_H), ORD_STEP / 2
-            sh.pl([on(a, edge - DIM_GAP), on(a, at + 5.0), on(pos, at + 1.5), on(pos, at)], 'dim')
+            mine = [h[1 - k] for h in map(turned, el['holes']) if item['value'] > 0 and abs(h[k] - item['at']) < 2 * SAME]
+            ordlines.draw(sh, lambda p, q: on((p - centre[k]) * s, (q - centre[1 - k]) * s), edges, k, item['at'],
+                          max(mine) if mine else min(p[1 - k] for loop in loops for p in loop if abs(p[k] - item['at']) < 2 * SAME),
+                          (at + 5.0) / s + centre[1 - k], s, bool(mine), [on(pos, at + 1.5), on(pos, at)])
             rot, end = turn + (90 if axis == 'u' else 0), 'right'
             if rot > 90 + 1e-6:
                 rot, end = rot - 180, 'left'
@@ -380,12 +385,14 @@ def draw_rows(sh, view, el, mid, s, units, props=None, pick=False):
 def _row_shapes(view, el, mid, s, units, props):
     """(the texts, the lines from the face to them) of its hole places as convex shapes."""
     from .canvas import Sheet
-    sheet, texts, lines = Sheet(), [], {}
-    for axis, _item, shape in draw_rows(sheet, view, el, mid, s, units, props):
-        texts.append(shape)
-        lines.setdefault(axis, []).append(len(texts) - 1)
-    drawn = [item[1] for item in sheet.items if item[0] == 'pl']
-    return texts, [_hull([p for n in which for p in drawn[n]]) for which in lines.values()]
+    sheet, lines = Sheet(), {}
+    hits, n = draw_rows(sheet, view, el, mid, s, units, props), 0
+    for item in sheet.items:
+        if item[0] == 'pl':
+            lines.setdefault(hits[n][0], []).extend(item[1])
+        else:               # its number ends one ordinate
+            n += 1
+    return [shape for _axis, _item, shape in hits], [_hull(pts) for pts in lines.values()]
 
 
 def middle(el):

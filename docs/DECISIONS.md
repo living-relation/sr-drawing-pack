@@ -5483,7 +5483,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 ## ADR-308: Slots and cut-outs of a sheet metal part are called out and placed on the flat pattern as one thing each (2026-12-24, handbuilt-cad rule 81a, its PR 238; adds to ADR-304, changes ADR-158)
 - Context: on the flat pattern sheet a slot was placed by the middles of both round ends beside its overall length, which says its length twice. A rectangle had four edge locations and no callout.
 - Decision:
-  - Slot: `2X SLOT 6.0 X 20.0 OVERALL THRU`. Rectangle: `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, wide across the sheet, with `R2.0 CORNERS` for four equal rounded corners. Both are placed by their
+  - (A rectangle is now its four sides and one radius: ADR-324.) Slot: `2X SLOT 6.0 X 20.0 OVERALL THRU`. Rectangle: `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, wide across the sheet, with `R2.0 CORNERS` for four equal rounded corners. Both are placed by their
     centre, with a centre mark there. A turned one gets a second line with its angle to horizontal.
   - Any other shape: ordinates to its corners (a rounded one as if sharp) and arc centres, and one radius callout for each size, counted over the sheet. No word says what a cut-out is for.
   - A side that is no arc and no straight line cannot be sized: `CUTOUT THRU, CURVED SIDE PER 3D MODEL`, how far it reaches, and a line in Checks.
@@ -5662,3 +5662,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   https://www.mcgill.ca/engineeringdesign/node/639 (they should not cross dimension lines), both as cited by handbuilt-cad.
 - Tests: `tests/test_dimension_style.py`.
 - Reopen if: Checks lists a crossing nobody minds.
+
+## ADR-324: Every location line runs to its feature; a rectangle cut-out is its four sides and one radius (2026-12-24, handbuilt-cad de57dc1c2150, rules 62a, 81a, 84, 98, its PR 244; changes ADR-158, ADR-160, ADR-308)
+- Context: location lines started at the edge of the view, so nobody could see which feature they were for. A rectangle cut-out had a note with its width and height. Daniel (in handbuilt-cad's decisions): "Why do
+  all of these dimension lines go nowhere how am I supposed to tell what they are dimensioning? And why is the cutout using a regular note when it should show dimension lines for all four sides and one radius
+  dimension for the corners".
+- Decision:
+  - A location line starts at the centre mark of its hole, or 1 mm off the edge it gives, and runs out to its number. Features at one place share one line from the farthest one. On the part views, the flat
+    pattern and a view square to an angled face.
+  - A line stops 0.8 mm on either side of other words. Words first look for a place clear of the lines.
+  - On the flat pattern a number goes above or to the right when its line there runs over much less of the part.
+  - A rectangle cut-out: its four sides from 0,0 and one radius callout for its corners. This replaces ADR-308's `CUTOUT W WIDE X H HIGH` and its centre. A slot keeps its one callout and its centre.
+  - A notch or relief is given once, by its sides from 0,0 (rule 84). Each sheet's SCALE box is for its own views (rule 98). Both were so already; tests now hold them.
+- Every size still comes from the model (ADR-318, ADR-319); a line only shows where it belongs.
+- An older drawing keeps its lines until its next issue (`lines_to_features`, `cuts`).
+- Not copied:
+  - handbuilt-cad bends a leader back over its own feature. Ours are straight, so the words move or the line stops at them.
+  - Its warning for a dated rev log row nobody approved (rule 57, e1df248dab78). Here a row's date is no input: New Rev writes a draft date, the vault's PDF leaves it blank, and only the approval fills it
+    (ADR-148, ADR-306). The warning would show on every open rev and ask for nothing.
+- Read for this: https://web.mae.ufl.edu/designlab/Lab%20Assignments/EML2322L%20Dimensioning%20Rules.pdf, https://www.mcgill.ca/engineeringdesign/node/639 and
+  https://www.javelin-tech.com/blog/2017/11/solidworks-extension-lines/, as cited by handbuilt-cad.
+- Tests: `tests/test_ordinate_lines.py`, `tests/test_flat_cutouts.py`, `tests/test_unfold.py`.
+- Reopen if: the lines over a crowded part make it harder to read, or a rev log date can be typed by hand.
