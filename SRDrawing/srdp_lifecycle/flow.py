@@ -456,6 +456,11 @@ OPEN_ROOT = 'vault-work'
 VIEW_ONLY = 'view_only'         # a drawing's property: opened without a check-out, so it never goes to the vault (ADR-303)
 
 
+def is_released(seen):
+    """True for a drawing opened view only that is a released rev, not saved work."""
+    return bool(seen) and seen.get('which') == 'released' and bool(seen.get('rev'))
+
+
 def ask_vault(client, part_number, which=''):
     """Open from vault, first half: sparkCAD's answer for the item, with 'view_only' in it. {} when it is checked out to the
     engineer: they get their saved work, to change (ADR-202). Else it can only be looked at (ADR-303): the released rev, or

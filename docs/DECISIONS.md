@@ -1916,6 +1916,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Out of date (ADR-114): a new plan, direction or display draws the view again; a changed model (another STEP
     fingerprint) leaves it blank with "Out of date: model or explode plan changed" until the editor's planner runs
     on the new copy, then `replan_exploded` gives every such view the new plan of its variant (hand lines stay).
+    Since 2026-12-25 it is blank only when the other views show another model than it does. After one Undo of a Rebuild every
+    view shows the earlier model again, this one too (it came back empty in work Fusion); Checks still says that the model changed.
   - Phase 2 (later) edits the same plan the drawing keeps and also writes sparkCAD's explode file. ADR-108 said Phase
     3 reads that file. It is made by the same planner from the same kind of copy, so it holds the same steps by
     construction, but a drawing made from Fusion has no vault copy yet and its part ids are the server's, not the
@@ -2070,7 +2072,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Since 2026-12-25 (found in work Fusion on ASY-0029 and ASY-0052: one block moved 25 mm, Rebuild, and its balloon's arrow stayed where the block had been): a balloon goes by its part, not by
   a spot. Its record keeps the part's place in the file and a point on it, and both can change with the model. So each time a view gets new lines, in an exploded view when its new plan is
   drawn, `partpick.rejoin` looks which part is under each arrow. One that is not on its own BOM item goes to that item's best spot. Its bubble, when the program placed it, goes
-  along to a free spot, and so does one that a part now covers; a bubble the engineer placed stays. All in the Rebuild's one undo step. A part that does not show in the view any more: a line in Checks, never a silent arrow.
+  along to a free spot, and so does one that a part now covers; a bubble the engineer placed or dragged keeps its distance from its arrow, and takes a free spot only when a part or the
+  edge of the paper is there. The picture of the parts is centred on what shows: before, one end of an exploded view could be cut off it and count as free paper. All in the Rebuild's one undo step. A part that does not show in the view any more: a line in Checks, never a silent arrow.
   Tests: `tests/test_balloons_follow_parts.py`.
 
 ## ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD (2026-12-12, Daniel; replaces ADR-130 and ADR-128's view-only mode)
@@ -5160,7 +5163,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A part whose Fusion file was deleted (34 screws in a real enclosure) stops SR Drawing before anything is read, with each such part, how many and in which
     assembly. Fusion refuses the list of all placements of such a design, and a BOM without them would be wrong. SR Export still writes the model files, but
     no BOM, and says so. The test: walk `occurrences` level by level; a placement whose `component` raises is one (`lost_parts.py`, a copy in each add-in).
-  - Checks says when a balloon's line runs over the parts list (with the balloon's number) or through another balloon. On the 1,007-solid machine two lines did and nothing said so.
+  - Checks in the editor says when a balloon's line runs over the BOM table, another balloon or another balloon's line, and
+    follows a drag (2026-12-25; it was only in the layout check of the generated drawing). On the
+    1,007-solid machine two lines did and nothing said so. It never stops the save.
+  - A component that holds parts is an assembly, whatever its name says (2026-12-25): "... ONE SCREW" was taken for a screw as a whole, got no number and the
+    save stopped. The word spacer alone no longer makes a part bought: shops make those. A maker's number still does.
 - Limits: a machine with 40 balloons or more on the first sheet is still crowded; the exploded sheets carry the detail (ADR-205). SR Fastener does not check for deleted parts yet (BACKLOG).
 - Rejected: the size views on the first BOM sheet (handbuilt-cad rule 13c, off by default there): the shorter list gives most of the room and keeps the views together.
 - Tests: `tests/test_assembly_balloons.py`, `tests/test_big_assemblies.py`, `tests/test_same_description.py`, `tests/test_lost_parts.py`, `tests/addins/srexport/test_sidecar.py`.
@@ -5183,6 +5190,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Save to vault stops, not warns, when the design changed since the read, when it was changed during the read, when an undo went back before the last Rebuild, when nobody can say which model the
     views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
 - How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed.
+  - A question in Fusion stops SR Tools too, so no answer comes. The editor then says to look in Fusion and goes on waiting; it says that
+    Fusion is not open only when nobody listens (2026-12-25).
 - Rejected: rebuilding by itself after a save (the drawing would change under the engineer's hands); reading the saved file from the hub (unsaved changes would be missing, and it is slow); a
   second reader for the editor (two paths for one result).
 - Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed.
@@ -5391,6 +5400,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - View only means changes stay on screen. The drawing: Save to vault and Rebuild are refused, Save as keeps a copy. The mark is part of the drawing, so its copies are refused too.
     The model: every save over the file is stopped, the prompt on closing too; Save As makes a file of the engineer's own. The status bar and the strip say it.
   - The files brought down only to look at go when the editor closes.
+  - A released rev opened to look at does not print DRAFT, NOT RELEASED, on screen or in Export PDF, and shows sparkCAD's rev and approval date (2026-12-25, seen in work Fusion). The mark is back with the first change and on every
+    copy (changes ADR-139 for this case). Saved work that is not released keeps the mark.
   - A check-out made afterwards does not lift it: it is opened from the vault again. A model opened from Fusion's own panel keeps ADR-219 (check out, then save).
   - The model is the engineers' own Fusion file, at the version the vault's copy was read from. Each save now notes that version. An item saved before opens at the newest version,
     and the window says so. It also says when Fusion's newest version is newer than the vault's.
@@ -5468,7 +5479,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     printed part. Our engine still writes no DXF (ADR-127).
   - The process note picks which one, once the engineer has filled it in or accepted the suggestion. Save to vault shows "Made with this save" or "Not needed"; the engineer can always change it. "Coming later" and "Add file" are gone.
   - A part that is bent, cut or printed never goes without its file silently: the window says so in red, and so it does when the process note is empty.
-  - A needed file that is missing stops the save with the reason and what to do. So does a file changed after Fusion wrote it, or one from another model than the STEP.
+  - A needed file that is missing stops the save with the reason and what to do, and Checks names it before that. A file changed after Fusion wrote it, or one from another model than the STEP, stops it too.
+  - Rebuild says when a shop file is new or gone, also when the shape stayed the same (seen in work Fusion 2026-12-25).
   - A plate with a countersink, a pocket or an engraving has no single outline. The engineer draws a sketch named "Cut file" in the model and Fusion writes that one. It goes before
     every other source, also a flat pattern. A sketch that lost its link to the model is refused.
   - A plate's outline needs a sketch, which Fusion takes back at once inside a transaction (tried in work Fusion 2026-12-24: design, timeline and Undo unchanged). It is always the side seen from

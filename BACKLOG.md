@@ -1,7 +1,7 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-None open.
+- **K9 Hidden command for the cut file:** after a click on SR Drawing, Fusion shows a just saved flat or bent part as changed, so the engineer saves again for nothing. The way that leaves no mark runs a hidden command in Fusion (no button, window or message), and ADR-072 allows no second command without Daniel's OK. a) ⭐ allow this one hidden command · b) keep the helper sketch and run Fusion's own Undo (it could undo the engineer's own last step) · c) leave the false "changed" mark. (2026-12-25; first being tried with SR Drawing's one existing command, which would need no answer.)
 
 ## Queue
 
@@ -358,16 +358,11 @@ None open.
 - 2026-12-24 (Later, ADR-299, 300, 312): SR Fastener's hole reading, order note and closest PEM size passed in work Fusion (`dev/srfastener/fusion_hole_smoke.py`, `fusion_look.py`). Two faults found there are fixed: blind holes with a drill tip, and the far nut between stacked plates. Not tried: picks with the real mouse (the PC was locked). Kept: starting another Fusion command while the dialog has a pick inserts the part, as Fusion's own commands do.
 - 2026-12-24 (go-live thread): Slanted hole views (VIEW A, ADR-286, and the "model changed" line after Undo of Update views) are built and were checked in work Fusion, then taken out of the integration branch by a revert until handbuilt-cad's final rule 21c (sizes only in a view square to the hole, never on an oval). To bring them back: revert that revert ("Take the slanted hole views back out"). Kept branch: living-relation/slant-views-1224.
 - 2026-12-24 (Next, ADR-319): SR Drawing puts the callout of an outside thread on the drawing itself. Now Checks asks the engineer for a note.
-- 2026-12-24 (Next, ADR-311): to look at in work Fusion, with new scratch designs.
-  1. A flat plate cut square through, saved in Fusion, process note LASER CUT: the DXF goes along, and after the click Fusion does not mark the just saved design as changed. (Passed in work Fusion
-     2026-12-24 with `dev/shop_files_trial.py`, in an unsaved design: right size, single lines, and the temporary sketch left the design, the timeline and Undo as they were.)
-  2. A sheet metal part with a flat pattern: the DXF is the flat pattern. Without one: the window says to make it.
-  3. A plate with a countersink or a pocket: Save to vault stops and says to draw a sketch named "Cut file". With that sketch, after Rebuild: its DXF goes along. Try one with an engraved text too.
-  4. A printed part (MJF): the 3MF opens, is not sliced and holds the one body. Several bodies with one hidden: the reason shows.
-  5. Not needed on a cut part, and an empty process note (which also stops the save, ADR-301): the red line shows. A milled part: "None: this part is made from the STEP".
-  6. Save to vault to the test server: the DXF or 3MF arrives, with the STEP it was made from.
-  7. Change the DXF in the work folder by hand before Save to vault: the save is refused and says the file was changed after Fusion wrote it.
-  8. Several steps (ADR-314): a plate ticked LASER CUT and CNC MILLED gets its DXF, a print that is also milled its 3MF, and a bent part with CNC MILLED added keeps its flat pattern.
+- 2026-12-25 (Next, ADR-311): the shop files passed in work Fusion with real saves to the test server (flat plate, bent part, "Cut file" sketch, print, changed by hand, several steps). Left to look at:
+  1. A flat plate cut square through, just saved: a click on SR Drawing does not mark it as changed (it did; `dev/shop_mark_trial.py` tries the ways).
+  2. Rebuild after drawing the "Cut file" sketch says that the cut file is new, and Checks names a missing one.
+  3. "Not needed" on a cut part: the red line shows, the save goes through, and the approver sees it.
+- 2026-12-25 (Next, ADR-311): in the DXF Fusion writes of a flat pattern, round holes can carry mirrored X values plus a direction code (extrusion 0, 0, -1). That is correct DXF, but a cutting program that ignores the code puts the holes off the part. Open one (with holes) in the laser's and the router's own software before the first real cut. We don't rewrite Fusion's file (ADR-127).
 - 2026-12-24 (ADR-298): a part added in the middle of the assembly gets the next free item number and stands in the middle of the BOM table (1, 6, 2, 3). Look whether it should stand last.
 - 2026-12-24 (Next, ADR-291): the pieces of a bought part made of several components move apart in an exploded view that takes every part off. Keep them together: one move for all solids under the bought part's node in the assembly tree (`explode_panel.whole` does this for sub-assemblies since ADR-317: add these rows, and let the first exploded view use it).
 - 2026-12-24 (seen on a 432-solid cabinet): extrusions with many close edges print as solid black bars at 1:10 and 1:20. Thin out lines closer than the pen on paper, or leave out inner edges of a profile below a size.

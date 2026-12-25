@@ -69,6 +69,8 @@ READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while a Rebuild draws every view again (ADR-176): looking, not changing.
 LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
                      'open_vault_window', 'vault_items', 'model_opening')
+NOTHING_NEW = 'Nothing changed in the model.'
+SKETCH_NEW = 'The "Cut file" sketch changed.'       # the shape did not (ADR-319)
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
@@ -195,6 +197,33 @@ class Session(object):
         from srdp_lifecycle.flow import VIEW_ONLY
         return (self.doc.get('properties') or {}).get(VIEW_ONLY) or {}
 
+    @staticmethod
+    def _as_released(doc, client):
+        """A released rev opened to look at says what sparkCAD says: its rev and its approval date in the rev table, and not
+        DRAFT, NOT RELEASED. Saved work that is not released stays as it is."""
+        from srdp_lifecycle import flow, vault_client
+        seen = doc['properties'][flow.VIEW_ONLY]
+        if not flow.is_released(seen):
+            return doc
+        doc = dict(doc, draft=None, properties=dict(doc['properties'], rev=seen['rev']))
+        try:
+            dates = client.release_dates(seen['number'])
+        except vault_client.VaultError:
+            return doc              # the date in the table stays New rev's
+        for row in doc.get('revlog') or []:
+            if row.get('draft') and row.get('rev') in dates:
+                doc = execute(doc, 'approve_rev', {'rev': row['rev'], 'date': dates[row['rev']]})['document']
+        return doc
+
+    def _shows_released(self):
+        """True while the drawing on screen is a released rev just as sparkCAD has it. A change or a copy is a draft."""
+        from srdp_lifecycle.flow import is_released
+        return is_released(self.view_only()) and self.doc.get('draft') is None
+
+    def _draft_again(self):
+        if self._shows_released():
+            self.doc = dict(self.doc, draft=1)
+
     def _look_only(self):
         from srdp_lifecycle.checkout import look_only
         return look_only(self.view_only()) if self.view_only() else ''
@@ -261,15 +290,26 @@ class Session(object):
         from generate_sheet import _belongs, start_step_copy
         if (self.path or '') != drawing or self.view_only():
             return {'problem': 'Another drawing was opened meanwhile. Click Rebuild again.'}
-        before, made_from = copy.deepcopy(self.doc), copy.deepcopy(self._made_from())
+        before, made_from, shop = copy.deepcopy(self.doc), copy.deepcopy(self._made_from()), self._shop()
         if self.path:
             _belongs(folder, self.path)
         if not self.new_read(folder, self.path):
             return {'problem': 'The model from Fusion could not be read. Click Rebuild again.'}
         start_step_copy(folder)
-        said = self._rebuild_step(before, made_from)
+        said = [self._rebuild_step(before, made_from), self._shop_news(shop)]
         self._look_at_rev()
-        return {'said': said}
+        return {'said': ' '.join(t for t in said if t and not (t in (NOTHING_NEW, SKETCH_NEW) and said[1]))}
+
+    def _shop_news(self, was):
+        """What this read did for the part's shop file, when that is news (ADR-311): a sketch named "Cut file" changes nothing
+        in the shape, so the rest of the drawing has nothing to say about it."""
+        from srdp_lifecycle.shopfiles import LABELS
+        now, was = self._shop() or {}, was or {}
+        if not now.get('role') or [now[k] for k in ('role', 'from', 'problem')] == [was.get(k) for k in ('role', 'from', 'problem')]:
+            return ''
+        if now['problem']:
+            return '%s is missing now: see Checks.' % LABELS[now['role']]
+        return 'New: %s, %s.' % (LABELS[now['role']], now['from']) if now['from'] else ''
 
     def catch_up(self):
         """Rebuild without a new read from Fusion: what the last read still has to bring in. Returns what was done, or ''."""
@@ -288,7 +328,7 @@ class Session(object):
             self._keep(before, None, made_from)
             self.join, self.rebuild_from = True, before
             if not said:
-                said = ['The properties follow the model.']
+                said = ['The properties follow the model.' if not self._same_drawing(before, self.doc, 'cut_sketch') else SKETCH_NEW]
         if self.model_changed() or self.model_unknown() or self.views_old() or self.outside():
             try:
                 self._update_views()
@@ -297,12 +337,12 @@ class Session(object):
                 raise
         else:
             self.join = False
-            said = said or ['Nothing changed in the model.']
+            said = said or [NOTHING_NEW]
         return ' '.join(said)
 
     @staticmethod
-    def _same_drawing(one, other):
-        a, b = [dict(d, properties={k: v for k, v in d['properties'].items() if k != 'design'}) for d in (one, other)]
+    def _same_drawing(one, other, *but):
+        a, b = [dict(d, properties={k: v for k, v in d['properties'].items() if k not in ('design',) + but}) for d in (one, other)]
         return a == b
 
     def _keep(self, doc, lines, made_from):
@@ -609,20 +649,19 @@ class Session(object):
         self.dirty = True
 
     def balloons_back(self, doc, vid, found):
-        """Balloons whose part is elsewhere in view `vid` now, back on it. The bubble of an automatic one that moved, or that is on a
-        part now, takes a free spot beside it."""
+        """Balloons whose part is elsewhere in view `vid` now, back on it, those partpick.rejoin says with their bubble on a free spot."""
         from sheet2d.partpick import put_back
         drawing = DrawingDocument.from_dict(doc)
         put_back(drawing, vid, found)
         return self._bubbles_clear(drawing.to_dict(), vid, found.get('', ()))
 
     def _bubbles_clear(self, doc, vid, ids):
-        """The automatic balloons `ids` of view `vid`, each with its bubble on a free spot near its part."""
+        """The balloons `ids` of view `vid`, each with its bubble on a free spot near its part."""
         from sheet2d.canvas import balloon_radius
         from sheet2d.model import item_of
         from sheet2d.partpick import balloon_tip
         sheet, el = links.find_view(doc, vid)
-        for b in [b for b in sheet['elements'] if b.get('type') == 'balloon' and b['id'] in ids and b.get('auto') and not b.get('off')]:
+        for b in [b for b in sheet['elements'] if b.get('type') == 'balloon' and b['id'] in ids and not b.get('off')]:
             drawing = DrawingDocument.from_dict(doc)
             x, y = balloon_tip(drawing, b)
             b['x'], b['y'] = self._bubble_spot(doc, sheet['id'], el, x, y, balloon_radius(item_of(drawing, b['bom_key']) or ''), b['id'])
@@ -1150,7 +1189,10 @@ class Session(object):
         if drawing:
             raise ValueError('Still drawing %s. Try again when it is done.' % ', '.join(drawing))
         try:
-            return self._command(name, args)
+            out = self._command(name, args)
+            if self.undo_stack:
+                self._draft_again()
+            return out
         except (KeyError, TypeError) as exc:
             raise ValueError('%s: %s' % (type(exc).__name__, exc))
         finally:
@@ -1430,7 +1472,8 @@ class Session(object):
             return {'path': path}
         if name == 'export_pdf':
             # A check print from the editor always says DRAFT (Dan Z1b, ADR-139); only the vault copy is clean.
-            check_doc = dict(self.doc, draft=self.doc.get('draft') or 1)
+            # A released rev opened to look at and not changed is no draft (ADR-319).
+            check_doc = self.doc if self._shows_released() else dict(self.doc, draft=self.doc.get('draft') or 1)
             out = exports.export_pdf(check_doc, a.get('path') or self._beside('.pdf'))
             self.exports['pdf'] = out['path']
             return out
@@ -1853,6 +1896,7 @@ class Session(object):
                 raise ValueError('Not opened from the vault: %s has no drawing yet. Open its Fusion model.' % answer['number'])
             self.looks.append(res['work'])
             opened['document']['properties'][flow.VIEW_ONLY] = res['view_only']       # before it is shown, and in the file
+            opened['document'] = self._as_released(opened['document'], client)
             docio.save(opened['document'], res['drawing'], source=opened['source'])
         elif (opened['document'].get('properties') or {}).get(flow.NOT_DRAWN):
             # Saved from inside an assembly's file (ADR-184): this is its first drawing.
@@ -2046,6 +2090,7 @@ class Session(object):
         if target != path and os.path.exists(target):
             raise ValueError('not saved: %s is already there (another drawing with this part number); '
                              'save this one under another name (Save as)' % os.path.basename(target))
+        self._draft_again()             # a copy of a released drawing is the engineer's own
         docio.save(self.doc, target, source=self.source)
         out = {'path': target}
         if target != path:
@@ -2160,7 +2205,9 @@ class Session(object):
         from sheet2d.sheetmetal import warnings as metal_warnings
         drawing = DrawingDocument.from_dict(self.doc)
         from sheet2d.modelrule import outside_threads, rounded
-        said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + metal_warnings(drawing.properties, drawing) +
+        from srdp_lifecycle.shopfiles import blockers
+        shop = [t + ' in the Save to vault window' for t in blockers(self._shop())] if not self.view_only() else []     # it stops the save
+        said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + shop + metal_warnings(drawing.properties, drawing) +
                 part_warnings(drawing, faces=False) + rounded(drawing) + outside_threads(drawing))
         said += [t for t in [self.rev_problem()] if t]
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
@@ -2223,6 +2270,8 @@ class Session(object):
             del self.undo_stack[-1], self.geom_undo[-2], self.from_undo[-1]
         self.join, self.rebuild_from = False, self.undo_stack[-1]
         self._drawn_from_model(result)
+        if self.explode.planned() and not self.in_batch:        # Rebuild after an undo: the page has planned this model already
+            self._replan_exploded()
 
     def _replan_exploded(self):
         """The page planned the model again: the exploded views take the new plan. After a Rebuild that belongs to the last

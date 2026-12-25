@@ -45,12 +45,12 @@ sparkCAD's own side (what the vault refuses, whoever sends it) is in the IAP rep
 | 3.9 | Two threads that change places | Full letter | `test_drawing_diff.py::test_two_threads_that_change_places_are_a_change_and_another_order_is_not` |
 | 3.10 | The callout of a threaded hole taken off | Full letter | `test_drawing_diff.py::test_a_callout_that_goes_is_layout_unless_it_gives_a_thread` |
 | 3.11 | K factor, bend or flat outline changed, the bent shape the same | Full letter | `test_drawing_diff.py::test_sheet_metal` |
-| 3.16 | The engineer's own "Cut file" sketch changed, the solid the same (the STEP file has no sketches) | Full letter | `test_drawing_diff.py::test_the_engineers_own_cut_file_sketch` |
-| 3.17 | The grain direction | Full letter | `test_drawing_diff.py::test_sheet_metal` |
 | 3.12 | A note with another number or sign, called spelling | It can't be: full letter | `test_rev_letter_rule.py::test_another_number_or_sign_in_a_note_is_never_spelling` |
 | 3.13 | Other words in a note | The engineer says what they mean; the approver sees the old and new words | `test_rev_letter_rule.py::test_only_the_engineer_knows_what_changed_words_mean`, `test_rev_letter_rule.py::test_a_spelling_fix_goes_out_as_a_decimal_and_the_approver_sees_it` |
 | 3.14 | Answer "spelling", then change the words again | Asked again | `test_drawing_diff.py::test_the_answer_is_for_exactly_these_words` |
 | 3.15 | No released drawing to compare with | Counts as physical: full letter | `test_rev_letter_rule.py::test_without_a_released_drawing_to_compare_with_it_is_a_letter` |
+| 3.16 | The engineer's own "Cut file" sketch changed, the solid the same (the STEP file has no sketches) | Full letter | `test_drawing_diff.py::test_the_engineers_own_cut_file_sketch` |
+| 3.17 | The grain direction | Full letter | `test_drawing_diff.py::test_sheet_metal` |
 
 ## 4. A letter with nothing behind it, or the wrong one
 | # | Way | What happens | Test |
@@ -59,6 +59,7 @@ sparkCAD's own side (what the vault refuses, whoever sends it) is in the IAP rep
 | 4.2 | A letter used before a roll-back | Skipped, as sparkCAD says | `test_rev_letter_rule.py::test_after_a_roll_back_the_letter_used_before_is_skipped` |
 | 4.3 | Take an approved rev off | Refused | `test_same_model_keeps_letter.py::test_remove_rev_takes_the_row_and_its_markers_and_never_an_approved_rev` |
 | 4.4 | The letter after Z | AA | `test_rev_letter_rule.py::test_the_letter_after_z` |
+| 4.5 | A released drawing opened to look at says DRAFT, NOT RELEASED | It says the released rev; the mark is back when it is changed or copied | `test_view_only.py::test_a_released_rev_does_not_say_draft_until_it_is_changed` |
 
 ## 5. The files of one save come from two models
 | # | Way | What happens | Test |
