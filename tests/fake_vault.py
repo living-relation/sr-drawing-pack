@@ -112,13 +112,30 @@ class FakeVault(object):
         ups = [u for u in state['uploads'] if u['part_number'] == number]
         if not ups:
             raise VaultRefused('%s is not in the vault' % (number or 'a blank number'), 404)
-        rel = 'uploads/%s/v%d' % (number, ups[-1]['version'])
+        self._mine(number, 'open it again')
+        return dict(self._version(number, ups[-1]['version']), change='already yours')
+
+    def view_item(self, part_number, which=''):
+        """Answers like HttpVault.view_item (tests fill `released_version`: {number: the saved version that is Rev A}); None
+        with no_view set, as from a sparkCAD without the call."""
+        if getattr(self, 'no_view', False):
+            return None
+        number = (part_number or '').strip().upper()
+        ups = [u['version'] for u in self._load()['uploads'] if u['part_number'] == number]
+        if not ups:
+            raise VaultRefused('%s is not in the vault' % (number or 'a blank number'), 404)
+        released = getattr(self, 'released_version', {}).get(number)
+        which = which or ('released' if released else 'working')
+        out = self._version(number, released if which == 'released' else ups[-1])
+        return dict(out, which=which, rev='A' if released else '', heldBy=getattr(self, 'held_by', ''), changeOpen=ups[-1] != released)
+
+    def _version(self, number, version):
+        rel = 'uploads/%s/v%d' % (number, version)
         with open(os.path.join(self.folder, rel, number + HANDOVER_SUFFIX), encoding='utf-8') as f:
             handover = json.load(f)
         files = [{'file_name': e['name'], 'role': e['role'], 'sha256': e['sha256'], 'path': rel + '/' + e['name'],
                   'stored': True} for e in handover.get('files') or []]
-        self._mine(number, 'open it again')
-        return {'partNumber': number, 'itemId': number, 'change': 'already yours', 'files': files, 'handover': handover}
+        return {'partNumber': number, 'itemId': number, 'files': files, 'handover': handover}
 
     def card_edits(self):
         return self._load().get('card_edits')

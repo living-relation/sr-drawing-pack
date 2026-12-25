@@ -12,6 +12,7 @@ engineer's own platform login and uses the calls the sparkCAD page uses, plus th
     Save to vault    POST <url>/rest/v1/rpc/scad_addin_save                (takes the hand-over record as is)
                      POST <url>/spark_pdm_files/upload?prefix=cad&path=..  (each file it asks for, as the page does)
                      POST <url>/rest/v1/rpc/scad_file_stored
+    view only        POST <url>/rest/v1/rpc/scad_addin_view                (files and record, nothing checked out; ADR-303)
     approval dates   POST <url>/rest/v1/rpc/scad_bundles                   (the page's own item list)
     who and what     GET  <url>/auth/v1/user                               (the signed-in user, checked by the server)
                      POST <url>/rest/v1/rpc/is_app_admin                   (sparkCAD Engineer: the check the vault's
@@ -40,7 +41,7 @@ DEFAULTS = {
     'api_key': '',                      # the platform's public (anon) API key, as its web pages carry it
     'files_path': '/spark_pdm_files',   # the shared file service; sparkCAD's own is asked for first (ADR-230)
     'timeout_s': 10,
-    'upload_timeout_s': 300,            # a package carries STEP, PDF and the engineer's Fusion DXF files
+    'upload_timeout_s': 300,            # a package carries STEP, F3D, PDF and Fusion's DXF or 3MF
 }
 # ADR-230: sparkCAD's files have their own copy of the file service on a server that was given one. The add-in asks
 # it who it is and uses it only when it answers as the sparkCAD copy; otherwise the shared address serves the files.
@@ -51,7 +52,7 @@ LEVELS = ('engineer', 'readonly', 'none')
 RENEW_LEFT_S = 60                       # a session is renewed when less than this is left (they last an hour)
 LOGIN_REFUSED = (400, 401, 403, 422)    # the platform's "no" to a login or a renewal
 # The sparkCAD migration that adds each add-in call, named when the vault answers 404 for it.
-MIGRATION_OF = {'scad_addin_numbers': '0312', 'scad_checkout_state': '0248', 'scad_start_change': '0204', 'scad_checkout': '0204', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
+MIGRATION_OF = {'scad_addin_numbers': '0312', 'scad_addin_view': '0297', 'scad_checkout_state': '0248', 'scad_start_change': '0204', 'scad_checkout': '0204', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
                 'scad_checkin': '0211', 'scad_part_types': '0211', 'scad_reserve_numbers': '0211'}
 NUMBERS_MAX = 500                       # scad_addin_numbers takes this many at a time
 RESERVE_MAX = 50                        # scad_reserve_numbers takes 1 to 50 at a time
@@ -569,6 +570,20 @@ class HttpVault(object):
         number = (part_number or '').strip().upper()
         return _open_answer(self._rpc('scad_addin_open', {'p_part_number': number}), number)
 
+    def view_item(self, part_number, which=''):
+        """Open from vault for an item that is not checked out to the engineer (ADR-303, IAP scad_addin_view): open_item's
+        answer for one version of it, plus {'which', 'rev', 'heldBy', 'changeOpen'}. which: 'released', 'working' (what was
+        saved in the open change), or '' = the released rev when there is one. None from a sparkCAD without the call.
+        Reads only: nothing is checked out."""
+        number = (part_number or '').strip().upper()
+        try:
+            answer = self._rpc('scad_addin_view', {'p_part_number': number, 'p_which': which or None})
+        except VaultUnavailable as e:
+            if 'has no scad_addin_view call' not in str(e):
+                raise
+            return None
+        return _open_answer(answer, number)
+
     def _item(self, part_number):
         """One item from the sparkCAD page's own list (IAP scad_bundles), or None. Checks nothing out."""
         number = (part_number or '').strip().upper()
@@ -646,10 +661,34 @@ class HttpVault(object):
                 return {'rev': str(item.get('rev') or ''), 'path': f['path'], 'sha256': f.get('sha256')}
         return None
 
+    def released_drawing(self, part_number):
+        """The editable drawing of the rev sparkCAD released last: {'path', 'sha256'}, or None. Checks nothing out."""
+        found = _editable((self._item(part_number) or {}).get('released'))
+        return {'path': found[0]['path'], 'sha256': found[0]['sha256']} if found else None
+
+    def next_rev(self, record):
+        """Which rev a save with this hand-over record is (ADR-318, IAP scad_addin_next_rev): sparkCAD compares it with the
+        rev it released last and answers {'status', 'releasedRev', 'nextLetter', 'nextDecimal', 'needsLetter',
+        'drawingLetter', 'changes', 'why', ...}. None from a sparkCAD that does not say so yet. Reads only."""
+        try:
+            answer = self._rpc('scad_addin_next_rev', {'p_record': record})
+        except VaultUnavailable as e:
+            if 'has no scad_addin_next_rev call' not in str(e):
+                raise
+            return None
+        except VaultRefused as e:
+            if e.status == 404 or 'PGRST202' in (e.reason or ''):
+                return None
+            raise
+        if not isinstance(answer, dict) or 'drawingLetter' not in answer:
+            raise _odd_answer('no next rev')
+        return answer
+
     def items(self):
-        """The items Open from vault can pick from (ADR-185): [{'number', 'description', 'rev', 'drawing', 'mine', 'held_by'}],
-        by number. Items with an editable drawing or a model; obsolete ones are left out. drawing: it has an editable
-        drawing. held_by as in find_drawing. Reads only: nothing is checked out."""
+        """The items Open from vault can pick from (ADR-185): [{'number', 'description', 'rev', 'drawing', 'mine', 'held_by',
+        'both'}], by number. Items with an editable drawing or a model; obsolete ones are left out. drawing: it has an editable
+        drawing. held_by as in find_drawing. both: it has a released rev and work saved after it, so someone who only looks
+        can choose (ADR-303). Reads only: nothing is checked out."""
         answer = self._rpc('scad_bundles', {'p_query': ''})
         if not isinstance(answer, list):
             raise _odd_answer('no item list')
@@ -663,6 +702,7 @@ class HttpVault(object):
             out.append({'number': item['vault_id'], 'rev': item.get('rev') or '', 'drawing': drawing,
                         'description': item.get('description') or '',
                         'mine': bool(item.get('checked_out_by_me')),
+                        'both': _editable(item.get('released')) != [] and _editable(item.get('working')) != [],
                         'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''})
         return sorted(out, key=lambda i: i['number'])
 

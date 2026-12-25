@@ -47,7 +47,7 @@ from .annotate import view_caption as caption_lines
 from .annotate import block_text, block_tiers, normalize_tiers, scale_value
 from .detail import next_letter, normalize_detail
 from .suggest import CLUSTER_MM, MIN_CLUSTER, SMALL_MM, find_candidates, status_bar
-from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, props_with_process, resolved_view
+from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, process_steps, props_with_process, resolved_view
 
 # names: the model's part names on the row (ADR-131); boxes: where its parts sit, for a name on more than one row (ADR-292);
 # mat_default: the design's default material, where the part shows it
@@ -144,7 +144,7 @@ COMMAND_DOCS = {
     'delete_bolt_circle': 'Delete a bolt circle centerline. Args: id.',
     'delete_center_mark': 'Delete a center mark. Missing id is a no-op.',
     'set_dimension_text': 'Own text round a dimension or hole callout (ADR-190): before, after (on the value\'s line) and below (its own line). Only the fields given change; an empty one is removed. The value itself always comes from the model.',
-    'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) and its decimals (decimals, alt_decimals; null for the default).',
+    'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) with its alt_decimals, and the decimals of any size (id, and part as in set_dimension_tol): decimals adds zeros to the model\'s own number for a tighter row of the tolerance block, 0 to 5, null for the model\'s. Fewer than the model\'s is refused. Only when the engineer asks (ADR-326).',
     'update_views': 'The model changed (step: the new STEP): draw every view again in place (position, scale and settings kept), find each annotation again on the new lines and flag the ones that lost their geometry. Returns kept, moved and lost per annotation.',
     'check': 'Warnings: rev letter, initials, BOM overflow, dangling balloons, view letters, hole tolerance. Export still works.',
     'export_pdf': 'Write the PDF. Returns the path, page count, and warnings.',
@@ -158,7 +158,7 @@ COMMAND_DOCS = {
 }
 COMMAND_DOCS.update(_REV_DOCS)
 COMMAND_DOCS['sheet_metal'] = (
-    'Sheet metal part (ADR-158). Answer a question: key material, stock (sheet or bar), gauge, cut, mode or flat_side (same, opposite or unknown, asked when the drawing cannot tell), and value (null clears it). '
+    'Sheet metal part (ADR-158). Answer a question: key stock (sheet or bar), gauge, cut, mode, flat_side (same, opposite or unknown, asked when the drawing cannot tell) or grain (x or y, never asked), and value (null clears it). '
     'notes (part or flat), note and text reword a generated note (empty drops it, null restores it); no note adds one. '
     'facts: what the Fusion model says (fusion_read); step: the bent model, unfolded once (ADR-268), or again with unfold_again true (a changed model). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
     'the answers and the model problems.')
@@ -168,7 +168,7 @@ COMMAND_DOCS['accept_limit'] = (
 
 COMMAND_DOCS['weldment'] = (
     'Weldment (ADR-161). on true marks the assembly as welded (step: the model, read for the cut list), false takes it '
-    'back; material steel, stainless or aluminum sets the weld process and quality; notes true with note and text rewords '
+    'back; process (ISO 4063 number) and quality (such as ISO 5817-C) are the engineer\'s and print only when given; notes true with note and text rewords '
     'a generated note as sheet_metal does. Returns the cut list and the settings.')
 COMMAND_DOCS['place_weld'] = (
     'Place or change a weld symbol on a weldment drawing, ISO 2553 system B (ADR-161): x, y where the reference line '
@@ -178,7 +178,7 @@ COMMAND_DOCS['move_weld'] = 'Move or change a weld symbol. id is required.'
 COMMAND_DOCS['delete_weld'] = 'Delete a weld symbol. Missing id is a no-op.'
 COMMAND_DOCS['part_dimensions'] = (
     'Dimensions sheet of a part drawing (ADR-160). step: make or refresh it from the model (ordinates, hole callouts, '
-    'hole tables, slots and radii); flat true: a flat pattern sheet follows, which sizes the plain holes of a slanted flange. Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
+    'hole tables, slots and radii, and a view square to each angled face with holes, ADR-305). Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
     'ours), hidden.')
 
 
@@ -200,11 +200,25 @@ def execute(document, command, args=None):
         raise ValueError('args must be a dict')
     doc = DrawingDocument.from_dict(document)
     result = COMMANDS[command](doc, args)
+    _process_said(doc, command)
     # Annotations tied to a view follow it after any change (ADR-135).
     from .anchors import reanchor
     reanchor(doc)
+    from .modelrule import settle
+    settle(doc)               # nothing typed stands in for the model's own number (ADR-319)
     _follow_rev_marks(doc)    # rev markers follow what they mark (ADR-148)
     return {'document': doc.to_dict(), 'result': result}
+
+
+def _process_said(doc, command):
+    """On a drawing that asks how the part is made: a process typed as a note is the engineer's answer, and taking the process
+    away opens the question again (ADR-301, `model.process_open`)."""
+    if 'process_confirmed' not in doc.properties:
+        return
+    if not process_steps(doc):
+        doc.properties['process_confirmed'] = False
+    elif command in ('add_note', 'edit_note', 'place_text_note', 'move_text_note'):
+        doc.properties['process_confirmed'] = True
 
 
 def _sheet_info(doc, sheet, index):
@@ -968,7 +982,13 @@ def _cmd_auto_balloons(doc, args):
 def _cmd_move_balloon(doc, args):
     if not args.get('id'):
         raise ValueError('id is required')
-    return _cmd_place_balloon(doc, args)
+    _sheet, el = find_element(doc, args['id'])
+    at = el and (el.get('x'), el.get('y'))
+    out = _cmd_place_balloon(doc, args)
+    _sheet, el = find_element(doc, args['id'])
+    if at and at != (el.get('x'), el.get('y')):
+        el['by_hand'] = True            # the engineer chose this spot: the bubble stays with its part (partpick.rejoin)
+    return out
 
 
 def _cmd_delete_balloon(doc, args):
@@ -1333,6 +1353,14 @@ def _cmd_set_view_style(doc, args):
 def _cmd_delete_view(doc, args):
     """Delete a view. Its projected children stay, as free views (ADR-037)."""
     from .viewsheet import FREE_LINK
+    from . import auxview, cutview
+    old = find_element(doc, args.get('id'))[1]
+    if old is not None and auxview.is_aux(old):         # its callouts and hole places go with it (ADR-305)
+        auxview.drop(doc, old)
+        return {'removed': True, 'id': old['id'], 'freed': []}
+    if cutview.is_cut(old):                             # and so does the callout in a section along a hole (ADR-309)
+        cutview.drop(doc, old)
+        return {'removed': True, 'id': old['id'], 'freed': []}
     out = _delete_element(doc, args.get('id'), 'view')
     freed = []
     if out['removed']:
@@ -1886,7 +1914,7 @@ def _cmd_update_views(doc, args):
 
 def _cmd_sheet_metal(doc, args):
     """Answer a sheet metal question (key, value), or just report the state (ADR-158)."""
-    from . import flatsheet, sheetmetal
+    from . import flatsheet, formedpart, sheetmetal
     before = sheetmetal.state(doc.properties)
     if args.get('facts'):
         sheetmetal.set_facts(doc, args['facts'])
@@ -1903,6 +1931,7 @@ def _cmd_sheet_metal(doc, args):
         sheetmetal.set_note(doc, args['notes'], args.get('note'), args.get('text'))
     if doc.sheets:
         flatsheet.build(doc)
+        formedpart.follow(doc)
     return sheetmetal.summary(doc.properties, doc)
 
 
@@ -1934,8 +1963,10 @@ def _cmd_weldment(doc, args):
             new = [s['id'] for s in doc.sheets if s.get('id') not in old]
             doc.properties[weldment.KEY] = dict(d, sheets=list(d.get('sheets') or []) + new)
             weldment.place_extras(doc, lambda: _cmd_add_sheet(doc, {'name': 'Weld notes'})['id'])
-    if args.get('material'):
-        weldment.set_material(doc, args['material'])
+    if 'process' in args:
+        weldment.set_process(doc, args['process'])
+    if 'quality' in args:
+        weldment.set_quality(doc, args['quality'])
     if 'weld_table' in args:        # W1, W2 in the symbols' tails and one row per weld (ADR-221)
         weldment.set_table(doc, bool(args['weld_table']), lambda: _cmd_add_sheet(doc, {'name': 'Weld table'})['id'])
     if args.get('notes'):
@@ -1996,7 +2027,7 @@ def _cmd_part_dimensions(doc, args):
     mark_open(doc.properties, features)
     features = with_threads(features, doc.properties)
     behind = partdims.views_behind(doc, args['step'], features, rounds) if args.get('step') else None
-    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind, flat=bool(args.get('flat')))
+    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind, step=args.get('step'))
     return {'sheet': partdims.SHEET if made else None}
 
 

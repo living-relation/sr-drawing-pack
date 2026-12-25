@@ -24,6 +24,8 @@ AXES = {'X': (1.0, 0.0, 0.0), 'Y': (0.0, 1.0, 0.0), 'Z': (0.0, 0.0, 1.0)}
 SINK_DEG = (59.0, 121.0)        # full angle: countersinks are 60, 82, 90, 100, 110 or 120 degrees; a narrower cone is a taper
 DRILL_DEG = (116.0, 142.0)      # drill points, also where a drill steps to a wider bore: never called out
 BROKEN_EDGE = 'a broken edge'
+CHORD_MM = 0.005         # a curved edge of a face drawn as short lines stays this near it
+NOT_SQUARE = 'its mouth is not square to the hole, so it differs round the rim'
 SINK_MIN = 0.3                  # mm deep or wide: a cone smaller than this both ways is a broken edge
 
 
@@ -74,8 +76,8 @@ def _round_faces(solid, tilted=False):
         if (name is None) != tilted:
             continue
         d = AXES[name] if name else (ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z())
-        if name is None and next(c for c in d if abs(c) > 1e-3) < 0:
-            d = tuple(-c for c in d)            # both ends of one hole along the same way
+        if name is None and next(c for c in reversed(d) if abs(c) > 1e-3) < 0:
+            d = tuple(-c for c in d)            # both ends of one hole along the same way, the high end up
         base = tuple(loc[i] - _dot(loc, d) * d[i] for i in range(3))
         u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
         if half is not None:        # its place along the axis and its radius, at the low and the high end
@@ -105,11 +107,12 @@ def _round_faces(solid, tilted=False):
 
 
 def _rims_of(face, d):
-    """[{'t', 'c', 'x', 'y', 'square'}]: the round edges of a face of a slanted hole: where along d the middle is, the middle
-    and the two half axes in model space, and whether the edge is a circle square to d. An edge of any other shape is left out."""
+    """[{'t', 'c', 'x', 'y', 'square'}]: the round edges of a face of a hole along no axis: where along d the middle is, the middle
+    and the two half axes in model space, and whether the edge is a circle square to d. A bent edge of any other shape, as in a
+    curved face, is only {'span': [least, most] along d}."""
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse
+    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse, GeomAbs_Line
     from OCP.TopAbs import TopAbs_EDGE
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS
@@ -124,6 +127,11 @@ def _rims_of(face, d):
         curve = BRepAdaptor_Curve(edge)
         kind = curve.GetType()
         if kind not in (GeomAbs_Circle, GeomAbs_Ellipse):
+            if kind != GeomAbs_Line:
+                a, b = curve.FirstParameter(), curve.LastParameter()
+                at = [curve.Value(a + (b - a) * k / 24.0) for k in range(25)]
+                at = [_dot((p.X(), p.Y(), p.Z()), d) for p in at]
+                out.append({'span': [min(at), max(at)]})
             continue
         g = curve.Circle() if kind == GeomAbs_Circle else curve.Ellipse()
         a, b = (g.Radius(), g.Radius()) if kind == GeomAbs_Circle else (g.MajorRadius(), g.MinorRadius())
@@ -222,10 +230,11 @@ def _open(h, high, inside, air):
 
 
 def analyze(solid, tilted=False):
-    """[hole dict] for one solid (handbuilt-cad `feat.analyze`): axis, d, base, segs {radius: (t0, t1)},
+    """[hole dict] for one solid (handbuilt-cad `feat.analyze`): axis, d, base, segs {radius: (t0, t1)}, runs {radius: [(t0, t1)]} (`_runs`),
     sinks (`_sinks`), lo, hi, open_lo, open_hi, through, dia. tilted: the holes along no X, Y or Z axis instead (axis None),
-    each with rims [the outermost round edge at lo, at hi] (`_rims_of`, None when it is no circle or ellipse) and skew, True
-    when a step or a blind hole is cut into a face that is not square to it: its depth and width differ round the rim."""
+    each with rims [the outermost round edge at lo, at hi] (`_rims_of`, None when it is no circle or ellipse) square [at lo,
+    at hi], False where it is cut into a face that is not square to it, so a depth or a step's width differs round the rim, and
+    face [at lo, at hi], the outline of the flat face it goes square into (`_face_of`)."""
     groups = []
     for face in _round_faces(solid, tilted):
         for g in groups:
@@ -252,7 +261,8 @@ def analyze(solid, tilted=False):
             continue  # a part-round (a slot end or a fillet), not a hole
         sinks = _sinks([f for f in inward if f['kind'] == 'cone'])
         h = {'axis': inward[0]['axis'], 'd': inward[0]['d'], 'base': inward[0]['base'],
-             'segs': {k: (v[0], v[1]) for k, v in segs.items()}, 'sinks': sinks}
+             'segs': {k: (v[0], v[1]) for k, v in segs.items()}, 'sinks': sinks,
+             'runs': {k: _runs([f for f in cyls if abs(f['r'] - k) < .001]) for k in segs}}
         rmin = min(h['segs'])
         lo = min([v[0] for v in h['segs'].values()] + [c['t0'] for c in sinks])
         hi = max([v[1] for v in h['segs'].values()] + [c['t1'] for c in sinks])
@@ -266,24 +276,115 @@ def analyze(solid, tilted=False):
         if tilted:
             _mouths(h, inward)
         holes.append(h)
+    if any(any(h.get('square') or ()) for h in holes):
+        flats = _angled_faces(solid)
+        for h in holes:
+            h['face'] = [_face_of(h, end, flats) if ok else None for end, ok in zip(('lo', 'hi'), h['square'])]
     return holes
 
 
+def _runs(faces):
+    """[(t0, t1)] of the faces of one size: equal counterbores on both ends of a hole are two, not one as long as the part (ADR-309)."""
+    out = []
+    for t0, t1 in sorted((f['t0'], f['t1']) for f in faces):
+        if out and t0 < out[-1][1] + 0.05:
+            out[-1] = (out[-1][0], max(out[-1][1], t1))
+        else:
+            out.append((t0, t1))
+    return out
+
+
+def _angled_faces(solid):
+    """[(outward normal, distance from the origin, outline)]: the flat faces square to no axis, each with the points round its outer
+    edge in model space; a curved edge as short lines within CHORD_MM of it."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.BRepTools import BRepTools, BRepTools_WireExplorer
+    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Line, GeomAbs_Plane
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from .xq import _cast
+    out, walk = [], TopExp_Explorer(solid, TopAbs_FACE)
+    while walk.More():
+        face = _cast(TopoDS, 'Face')(walk.Current())
+        walk.Next()
+        surf = BRepAdaptor_Surface(face)
+        if surf.GetType() != GeomAbs_Plane:
+            continue
+        d = surf.Plane().Axis().Direction()
+        way = -1.0 if face.Orientation() == TopAbs_REVERSED else 1.0
+        way = way if surf.Plane().Direct() else -way
+        n = (way * d.X(), way * d.Y(), way * d.Z())
+        if _axname(n) is not None:
+            continue
+        pts, edges = [], BRepTools_WireExplorer(BRepTools.OuterWire_s(face), face)
+        while edges.More():
+            edge = edges.Current()
+            curve = BRepAdaptor_Curve(edge)
+            a, b = curve.FirstParameter(), curve.LastParameter()
+            kind = curve.GetType()
+            steps = 1 if kind == GeomAbs_Line else 96
+            if kind == GeomAbs_Circle:
+                steps = max(2, math.ceil(abs(b - a) / (2 * math.acos(max(0.0, 1 - CHORD_MM / curve.Circle().Radius())))))
+            row = [curve.Value(a + (b - a) * k / steps) for k in range(steps + 1)]
+            row = [(p.X(), p.Y(), p.Z()) for p in (reversed(row) if edge.Orientation() == TopAbs_REVERSED else row)]
+            pts += row[:-1]
+            edges.Next()
+        if len(pts) > 2:
+            out.append((n, _dot(n, pts[0]), pts))
+    return out
+
+
+def _face_of(h, end, flats):
+    """The outline (`_angled_faces`) of the flat face this end of a hole goes square into, or None."""
+    sign = 1.0 if end == 'hi' else -1.0
+    d = tuple(sign * c for c in h['d'])
+    for n, at, pts in flats:
+        if _dot(n, d) < 1 - 1e-6 or abs(at - sign * h[end]) > 0.02:
+            continue
+        k = max(range(3), key=lambda i: abs(n[i]))
+        i, j = [q for q in range(3) if q != k]
+        x, y = (h['base'][q] + h[end] * h['d'][q] for q in (i, j))
+        within = False
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            if (a[j] > y) != (b[j] > y) and x < a[i] + (y - a[j]) * (b[i] - a[i]) / (b[j] - a[j]):
+                within = not within
+        if within:
+            return pts
+    return None
+
+
+def _circle_at(h, t):
+    """A rim as `_rims_of` gives it: the hole's own circle at t along it."""
+    d, r = h['d'], min(h['segs'])
+    k = min(range(3), key=lambda i: abs(d[i]))
+    x = [(1.0 if i == k else 0.0) - d[k] * d[i] for i in range(3)]
+    n = math.sqrt(_dot(x, x))
+    x = [r * c / n for c in x]
+    y = (d[1] * x[2] - d[2] * x[1], d[2] * x[0] - d[0] * x[2], d[0] * x[1] - d[1] * x[0])
+    return {'t': t, 'c': tuple(h['base'][i] + t * d[i] for i in range(3)), 'x': tuple(x), 'y': y, 'square': False}
+
+
 def _mouths(h, faces):
-    """Add 'rims', 'skew' and 'square' (both ends are) to a slanted hole (`analyze`). A mouth is square when a circle square to the hole lies at its very
-    end; one in a slanted or curved face reaches past its rim's middle. What a cut thread or another hole leaves inside is no mouth."""
-    edges = [e for f in faces for e in f['rims']]
+    """Add 'rims' and 'square' [at lo, at hi] to a hole along no axis (`analyze`). A mouth is square when a circle square to the hole lies at its very
+    end; one in a face not square to it, or a curved one, reaches past its rim's middle. What a cut thread or another hole leaves inside is no mouth. When the only
+    round edges are at the hole's other end (its floor), the mouth is in a curved face: a circle square to the hole at its middle stands for it."""
+    edges = [e for f in faces for e in f['rims'] if 'span' not in e]
+    spans = [e['span'] for f in faces for e in f['rims'] if 'span' in e]
     size = lambda e: math.sqrt(_dot(e['x'], e['x']))
     h['rims'], square = [], []
     for end, sign in (('lo', -1.0), ('hi', 1.0)):
         far = max((sign * e['t'] for e in edges), default=None)
         last = [e for e in edges if sign * e['t'] > far - 0.01]
         rim = max(last, key=size) if last and h['open_' + end] else None
+        half = (h['lo'] + h['hi']) / 2.0
+        if h['open_' + end] and (rim is None or sign * (rim['t'] - half) < 0):
+            here = [p for p in spans if sign * (sum(p) / 2.0 - half) > 0]
+            t = (min(p[0] for p in here) + max(p[1] for p in here)) / 2.0 if here else h[end]
+            rim = _circle_at(h, t)
         h['rims'].append(rim)
         square.append(bool(rim) and rim['square'] and abs(rim['t'] - h[end]) < 0.01)
-    needed = {s['hi'] for s in steps(h)[0]} | (set() if h['through'] else {h['open_hi']})
-    h['square'] = all(square)
-    h['skew'] = not all(square[1 if hi else 0] for hi in needed)
+    h['square'] = square
 
 
 def tilted_radii(solid):
@@ -423,8 +524,7 @@ def steps(h):
     r0 = min(h['segs'])
     t0, t1 = h['segs'][r0]
     bores, sinks, unread = [], [], []
-    for k in sorted(h['segs'])[1:]:
-        a, b = h['segs'][k]
+    for k, (a, b) in ((k, run) for k in sorted(h['segs'])[1:] for run in (h.get('runs') or {}).get(k) or [h['segs'][k]]):
         if b - a < 0.05:        # it would print as 0.0 deep: the rim of a cut thread or a sheet's skin, no counterbore
             continue
         hi, what = a + b > t0 + t1, '\u2300%s bore' % _fmt(2 * k, 2)
@@ -443,7 +543,7 @@ def steps(h):
         if small < r0 - 0.05:
             continue            # the point of a blind hole
         angle, what = c['angle'], '\u2300%s X %s\u00b0 cone' % (_fmt(2 * big, 1), _fmt(c['angle'], 0))
-        meets = [k for k, (a, b) in h['segs'].items() if abs((a if hi else b) - mouth) < 0.05 and k > big - 0.02]
+        meets = [k for k, seg in h['segs'].items() for a, b in (h.get('runs') or {}).get(k) or [seg] if abs((a if hi else b) - mouth) < 0.05 and k > big - 0.02]
         if any(k < big + 0.02 for k in meets):
             if not DRILL_DEG[0] <= angle <= DRILL_DEG[1]:
                 unread.append((what, 'it is the floor of a wider bore'))

@@ -5,6 +5,8 @@ parts, the drawing checks, the model read for the views, a hidden STEP + bom.jso
 is built outside Fusion and the drawing editor opens. Problems are shown in the editor, never as extra buttons.
 Save to vault is a button inside the editor. This add-in has no other toolbar button and no Fusion-drawing path.
 Rebuild in the editor runs the same steps on the design in front, for the drawing that asked (ADR-298, fusion_door.py).
+Open from vault in the editor opens the Fusion model here too (ADR-303, vault_open.py). A click with no model open, or on one
+opened view only, starts the editor on that window instead of making a drawing.
 """
 # Compatible with Fusion 360 v2703+
 import getpass
@@ -50,11 +52,14 @@ _event = None
 _pending = None          # (state, work folder, side) for the next step
 _own_save_until = 0.0    # while SR Drawing saves a part as its own file, the lock lets that save through (ADR-214)
 OWN_SAVE_S = 90.0
+SHOP_WAIT_S = 20.0      # how long the shop files wait for the engineer to finish a command in Fusion
 _lock = None             # vault_lock.Lock: a vault model that is not checked out cannot be saved over (ADR-219)
 _strip = None            # vault_strip.Strip: the "Work in sparkCAD" strip on the right (ADR-215)
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
+_shop_run = None         # (work, done): the next run of the command makes the shop files and is dropped (ADR-311)
 _settings_watch = None   # the required Fusion preferences, checked on every connection (ADR-211)
 _door = None             # fusion_door.Door: where a drawing editor asks for a Rebuild (ADR-298)
+_opening = False         # a model from the vault is being opened (ADR-303)
 _rebuilding = None       # the _Side of the Rebuild that is running
 _drawn = {}              # {read folder: its document}: how a design that was never saved is known again
 _declined = {}           # {design: what the engineer answered "not now" to}: a Rebuild does not ask it again
@@ -257,6 +262,10 @@ class _Side(object):
         from lifecycle_fusion import export_f3d
         return export_f3d(self.design, path)
 
+    def export_shop(self, folder, name):
+        from shop_export import export_shop
+        return export_shop(self.design, folder, name)
+
     def write_sidecar(self, step_path):
         from lifecycle_fusion import bundled_srexport, write_sidecar
         found = bundled_srexport(_HERE)
@@ -284,8 +293,9 @@ def begin(note='', info=''):
         _rebuilding = None
         _door.tell('failed', 'SR Drawing was clicked in Fusion meanwhile. Click Rebuild again.')
     design = _front_design()
-    if design is None:
-        _message('Open a design first.')
+    seen = _lock.seen(design.parentDocument) if design is not None and _lock else None
+    if design is None or seen:      # nothing of the engineer's own to draw: the vault has the drawings (ADR-303)
+        _from_vault(seen[0] if seen else '')
         return None
     from lifecycle_fusion import has_bodies
     from srdp_lifecycle.lost_parts import lost_message, lost_parts
@@ -294,12 +304,31 @@ def begin(note='', info=''):
         _message(lost)
         return None
     if not has_bodies(design):          # before the vault is asked: an empty design must not use up a part number
+        if _untouched(design):          # the empty Untitled Fusion shows when no model is open
+            _from_vault('')
+            return None
         _message('There is nothing to draw yet: this design has no bodies. Open or model a part, then click SR Drawing '
                  'again.')
         return None
     if _lock:
         _lock.sort_out_copy(design)
     return _start(_Side(design, note, info))
+
+
+def _untouched(design):
+    """True for a design never saved, with nothing made or placed in it (it has no bodies)."""
+    root = design.rootComponent
+    return not design.parentDocument.isSaved and not any(
+        made.count for made in (root.sketches, root.meshBodies, root.allOccurrences))
+
+
+def _from_vault(number):
+    """Start the editor on its Open from vault window."""
+    from sheet_job import first_use, spawn_from_vault
+    first = first_use()
+    spawn_from_vault(number)
+    if first:
+        _message(first)
 
 
 def _start(side):
@@ -316,6 +345,8 @@ def _is_drawn(doc, what):
     that file only, so a Save As copy never counts; one never saved is known by its open document; a drawing opened from
     sparkCAD by its part number."""
     from fusion_read import _design_id
+    if _lock is not None and _lock.seen(doc):       # view only: it is not the model a drawing for the vault follows (ADR-303)
+        return False
     if (what.get('design_id') or '').startswith('urn:'):       # a path while the first save is still being sent
         return _design_id(doc) == what['design_id']
     known = _drawn.get(what.get('folder') or '')
@@ -348,10 +379,16 @@ def _find_drawn(what):
 def _asked(what, body):
     """A drawing editor's request, in Fusion's main thread: (answer, what to run after it)."""
     import model_stamp
+    if what == 'open_model':
+        return _asked_model(body)
     design, in_front = _find_drawn(body)
     name = body.get('file') or 'the design of this drawing'
     if what == 'stamp':
         return {'stamp': model_stamp.stamp(design) if design is not None else ''}, None
+    if _opening:
+        return {'problem': 'Fusion is opening a model from the vault. Click Rebuild when it is done.'}, None
+    if design is None and _lock is not None and _lock.looked_at(body.get('number') or ''):
+        return {'problem': '%s is open view only in Fusion. Check it out, open it from the vault again, then click Rebuild.' % name}, None
     if design is None:
         return {'problem': '%s is not open in Fusion. Open it there, then click Rebuild.' % name}, None
     if not in_front:
@@ -366,6 +403,31 @@ def _asked(what, body):
         return {'problem': 'The design in Fusion has no bodies now, so there is nothing to draw.'}, None
     _door.begin(body.get('id'), 'reading the model')
     return {'started': True}, lambda: _rebuild(design, body)
+
+
+def _asked_model(body):
+    """Open from vault wants the model too (ADR-303)."""
+    if _opening or _pending is not None or _rebuilding is not None:
+        return {'problem': 'The model was not opened: SR Drawing is busy in Fusion. Try again when it is done.'}, None
+    if _app_ui()[1].activeCommand not in ('', 'SelectCommand'):     # never end what the engineer is in the middle of
+        return {'problem': 'The model was not opened: a command is open in Fusion. Finish or cancel it there, then try again.'}, None
+    _door.begin(body.get('id'), 'opening the model')
+    return {'started': True}, lambda: _open_model(body)
+
+
+def _open_model(body):
+    global _opening
+    import vault_open
+    _opening = True
+    try:
+        _door.tell('done', vault_open.open_model(adsk.core.Application.get(), _lock, body))
+    except ValueError as e:
+        _door.tell('failed', str(e))
+    except Exception as e:
+        adsk.core.Application.get().log('SR Drawing, Open from vault:\n' + traceback.format_exc())
+        _door.tell('failed', 'Fusion could not open the model (%s).' % (str(e).strip().splitlines() or [type(e).__name__])[0])
+    finally:
+        _opening = False
 
 
 def _rebuild(design, body):
@@ -447,7 +509,15 @@ def _busy(text=''):
 
 class _Created(adsk.core.CommandCreatedEventHandler):
     def notify(self, args):
-        global _sign_in_only
+        global _sign_in_only, _shop_run
+        if _shop_run:
+            run, _shop_run = _ShopRun(*_shop_run), None
+            args.command.isRepeatable = False
+            args.command.execute.add(run)
+            closed = _ShopClosed(run)
+            args.command.destroy.add(closed)
+            _handlers.extend((run, closed))
+            return
         only, _sign_in_only = _sign_in_only, False
         _settings()
         try:
@@ -520,6 +590,56 @@ class _Execute(adsk.core.CommandEventHandler):
             _message('SR Drawing failed:\n' + traceback.format_exc())
 
 
+class _ShopRun(adsk.core.CommandEventHandler):
+    """SR Drawing's own command, run by itself for the shop files: it says that it failed, so Fusion takes back all it did, the
+    "changed" mark of a just saved design too. A transaction taken back keeps that mark (work Fusion 2026-12-25)."""
+
+    def __init__(self, work, done):
+        super().__init__()
+        self.work, self.done, self.made = work, done, None
+
+    def notify(self, args):
+        args.executeFailed = True
+        args.executeFailedMessage = ''
+        self.made = self.work()
+
+
+class _ShopClosed(adsk.core.CommandEventHandler):
+    def __init__(self, run):
+        super().__init__()
+        self.run = run
+
+    def notify(self, args):
+        self.run.done(self.run.made)
+
+
+def _dropped(work, done):
+    """Run work() inside SR Drawing's one command and have Fusion drop what it did; done(what it gave, or None) after it closed."""
+    global _shop_run
+    _shop_run = (work, done)
+    if not _app_ui()[1].commandDefinitions.itemById(CMD_ID).execute():
+        _shop_run = None
+        done(None)
+
+
+def _shop_files(state, work, side):
+    """A part's shop files, in a command Fusion drops (ADR-311). It never ends a command the engineer is in the middle of: it
+    waits for that one, and after SHOP_WAIT_S the drawing goes on without the files, which Checks and Save to vault say."""
+    import drawing_job
+    from shop_export import not_made
+    ui, since = _app_ui()[1], state.get('since', time.monotonic())
+
+    def go_on(made):
+        _queue(dict(state, made=made or not_made('a command was open in Fusion. Finish or cancel it there, then click Rebuild')),
+               work, side)
+    if ui.activeCommand in ('', 'SelectCommand'):
+        _dropped(lambda: side.export_shop(*drawing_job.shop_place(work)), go_on)
+    elif time.monotonic() - since < SHOP_WAIT_S:
+        _queue(dict(state, since=since), work, side)
+    else:
+        go_on(None)
+
+
 class _Step(adsk.core.CustomEventHandler):
     def notify(self, args):
         global _pending, _rebuilding
@@ -532,7 +652,13 @@ class _Step(adsk.core.CustomEventHandler):
             from sheet_job import first_use, spawn_background
             mode = settings.load(LIFECYCLE, LIFECYCLE_DEFAULTS).get('render_mode') or 'Exact Lines'
             phase = state['phase']
-            side.steady.before(phase, renaming=phase == 'rename' and 'asked' in state)
+            if 'made' in state:
+                side.steady.after(phase)        # only now has Fusion taken back what the shop files needed
+            else:
+                side.steady.before(phase, renaming=phase == 'rename' and 'asked' in state)
+            if phase == 'shop' and 'made' not in state:
+                _shop_files(state, work, side)
+                return
             state = drawing_job.step(state, work, side, render_mode=mode)
             side.steady.after(phase)
             if state['phase'] == 'approve':

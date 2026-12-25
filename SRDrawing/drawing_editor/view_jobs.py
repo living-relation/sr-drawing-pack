@@ -51,7 +51,11 @@ class ViewJobs(object):
     def linked_due(self, doc):
         """Section, exploded and detail views whose lines are missing or made for something else, in drawing order."""
         from sheet2d.viewsheet import linked_due
-        return linked_due(doc, self.session.step)
+        return linked_due(doc, self.session.step, self._made_from())
+
+    def _made_from(self):
+        """The fingerprint of the model the drawing's views go by: an earlier one once a Rebuild is undone."""
+        return (self.session.source or {}).get('step_sha256')
 
     def due(self, doc=None):
         doc = DrawingDocument.from_dict(doc if doc is not None else self.session.doc)
@@ -78,7 +82,8 @@ class ViewJobs(object):
         from sheet2d.engines import display_of
         from sheet2d.exploded import explode_signature
         from sheet2d.section import cut_signature
-        sign = {'section': cut_signature, 'exploded': explode_signature, 'detail': detail_signature}.get(el.get('kind'))
+        from sheet2d import auxview
+        sign = {'section': cut_signature, 'exploded': explode_signature, 'detail': detail_signature, 'auxiliary': auxview.is_aux(el) and auxview.signature}.get(el.get('kind'))
         return json.dumps([el.get('kind'), sign(doc, el) if sign else None, list(display_of(el)),
                            doc.properties.get('small_part_pct')], default=str)
 
@@ -99,7 +104,7 @@ class ViewJobs(object):
                 self.session.old_lines[el['geom']] = view_geometry(el['geom'])
         if self.on():
             return []
-        done = refresh_linked(doc, self.session.step)
+        done = refresh_linked(doc, self.session.step, made_from=self._made_from())
         for vid in done:
             _s, el = links.find_view(doc, vid)
             found = balloons_of(self.session.step, doc, vid, el['geom'], view_geometry(el['geom']))
@@ -165,6 +170,8 @@ class ViewJobs(object):
             if self.updating:
                 self._update()
             with self.lock:
+                if self.updating and self.on() and not self._stopped:
+                    continue            # Rebuild was clicked since the look above: this thread draws it, `kick` started no other
                 todo = self.due() if self.on() and not self._stopped else []
                 if not todo:
                     self.now, self._thread = None, None
@@ -261,7 +268,8 @@ def draw(step, doc, vid):
     from sheet2d.section import project_section
     doc = DrawingDocument.from_dict(doc)
     _s, el = find_element(doc, vid)
-    make = {'section': project_section, 'exploded': project_exploded, 'detail': project_detail}.get(el.get('kind'))
+    from sheet2d import auxview
+    make = {'section': project_section, 'exploded': project_exploded, 'detail': project_detail, 'auxiliary': auxview.is_aux(el) and auxview.project}.get(el.get('kind'))
     if make is not None:
         key = make(step, doc, el)
         return key, view_geometry(key)

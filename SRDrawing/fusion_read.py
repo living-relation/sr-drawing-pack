@@ -381,7 +381,7 @@ def sheet_metal_facts(design):
     flat = _flat_pattern(root)
     return {'component': str(root.name or ''), 'material': str(body.material.name if body.material else ''),
             'rule': str(rule.name or ''), 'k': round(float(rule.kFactor), 5), 'thickness': round(t * 10.0, 5),
-            'radii': radii, 'radius': radii[0] if radii else round(float(rule.bendRadius.value) * 10.0, 5),
+            'radii': radii, 'radius': radii[0] if radii else None,     # the rule's radius is not a bend's (ADR-313)
             'flat': _flat_facts(flat, t) if flat else None}
 
 
@@ -436,9 +436,10 @@ def _suppressed(feature):
     return bool(getattr(feature, 'isSuppressed', False))
 
 
-def _component_taps(comp, part_id):
+def _component_taps(comp, part_id, inside=True):
     """({part id: [tapped hole]}, how many tapped holes could not be read) for the features of one component. A hole
-    can cut a body of another component, so each goes to the component its face is on."""
+    can cut a body of another component, so each goes to the component its face is on. inside=False: the threads on the
+    outside of a shaft instead (ADR-319)."""
     taps, missed = {}, 0
     fs = comp.features
 
@@ -449,7 +450,7 @@ def _component_taps(comp, part_id):
             have.append(tap)
     for thread in _items(fs.threadFeatures):
         info = thread.threadInfo
-        if _suppressed(thread) or not info.isInternal:
+        if _suppressed(thread) or bool(info.isInternal) != inside:
             continue
         hole = thread.hole
         faces = _items(hole.sideFaces if hole else thread.faces)    # inputCylindricalFaces needs the timeline rolled back
@@ -462,7 +463,8 @@ def _component_taps(comp, part_id):
             add(part_id(face.body.parentComponent), {
                 'a': start, 'b': end, 'starts': known, 'r': bore[2], 'major': float(info.majorDiameter),
                 'designation': str(info.threadDesignation), 'class': str(info.threadClass or ''),
-                'length': None if thread.isFullLength else float(thread.threadLength.value)})
+                'length': None if thread.isFullLength else float(thread.threadLength.value),
+                'left': not getattr(info, 'isRightHanded', True)})
         missed += not bores and not thread.isModeled      # a cut thread is in the STEP itself
     return taps, missed + _repeated(fs, taps, add, part_id)
 
@@ -484,7 +486,7 @@ def _repeated(fs, taps, add, part_id):
                 kinds = []
                 for t in deep or same:
                     kind = {k: v for k, v in t.items() if k not in ('a', 'b', 'starts')}
-                    if not any(all(kind[k] == other[k] for k in ('designation', 'class', 'length')) for other in kinds):
+                    if not any(all(kind[k] == other[k] for k in ('designation', 'class', 'length', 'left')) for other in kinds):
                         kinds.append(kind)
                 if len(kinds) == 1:
                     add(cid, dict(kinds[0], a=bore[0], b=bore[1]))
@@ -497,18 +499,11 @@ def _span(p, q):
     return _dot(d, d) ** 0.5
 
 
-def tapped_holes(design):
-    """({'holes': every tapped hole of the design in model mm, 'missed': tapped holes that could not be read}): what the
-    STEP cannot say about a cosmetic thread (ADR-172; the record is in sheet2d.tapped)."""
-    root = design.rootComponent
-    part_id = ids_in(root)
-    occs = _items(root.allOccurrences)
-    comps = {root.id: root}
-    for occ in occs:
-        comps.setdefault(part_id(occ.component), occ.component)
+def _placed_taps(root, occs, comps, part_id, inside=True):
+    """(the record of every thread of the design in model mm, how many could not be read)."""
     taps, missed = {}, 0
     for comp in comps.values():
-        got, lost = _component_taps(comp, part_id)
+        got, lost = _component_taps(comp, part_id, inside)
         missed += lost
         for cid, rows in got.items():
             taps.setdefault(cid, []).extend(rows)
@@ -518,11 +513,27 @@ def tapped_holes(design):
         if rows:
             matrix = occ.transform2.asArray()
             placed += [_moved(t, matrix) for t in rows]
-    out = [{'a': [round(v * 10.0, 5) for v in t['a']], 'b': [round(v * 10.0, 5) for v in t['b']],
-            'dia': round(t['r'] * 20.0, 5), 'major': round(t['major'] * 10.0, 5), 'designation': t['designation'],
-            'class': t['class'], 'length': None if t['length'] is None else round(t['length'] * 10.0, 5),
-            **({'starts': 'a'} if t.get('starts') else {})} for t in placed]
-    return {'holes': out, 'missed': missed}
+    return [{'a': [round(v * 10.0, 5) for v in t['a']], 'b': [round(v * 10.0, 5) for v in t['b']],
+             'dia': round(t['r'] * 20.0, 5), 'major': round(t['major'] * 10.0, 5), 'designation': t['designation'],
+             'class': t['class'], 'length': None if t['length'] is None else round(t['length'] * 10.0, 5),
+             **({'starts': 'a'} if t.get('starts') else {}), **({'left': True} if t['left'] else {})} for t in placed], missed
+
+
+def tapped_holes(design):
+    """({'holes': every tapped hole of the design in model mm, 'missed': tapped holes that could not be read}): what the
+    STEP cannot say about a cosmetic thread (ADR-172; the record is in sheet2d.tapped). A part also gets 'studs', the threads
+    on its outside, and 'studs_missed' (ADR-319); an assembly's are its screws."""
+    root = design.rootComponent
+    part_id = ids_in(root)
+    occs = _items(root.allOccurrences)
+    comps = {root.id: root}
+    for occ in occs:
+        comps.setdefault(part_id(occ.component), occ.component)
+    holes, missed = _placed_taps(root, occs, comps, part_id)
+    out = {'holes': holes, 'missed': missed}
+    if sum(1 for c in comps.values() if c.bRepBodies.count) <= 1:
+        out['studs'], out['studs_missed'] = _placed_taps(root, occs, comps, part_id, inside=False)
+    return out
 
 
 def _chain(occ):

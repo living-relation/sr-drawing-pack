@@ -45,6 +45,19 @@ def file_id(design):
     return raw if raw.startswith('urn:') else ''
 
 
+def file_version(design):
+    """Which version of its Fusion file the open design is (ADR-303), for the hand-over record: {'fusion_version',
+    'fusion_newest', 'fusion_unsaved'}; {} before the first save. fusion_unsaved: it has changes no version holds yet."""
+    if not file_id(design):
+        return {}
+    data = design.parentDocument.dataFile
+    version = _safe(lambda: int(data.versionNumber))
+    if not version:
+        return {}
+    return {'fusion_version': version, 'fusion_newest': _safe(lambda: int(data.latestVersionNumber)) or version,
+            'fusion_unsaved': bool(_safe(lambda: design.parentDocument.isModified, False))}
+
+
 def file_note(design):
     root = design.rootComponent
     replaced = _attr(root, FILE_OK)
@@ -379,7 +392,8 @@ def component_records(design, known=None):
     if is_copy(design):
         found = as_copy(found, {cid: _numbered(design, comp) for cid, comp, is_linked, _around in parts if not is_linked})
     found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'],
-                    fusion_file_replaces=file_note(design)['replaces'], **built_as(design))
+                    fusion_file_replaces=file_note(design)['replaces'], **built_as(design),
+                    **file_version(design))
     named = file_name(design)
     if named and named != root.name and (found[0].get('part_number') or '').strip() != root.name:
         found[0]['name'] = named

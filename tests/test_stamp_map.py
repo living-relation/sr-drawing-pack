@@ -33,9 +33,9 @@ def test_one_page_per_sheet_with_the_page_size_in_points():
 
 def test_sheet_one_has_rev_and_approved_and_the_continuation_sheet_only_rev():
     sm = stamp_map(_doc(2))
-    assert set(sm['pages'][0]['fields']) == {'rev', 'approved', 'date', 'drawn'}
+    assert set(sm['pages'][0]['fields']) == {'rev', 'approved', 'date', 'drawn', 'part_number'}
     assert sm['pages'][0]['fields']['date']['format'] == 'yyyy-mm-dd'
-    assert set(sm['pages'][1]['fields']) == {'rev'}
+    assert set(sm['pages'][1]['fields']) == {'rev', 'part_number'}
 
 
 def test_the_boxes_are_empty_in_the_pdf_content_before_release():
@@ -87,4 +87,4 @@ def test_a_company_format_with_moved_boxes_moves_the_map_and_a_format_without_th
     assert abs(sm['pages'][0]['fields']['rev']['box'][0] - base - 5 * MM) < 0.01
     bare = dict(tpl, boxes=[b for b in tpl['boxes'] if b['field'] not in ('rev', 'approved', 'date', 'drawn')])
     none = stamp_map(DrawingDocument.from_dict(attach_template(doc.to_dict(), bare)))
-    assert none['pages'][0]['fields'] == {}
+    assert set(none['pages'][0]['fields']) <= {'part_number'}

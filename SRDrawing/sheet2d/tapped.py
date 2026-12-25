@@ -4,7 +4,9 @@ A cosmetic thread is not in the STEP: the hole there is a plain bore. SR Drawing
 (`fusion_read.tapped_holes`) and the drawing keeps them in properties['tapped'], so a drawing opened later from the vault
 still knows them. Each one: {'a', 'b': the bore's two ends (model mm, the STEP's coordinates), 'dia': the bore,
 'major', 'designation', 'class', 'length': thread length or None for the whole bore,
-'starts': 'a' when Fusion's hole, or a thread put on a plain bore, starts at that end; not there when Fusion does not say}.
+'starts': 'a' when Fusion's hole, or a thread put on a plain bore, starts at that end; not there when Fusion does not say,
+'left': True for a left-hand thread}. A part's threads on the outside of a shaft are in properties['studs'], the same way
+(ADR-319).
 
 A STEP hole gets its thread only where Fusion has a tapped bore on the same axis, of the same size and at the same depth;
 a thread is never guessed (DRAWING-RULES 21a). Plain Python.
@@ -91,7 +93,8 @@ def _threads(features, props):
         # one record for a cut and a cosmetic thread of the same size, so both count in one callout; the pitch is in the name
         holes[i]['thread'] = {'major': tap['major'], 'pitch': 0.0, 'length': length,
                               'through': bool(holes[i].get('through')) and length > bore - 0.05,
-                              'designation': tap['designation'], 'class': tap.get('class') or ''}
+                              'designation': tap['designation'], 'class': tap.get('class') or '',
+                              **({'left': True} if tap.get('left') else {})}
         if tap.get('starts') == 'a' and holes[i].get('through') and not holes[i]['thread']['through']:
             # which face the tap goes in from: the note says FAR SIDE in a view from the other one (ADR-243)
             holes[i]['thread']['out'] = tuple(round(c / bore, 6) for c in _sub(tap['a'], tap['b']))

@@ -97,7 +97,7 @@ def _made(props):
         return ', '.join(w for w in ('weldment', note) if w), props.get('material'), None, None
     if P.kind(note) == 'harness':
         return None
-    return note, props.get('material'), props.get('thin_mm') if P.cut_process(note) else None, None
+    return note, props.get('material'), props.get('thin_mm') if P.is_plate_cut(note) else None, None
 
 
 def block_tiers(props):
@@ -105,7 +105,8 @@ def block_tiers(props):
     millimetres X, X.X and X.XX, the inch rows converted (handbuilt-cad 0105). [] when the unit is not read yet and for a harness."""
     if props.get('tol_tiers'):
         return normalize_tiers(props['tol_tiers'])
-    made = _made(props)
+    from .model import process_open
+    made = None if process_open(props) else _made(props)
     if made is None:
         return []
     if units_key(props.get('units')) == 'in':
@@ -158,6 +159,9 @@ def block_text(props):
     inch = units_key(props['units']) == 'in'
     lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS')]
     tiers = block_tiers(props)
+    from .model import process_open
+    if not tiers and process_open(props):       # nobody chose a tolerance yet, and the sheet says so (ADR-301)
+        return '\n'.join(lines + ['TOLERANCES: NOT SET', '  PROCESS NOT PICKED', ASME_LINE])
     harness = not tiers and P.kind(props.get('process')) == 'harness'
     if harness:
         lines += P.harness_rows(inch)
@@ -300,7 +304,7 @@ def normalize_tol(tol):
     {'kind': 'pm', 'value': 0.05}               25.00 ±0.05
     {'kind': 'dev', 'plus': 0.05, 'minus': 0}    25.00 +0.05/-0
     {'kind': 'limits', 'plus': 0.05, 'minus': 0.02}  stacked limits from the nominal
-    {'kind': 'limits', 'upper': 25.05, 'lower': 24.98}
+    {'kind': 'limits', 'upper': 25.05, 'lower': 24.98}   becomes the line above on a drawing (modelrule.settle)
     {'kind': 'basic'}   boxed basic dimension (position comes from a frame)
     {'kind': 'ref'}     (25.00) reference
     {'kind': 'fit', 'cls': 'H7/g6', 'show': 'fit'}          25 H7/g6 (ISO 286 fit, ADR-146)
@@ -319,6 +323,8 @@ def normalize_tol(tol):
     out = {'kind': kind}
     if tol.get('decimals') is not None:
         out['decimals'] = int(tol['decimals'])
+    if '_seen' in tol:
+        out['_seen'] = tol['_seen']         # modelrule.settle asks which size the limits stand on
     if kind == 'fit':
         return _normalize_fit(tol, out)
     if kind == 'pm':
@@ -334,10 +340,10 @@ def normalize_tol(tol):
             out['upper'], out['lower'] = up, lo
         else:
             plus, minus = _num(tol.get('plus')) or 0.0, _num(tol.get('minus')) or 0.0
-            if plus < 0 or minus < 0:
+            if kind == 'dev' and (plus < 0 or minus < 0):
                 raise ValueError('plus and minus are sizes; give both as 0 or more')
-            if plus == 0 and minus == 0:
-                raise ValueError('plus and minus cannot both be 0')
+            if plus + minus <= 0:           # limits may both be above or both below the size: a press fit (ADR-319)
+                raise ValueError('limits need upper greater than lower' if plus or minus else 'plus and minus cannot both be 0')
             out['plus'], out['minus'] = plus, minus
     return out
 
@@ -432,6 +438,8 @@ def _dim_text(value, tol, prefix='', decimals=None, exact=None):
             return '%s \u00b1%s' % (base, _t(tol['plus'], d))
         return '%s +%s/-%s' % (base, _t(tol['plus'], d), _t(tol['minus'], d))
     if kind == 'limits':
+        if '_seen' in tol and nominal is not None:
+            tol['_seen'].append(nominal if exact is None else float(exact))
         if 'upper' in tol:
             up, lo = tol['upper'], tol['lower']
         else:
@@ -533,27 +541,28 @@ def hole_callout_lines(el, props=None, parts=None):
         from .features import hole_note
         lines = hole_note(el['feature'], shown_units(props), count, el, props, seen)
     elif thread:
-        from .ownsize import phrased, tol_of
-        seen.append(('thread', 'Thread', False))
+        from .ownsize import decimals_of, phrased, tol_of
+        seen.append(('thread', 'Thread', False, False))
         name, tap = phrased(el, 'thread', thread), el.get('tap_drill')
         depth = _depth(el.get('thread_depth') or el.get('depth'))
         lines = [lead + name + depth]
         if tap not in (None, ''):
             seen.append(('drill', 'Drill', False))
-            drill = dim_text(_fmt_mm(tap), tol_of(el, 'drill'), prefix='\u2300', props=props).replace('\n', ' / ')
+            drill = dim_text(_fmt_mm(tap, decimals_of(el, 'drill')), tol_of(el, 'drill'), prefix='\u2300', props=props).replace('\n', ' / ')
             lines = ['%s%s TAP DRILL%s' % (lead, drill, _depth(el.get('drill_depth'))), name + depth]
     else:
         seen.append(('size', 'Hole', False))
         dia = el.get('dia')
-        body = dim_text(_fmt_mm(dia), el.get('tol'), prefix='\u2300', props=props) if dia not in (None, '') else ''
+        body = dim_text(_fmt_mm(dia, el.get('decimals')), el.get('tol'), prefix='\u2300', props=props) if dia not in (None, '') else ''
         lines = ['%s%s%s' % (lead, body.replace('\n', ' / '), _depth(el.get('depth')))]
     return with_own_text(el, lines + [str(extra) for extra in el.get('extra') or []])
 
 
-def _fmt_mm(v):
+def _fmt_mm(v, decimals=None):
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         text = places_text(v, 2)
-        return text[:-1] if text.endswith('0') else text      # never a bare whole number (ADR-158)
+        text = text[:-1] if text.endswith('0') else text      # never a bare whole number (ADR-158)
+        return places_text(v, max(int(decimals or 0), len(text.partition('.')[2])))
     return str(v)
 
 

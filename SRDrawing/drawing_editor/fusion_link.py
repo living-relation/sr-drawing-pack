@@ -16,9 +16,11 @@ import urllib.request
 POLL_S = 0.5
 WATCH_S = 4.0
 ANSWER_S = 15.0         # the add-in answers within 12 s, also when Fusion is busy
+STATUS_S = 4.0          # SR Tools says at once where a Rebuild stands, unless Fusion holds it up
 LOST = 6                # answers missed in a row before the Rebuild is given up
 CLOSED = 'Fusion is not open, or SR Tools is not running in it. Open %s in Fusion, then click Rebuild.'
 BUSY = 'Fusion is busy or shows a window. Finish it there, then click Rebuild.'
+HELD = 'Fusion does not answer yet. Look there: it may wait for your answer'
 STILL = 'Rebuild is running already.'
 
 
@@ -26,8 +28,13 @@ class Closed(Exception):
     """No SR Tools add-in answers on this PC."""
 
 
+class Held(Exception):
+    """SR Tools is there but cannot answer: a question in Fusion, or a long step of Fusion's own, stops everything in it."""
+
+
 def ask(what, body, timeout=ANSWER_S, folder=None, opener=None):
-    """One question to the add-in in Fusion; its answer as a dict. Raises Closed when nobody listens."""
+    """One question to the add-in in Fusion; its answer as a dict. Raises Closed when nobody listens, Held when
+    somebody does and no answer comes."""
     from sr_fusion_common import settings
     found = settings.load('fusion', {'port': 0, 'token': ''}, folder)
     if not found['port']:
@@ -40,6 +47,8 @@ def ask(what, body, timeout=ANSWER_S, folder=None, opener=None):
         with opener(req, timeout=timeout) as answer:
             return json.loads(answer.read().decode('utf-8'))
     except (OSError, ValueError) as e:
+        if isinstance(e, TimeoutError) or isinstance(getattr(e, 'reason', None), TimeoutError):
+            raise Held() from e
         raise Closed() from e
 
 
@@ -85,9 +94,11 @@ class Rebuild(object):
         try:
             got = self.ask('stamp', design)
             if got.get('busy') or got.get('problem'):
-                raise ValueError('Fusion is busy or shows a window, so SR Drawing cannot check that the model still matches. '
-                                 'Finish it there, then save again.')
+                raise Held()
             self.saved = self.ask('saved', design).get('stamp') or self.saved
+        except Held:
+            raise ValueError('Fusion is busy or shows a window, so SR Drawing cannot check that the model still matches. '
+                             'Finish it there, then save again.') from None
         except Closed:
             got = {}
         if not got.get('stamp'):
@@ -102,6 +113,8 @@ class Rebuild(object):
             report = self._hold(lambda: self.session.rebuilt(folder, asked['drawing']))
         except Closed:
             report = self._without_fusion(CLOSED % (asked['file'] or 'the design'))
+        except Held:
+            report = self._without_fusion(BUSY)
         except ValueError as e:
             report = self._without_fusion(str(e))
         except Exception as e:      # noqa: BLE001 - never leave the page waiting
@@ -134,7 +147,11 @@ class Rebuild(object):
         missed = 0
         while not self._stopped.is_set():
             try:
-                stands = self.ask('status', {'id': this})
+                stands = self.ask('status', {'id': this}, timeout=STATUS_S)
+            except Held:                # the read goes on once the question in Fusion is answered (ADR-298)
+                missed, self.now = 0, HELD
+                self.sleep(POLL_S)
+                continue
             except Closed:
                 stands = {}
             missed = 0 if stands else missed + 1
