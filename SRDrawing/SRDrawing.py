@@ -405,9 +405,13 @@ def _asked_before(side, state):
 
 
 def _question(state):
+    """What a "not now" answers. The names window comes again for something new in it. The two questions about how the design
+    is built come once: every change to the parts list would bring them back."""
+    if state['phase'] != 'approve':
+        return ''
     return repr(sorted(str(sorted((k, str(v)) for k, v in row.items() if k in ('id', 'number', 'name', 'description',
                                                                              'needs_material', 'vault_material')))
-                       for row in state.get('rows') or state.get('parts') or []))
+                       for row in state['rows']))
 
 
 def _answered(side, state, yes):

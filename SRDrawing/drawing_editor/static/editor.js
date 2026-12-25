@@ -761,8 +761,9 @@ var EX_WORKER = [
   '      if (!r.ok) throw new Error("the model copy is not ready");',
   '      return r.arrayBuffer();',
   '    }).then(function (buf) {',
-  '      var plan = SRExplode.planDrawing(buf, "model.glb", e.data.hardware);',
+  '      var plan = SRExplode.planDrawing(buf, "model.glb", e.data.hardware, e.data.whole);',
   '      delete plan.file;',
+  '      plan.whole = e.data.whole;',
   '      self.postMessage({plan: plan});',
   '    }).catch(function (err) { self.postMessage({error: String(err && err.message || err)}); });',
   '  } catch (err) { self.postMessage({error: String(err && err.message || err)}); }',
@@ -800,7 +801,7 @@ function exPlan(box) {
     });
   }
   worker.postMessage({planner: location.origin + '/explode-planner.js', copy: location.origin + '/api/explode/copy.glb',
-                      hardware: box.hardware || []});
+                      hardware: box.hardware || [], whole: box.whole || []});
   explodedViews();
 }
 
