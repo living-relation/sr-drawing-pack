@@ -504,3 +504,32 @@ def test_the_read_keeps_its_stamp(tmp_path):
     drawing_job.keep_stamp(work, 'abc', True)
     data = flow.load_work(work)
     assert data['model_stamp'] == 'abc' and data['model_moved'] and data['step']
+
+
+def test_a_rebuild_that_only_brings_the_cut_file_says_so_and_checks_names_a_missing_one(tmp_path, monkeypatch):
+    """Seen in work Fusion 2026-12-25 (ADR-311): the engineer drew the sketch "Cut file", the shape stayed the same, and Rebuild
+    said that nothing changed. Checks said "No problems found" while the save stopped on that file."""
+    made = {}
+
+    def export_shop(self, folder, name):
+        if made.get('why'):
+            return {'dxf': {'why': made['why']}}
+        path = os.path.join(folder, name + '.dxf')
+        with open(path, 'w') as f:
+            f.write('0\nEOF\n')
+        return {'dxf': {'path': path, 'from': made['from']}}
+    monkeypatch.setattr(Side, 'export_shop', export_shop, raising=False)
+    made['why'] = 'the part is not a plate cut square through: draw a sketch'
+    ses, _fusion = _open(tmp_path)
+    assert not [c for c in ses.scene()['model_checks'] if 'Cut file' in c]             # milled: made from the STEP
+    ses.command('set_process', {'text': 'LASER CUT', 'confirm': True})
+    line, = [c for c in ses.scene()['model_checks'] if c.startswith('Cut file (.dxf)')]
+    assert 'not a plate cut square through' in line and 'Save to vault window' in line and ': ' not in line
+    assert ses.command('rebuild') == {'said': 'Nothing changed in the model.'}
+    made.clear()
+    made['from'] = 'the sketch "Cut file" in the model'
+    assert ses.command('rebuild') == {'said': 'New: Cut file (.dxf), the sketch "Cut file" in the model.'}
+    assert not [c for c in ses.scene()['model_checks'] if 'Cut file' in c]
+    assert ses.command('rebuild') == {'said': 'Nothing changed in the model.'}
+    made['why'] = 'the sketch lost its link'
+    assert ses.command('rebuild') == {'said': 'Cut file (.dxf) is missing now: see Checks.'}
