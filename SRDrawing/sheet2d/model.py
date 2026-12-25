@@ -613,15 +613,11 @@ def _bom_warnings(doc, warnings):
 
 def process_open(properties):
     """True while a part's first drawing still waits for the engineer to say how the part is made (ADR-221,
-    handbuilt-cad DRAWING-RULES 58a). Only a drawing made with the question carries the mark; older ones never ask. A
-    weldment and a sheet metal part have their own process, so they never wait. While it waits the tolerance block has no
-    rows and Save to vault stops (ADR-301)."""
-    from .weldment import data_of
-    props = properties or {}
-    return props.get('process_confirmed') is False and not props.get('sheet_metal') and data_of(props) is None
+    handbuilt-cad DRAWING-RULES 58a). Only a drawing made with the question carries the mark; older ones never ask."""
+    return (properties or {}).get('process_confirmed') is False
 
 
-PROCESS_OPEN = 'How the part is made is not picked, so the tolerance block is empty and Save to vault stops. Pick it on the Sheet tab, or type it.'
+PROCESS_OPEN = 'How the part is made is not confirmed: it sets the tolerance block. Answer the question, or type the Process note.'
 
 
 def document_warnings(doc):

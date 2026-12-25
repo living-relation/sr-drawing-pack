@@ -105,8 +105,7 @@ def block_tiers(props):
     millimetres X, X.X and X.XX, the inch rows converted (handbuilt-cad 0105). [] when the unit is not read yet and for a harness."""
     if props.get('tol_tiers'):
         return normalize_tiers(props['tol_tiers'])
-    from .model import process_open
-    made = None if process_open(props) else _made(props)
+    made = _made(props)
     if made is None:
         return []
     if units_key(props.get('units')) == 'in':
@@ -159,9 +158,6 @@ def block_text(props):
     inch = units_key(props['units']) == 'in'
     lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS')]
     tiers = block_tiers(props)
-    from .model import process_open
-    if not tiers and process_open(props):       # nobody chose a tolerance yet, and the sheet says so (ADR-301)
-        return '\n'.join(lines + ['TOLERANCES: NOT SET', '  PROCESS NOT PICKED', ASME_LINE])
     harness = not tiers and P.kind(props.get('process')) == 'harness'
     if harness:
         lines += P.harness_rows(inch)

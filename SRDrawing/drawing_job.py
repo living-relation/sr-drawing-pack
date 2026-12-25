@@ -55,7 +55,7 @@ def progress(state):
                                                                         len(state['parts']))
     if phase == 'number' and state['numbers']:
         return 'SR Drawing: writing the part numbers, %d to go' % len(state['numbers'])
-    return {'number': 'SR Drawing: checking part numbers and descriptions', 'list': 'SR Drawing: reading the model',
+    return {'number': 'SR Drawing: checking the names', 'list': 'SR Drawing: reading the model',
             'capture': 'SR Drawing: saving the model for the drawing'}.get(phase, '')
 
 

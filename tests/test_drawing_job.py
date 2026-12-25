@@ -229,7 +229,7 @@ def test_save_to_vault_refuses_a_file_name_without_its_number(tmp_path, monkeypa
     ses.vault_client = FakeVault(str(tmp_path / 'fv'))
     with pytest.raises(ValueError) as err:
         ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
-    assert 'approve the file names' in str(err.value) and '"ASY-0001 Frame"' in str(err.value)
+    assert 'approve the names' in str(err.value) and '"ASY-0001 Frame"' in str(err.value)
     assert not os.path.isdir(str(tmp_path / 'fv' / 'ASY-0001'))
 
 

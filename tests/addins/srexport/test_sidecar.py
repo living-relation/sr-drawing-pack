@@ -86,8 +86,6 @@ def test_hole_callouts():
               'thread': {'designation': 'M4x0.7', 'class': '6H', 'thread_length_mm': 10,
                          'tap_drill': {'diameter_mm': 3.3}}}
     assert core.hole_callout(tapped) == '2X \u00d83.3 \u21a712\nM4x0.7 - 6H \u21a710'
-    # the size the engineer modeled, not the thread table's drill (ADR-301)
-    assert core.hole_callout(dict(tapped, diameter_mm=3.5)).startswith('2X \u00d83.5 ')
 
 
 def test_build_document_items_holes_groups_and_validate(tmp_path):

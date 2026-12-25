@@ -30,7 +30,7 @@ def test_the_program_that_wrote_a_step_file_is_no_maker():
                                                  description='Open CASCADE Model')])
     assert part_numbers.classify(rec) == {'source': 'made', 'kind': 'PRT', 'needs_number': True, 'blank': True}
     assert not part_numbers.has_number(rec) and rec['description'] == ''
-    assert naming.suggest_description(rec) == ('FOOT', 'its file name')
+    assert naming.suggest_description(rec) == ('FOOT', 'its name in Fusion')
 
 
 def test_one_line_names_every_part_with_no_number_at_any_level():

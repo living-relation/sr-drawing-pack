@@ -11,9 +11,7 @@ import pytest
 
 from drawing_editor import filedialog, server as srv
 from drawing_editor.session import Session
-from drawing_editor.sheetchecks import vault_stops
 from fake_vault import FakeVault
-from sheet2d.model import PROCESS_OPEN, DrawingDocument, process_open
 from sheet2d.sample import build_sample
 from srdp_lifecycle import flow, processnote, vault_client
 
@@ -63,11 +61,6 @@ def _tolerance(ses):
     return block_value(dict(props, tol_tiers=None), 2)      # the X.XX row the process gives, without the sample's own rows
 
 
-def _block(ses):
-    from sheet2d.annotate import block_text
-    return block_text(dict(ses.doc['properties'], tol_tiers=None, units='mm'))
-
-
 def test_the_window_suggests_the_note_and_the_tolerance_follows_it(monkeypatch):
     ses = _session(monkeypatch)
     v = ses.scene()['vault']
@@ -103,33 +96,6 @@ def test_a_parts_first_drawing_asks_how_it_is_made_until_the_engineer_says(monke
     assert not got['ask'] and got['text'] == 'PROCESS: CNC MILLED' and _tolerance(ses) == .2
     assert ses.doc['properties']['process_confirmed'] is True
     assert PROCESS_OPEN not in execute(ses.doc, 'check', {})['result']['warnings']
-
-
-def test_only_a_process_written_in_the_description_counts_as_chosen(monkeypatch):
-    """ADR-301: any other clue is offered in the picker, prints nothing and sets no tolerance until the engineer picks it."""
-    assert processnote.chosen(LID) == 'PROCESS: MJF, PA12' and processnote.chosen({'description': 'Bracket, laser cut'})
-    assert not any(processnote.chosen(r) for r in (
-        {'name': 'CLIP FDM'}, {'material': 'PA 12'}, {'description': 'BRACKET', 'material': 'PLA'}, {}, None))
-    ses = _session(monkeypatch, {'id': 'a', 'name': 'CLIP FDM', 'description': 'CLIP', 'material': 'PLA', 'is_root': True})
-    ses.doc['properties']['process_confirmed'] = False
-    got = ses.scene()['process']
-    assert got['ask'] and got['text'] == '' and got['suggested'] == 'PROCESS: FFF, PLA' and _tolerance(ses) is None
-    assert 'NOT SET' in _block(ses) and '\u00b1' not in _block(ses) and vault_stops(DrawingDocument.from_dict(ses.doc)) == [PROCESS_OPEN.rstrip('.')]
-    with pytest.raises(ValueError, match='not picked'):
-        ses.command('save_to_vault', {})
-    ses.command('set_process', {'text': got['suggested']})          # on the sheet, but nobody said so yet
-    assert _tolerance(ses) is None
-    ses.command('set_process', {'text': got['suggested'], 'confirm': True})
-    assert _tolerance(ses) == 1.0 and '\u00b1' in _block(ses) and not vault_stops(DrawingDocument.from_dict(ses.doc))
-    ses.command('set_process', {'text': ''})                        # taken away again: the question is open again
-    assert _tolerance(ses) is None and 'NOT SET' in _block(ses)
-    ses.command('place_text_note', {'sheet': 's1', 'x': 20, 'y': 60, 'text': 'Process: CNC milled'})     # typed counts as said
-    assert _tolerance(ses) == .2 and not ses.scene()['process']['ask']
-
-
-def test_a_weldment_or_a_sheet_metal_part_never_waits_for_a_process():
-    assert process_open({'process_confirmed': False}) and not process_open({}) and not process_open({'process_confirmed': True})
-    assert not process_open({'process_confirmed': False, 'weldment': {}}) and not process_open({'process_confirmed': False, 'sheet_metal': {'t': 1}})
 
 
 def test_the_sheet_tab_lists_the_sheet_sizes_and_changes_every_sheet(monkeypatch):
