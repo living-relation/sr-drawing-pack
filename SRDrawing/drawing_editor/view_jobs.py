@@ -30,8 +30,8 @@ class ViewJobs(object):
         self.version = 0
         self.failed = {}        # view id -> (what was asked, message)
         self.now = None         # the view being drawn
-        self.updating = False   # Update views: every view is being drawn again from a changed model
-        self.report = None      # what the last Update views did, for the page
+        self.updating = False   # Rebuild: every view is being drawn again from a changed model
+        self.report = None      # what the last one did, for the page
         self._asked = set()     # lines keys of standard views whose display changed
         self._thread = None
         self._proc = None
@@ -111,7 +111,7 @@ class ViewJobs(object):
             register_view_geometry(key, project_display(self.session.step, name, el, pct))
 
     def update(self):
-        """Update views in the background: the drawing can be looked at meanwhile, not changed."""
+        """Every view again in the background: the drawing can be looked at meanwhile, not changed."""
         self.updating, self.report = True, None
 
     def kick(self):
@@ -192,9 +192,10 @@ class ViewJobs(object):
         with self.lock:
             self.updating = False
             if step != self.session.step or doc is not self.session.doc:
-                got = {'error': 'the model or the drawing changed meanwhile. Click Update views again.'}
+                got = {'error': 'the model or the drawing changed meanwhile. Click Rebuild again.'}
             if 'error' not in got and not self._stopped:
                 self.session.views_updated(got['document'], got['result'], got['lines'])
+            self.session.join = False
             self.report = got.get('result') or got
             self.version += 1
 
