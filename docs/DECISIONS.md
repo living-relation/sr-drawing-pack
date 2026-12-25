@@ -5312,8 +5312,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     says how far (that frame's legs: every slot lines up, two inside roundings are 0.12 mm apart).
   - A part whose Fusion file was deleted stops SR BOM with the names (ADR-292). SR BOM writes only the cells that were changed.
   - With the SRDrawing folder missing or damaged SR BOM shows one plain message and makes no list: never half of one.
-- Not yet: SR Drawing's own list still comes from `generate_sheet.component_rows`. It moves over once question A7 (BACKLOG) is answered.
+- A drawing's list goes by files too (Daniel 2026-12-24, question A7: "One row for every sub-assembly"; "The frame is a single element. Welded frame should be it's own subassembly"):
+  - A sub-assembly that is its own file is one row and one balloon; its parts, bought ones bolted on inside it included, are on its own drawing. A sub-assembly that lives only inside the
+    file still lists its parts (Save to vault asks to make it a file, ADR-213). `bom_list.one_row` decides, `generate_sheet.component_rows` applies it with the places its balloons need.
+  - Its material is blank, unless it has a solid of its own or holds just one part. A part that sits loose and in a sub-assembly is two rows' business: a balloon or a click finds the row by place (ADR-292).
+  - The first exploded view keeps such a sub-assembly in one piece. In a weldment's cut list it has a stock size only when it holds one cut piece.
+  - A drawing from before keeps listing every part, also when its model changes. After a Rebuild a window shows the new list, the rows that go and maker's numbers typed on them; nothing
+    changes before "Use the new list", which is one step to undo. A balloon on a part inside a sub-assembly becomes the sub-assembly's; a part that also sits loose gets one on its own piece.
 - Rejected: a copy of the rule files in SRBom (eight files that must stay equal); SR Drawing loading SRBom (the engine release has no SRBom).
 - Not tried in Fusion yet: SR BOM's window with this reader, and the time the solid comparison takes on a big machine.
-- Tests: `tests/test_bom_list.py`, `tests/addins/srbom/test_reads_with_sr_drawing.py`.
+- Tests: `tests/test_bom_list.py`, `tests/test_sub_assembly_rows.py`, `tests/addins/srbom/test_reads_with_sr_drawing.py`.
 - Reopen if: two lists of one design differ again.

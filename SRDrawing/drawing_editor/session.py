@@ -1121,7 +1121,7 @@ class Session(object):
                 raise ValueError('the parts list goes by files already')
             if name == 'bom_offer':
                 return bom_change.offer(self.doc, self.new_list)
-            got = self._edit(lambda d: bom_change.take(d, self.new_list, self.step))
+            got = self._edit(lambda d: bom_change.take(d, self.new_list, self.step, self._bubble_spot))
             if self.sheet_id not in [s['id'] for s in self.doc['sheets']]:
                 self.sheet_id = self.doc['sheets'][0]['id']     # a BOM sheet left empty is gone
             return got

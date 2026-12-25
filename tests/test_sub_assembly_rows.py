@@ -172,7 +172,8 @@ def test_yes_swaps_the_list_in_one_step_and_the_sub_assembly_takes_over_a_balloo
     assert 'PRT-0002' in _numbers(old.doc)
     old.command('take_bom')
     assert _said(old.doc['bom'])[0] == ('ASY-0002', 1, True) and [r['item'] for r in old.doc['bom']] == [1, 2, 3, 4]
-    assert _numbers(old.doc).count('ASY-0002') == 1 and 'PRT-0002' not in _numbers(old.doc)
+    # the loose leg and screw keep one each, on their own piece
+    assert _numbers(old.doc) == ['ASY-0002', 'PRT-0001', 'PRT-0003', 'SHC-M6x20']
     assert not old.scene()['bom_waits']
     assert old.scene()['bom_review'] == []
     with pytest.raises(ValueError):

@@ -37,9 +37,10 @@ def offer(doc, rows):
             'before': len(doc['bom'])}
 
 
-def take(doc, rows, step=None):
+def take(doc, rows, step=None, spot=None):
     """The drawing with the new list. A balloon on a part that now belongs to a sub-assembly becomes that sub-assembly's: one
-    for each view the engineer put one on, else one in all. BOM sheets left without a row go."""
+    for each view the engineer put one on, else one in all. BOM sheets left without a row go. spot(doc, sheet id, view, x, y,
+    radius): where a balloon has room (Session._bubble_spot)."""
     at = _parts_under(doc, step) if step else {}
     old = [(sheet['id'], copy.deepcopy(el)) for sheet, el in _balloons(doc)]
     kept = {row['key']: row.get('review') for row in doc['bom']}
@@ -50,7 +51,7 @@ def take(doc, rows, step=None):
         if kept.get(row['key']):
             row['review'] = kept[row['key']]
     new['properties'].update({TAKEN: True, 'bom_removed': earlier})
-    _hand_over(new, old, at, step)
+    _hand_over(new, old, at, step, spot)
     drawing = DrawingDocument.from_dict(new)
     used = {seg['sheet'] for seg in layout_bom(drawing)['segments'] if seg.get('rows')}
     first = new['sheets'][0]['id']
@@ -77,7 +78,7 @@ def _parts_under(doc, step):
     return out
 
 
-def _hand_over(doc, old, at, step):
+def _hand_over(doc, old, at, step, spot):
     """Each sub-assembly takes over a balloon of a part in it."""
     from sheet2d.partpick import _owned, bom_key_of, names_apart
     subs = {row['key'] for row in doc['bom'] if row.get('sub')}
@@ -87,7 +88,7 @@ def _hand_over(doc, old, at, step):
     names = names_apart(step, drawing, _owned(step)[0])
     sheets = {s['id']: s for s in doc['sheets']}
     exploded = {e['id'] for s in doc['sheets'] for e in s.get('elements') or [] if e.get('type') == 'view' and e.get('kind') == 'exploded'}
-    has, views = set(), set()
+    has, views, lost = set(), set(), []
     # the engineer's own first, then the exploded views', then the first sheet's
     for sid, el in sorted(old, key=lambda b: (bool(b[1].get('auto')), b[1].get('view') not in exploded)):
         solid = at.get(el['id'])
@@ -96,8 +97,36 @@ def _hand_over(doc, old, at, step):
             continue
         sheet = sheets[sid]
         sheet['elements'] = [e for e in sheet['elements'] if e['id'] != el['id']]
+        lost.append(el)
         if key in has if el.get('auto') else (key, el.get('view')) in views:
             continue
         has.add(key)
         views.add((key, el.get('view')))
         sheet['elements'].append(dict(el, bom_key=key))
+    _on_another_piece(doc, lost, step, spot)
+
+
+def _on_another_piece(doc, lost, step, spot):
+    """A part that sits in the design as well keeps a balloon: on a piece of its own, in the view that had one."""
+    from sheet2d.canvas import balloon_radius
+    from sheet2d.model import item_of
+    from sheet2d.partpick import _frame, _geom, bom_key_of, leader_tips, link_for, parts_shown
+
+    from . import links
+    rows, tips = {row['key'] for row in doc['bom']}, {}
+    for el in lost:
+        key, vid = el.get('bom_key'), el.get('view')
+        if key not in rows or any(b.get('bom_key') == key for _s, b in _balloons(doc)):
+            continue
+        sheet, view = links.find_view(doc, vid)
+        drawing = DrawingDocument.from_dict(doc)
+        geom = _geom(view)
+        if vid not in tips:
+            found = leader_tips(drawing, view, geom, parts_shown(step, drawing, view, geom))
+            tips[vid] = {bom_key_of(drawing, name): tip for name, tip in found.items()}
+        tip = tips[vid].get(key)
+        if tip is None:
+            continue
+        x, y = spot(doc, sheet['id'], view, tip['x'], tip['y'], balloon_radius(item_of(drawing, key) or ''))
+        u, v = _frame(drawing, view, geom)[0](tip['x'], tip['y'])
+        sheet['elements'].append(dict(el, x=x, y=y, ax=tip['x'], ay=tip['y'], link=link_for(drawing, view, geom, tip['solid'], u, v)))
