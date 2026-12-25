@@ -465,69 +465,72 @@ def test_a_cut_that_goes_down_keeps_its_place(monkeypatch):
     assert core.typed_number('-( a / 2 )', 'mm') is None and core.typed_number('( 10 mm )', 'mm') is None
 
 
+STILL = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+
+def _bore(x, y, radius=.25):
+    return Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=_pt(x, y, 0), axis=_pt(0, 0, 1), radius=radius))
+
+
+def _element(faces, m=STILL, off=False):        # work Fusion: an element's faces are a plain list, not a collection
+    return Obj(isSuppressed=off, faces=faces, transform=Obj(asArray=lambda: m))
+
+
+def _shift(dx):
+    return [1, 0, 0, dx] + STILL[4:]
+
+
+def _pattern(at, *elements, **more):
+    return Coll([Obj(timelineObject=Obj(index=at), patternElements=Coll(elements), **more)])
+
+
+def _hole_rows(monkeypatch, holes, **patterns):
+    """[(decimals, [x, y] in mm)] of holes {(x, y): text typed} in cm, all 5 mm, with these patterns."""
+    ops, none = _install_fake_adsk(monkeypatch), Coll([])
+    design, part = _made(*(Obj(name='d%d' % i, expression=text, value=.5, unit='mm', role='HoleDiameter', createdBy=Obj(
+        objectType='adsk::fusion::HoleFeature', sideFaces=Coll([_bore(*at)]))) for i, (at, text) in enumerate(holes.items())),
+        features=Obj(**dict({k + 'Features': none for k in ('rectangularPattern', 'circularPattern', 'pathPattern', 'mirror')},
+                            **{k + 'Features': v for k, v in patterns.items()})))
+    return sorted((r['decimals'] or 0, [round(v, 3) for v in r['at'][:2]]) for r in ops.typed_sizes(design, [part], untyped=True))
+
+
+def _plane(x):
+    return Obj(geometry=Obj(origin=_pt(x, 0, 0), normal=_pt(1, 0, 0)))
+
+
 def test_the_copies_of_a_hole_stand_where_its_pattern_put_them(monkeypatch):
-    """Two typed holes, one of them repeated twice and then mirrored; an untyped one of the same size stays untyped."""
-    ops = _install_fake_adsk(monkeypatch)
-
-    def bore(x, y):
-        return Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=_pt(x, y, 0), axis=_pt(0, 0, 1)))
-
-    def hole(x, y):
-        return Obj(objectType='adsk::fusion::HoleFeature', sideFaces=Coll([bore(x, y)]))
-
-    def copy(faces, dx=0.0, flip=1, off=False):         # work Fusion: an element's faces are a plain list, not a collection
-        return Obj(isSuppressed=off, faces=faces, transform=Obj(asArray=lambda: [1, 0, 0, dx, 0, flip, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]))
-    row = Obj(timelineObject=Obj(index=4), patternElements=Coll([
-        copy([bore(1, 1)]), copy([bore(3, 1)], 2), copy([bore(5, 1)], 4), copy([bore(7, 1)], 6, off=True)]))
-    flip = Obj(timelineObject=Obj(index=5), patternElements=Coll([copy([bore(1, -1), bore(5, -1)], flip=-1)]))
-    none = Coll([])
-    design, part = _made(*(Obj(name=n, expression=t, value=.5, unit='mm', role='HoleDiameter', createdBy=h) for n, t, h in (
-        ('d1', '5.00 mm', hole(1, 1)), ('d2', '5.00 mm', hole(1, 3)), ('d3', 'x / 2', hole(9, 1)))),
-        features=Obj(rectangularPatternFeatures=Coll([row]), circularPatternFeatures=none, pathPatternFeatures=none, mirrorFeatures=Coll([flip])))
-    rows = ops.typed_sizes(design, [part], untyped=True)
-    assert [(r['decimals'], r['at'][:2]) for r in rows] == [
-        (2, [10, 10]), (2, [30, 10]), (2, [50, 10]), (2, [10, -10]), (2, [50, -10]), (2, [10, 30]), (None, [90, 10])]
+    """Two typed holes, one of them repeated twice and then mirrored with its copies; an untyped one of the same size stays untyped."""
+    class Ghost(Obj):       # work Fusion: an element that is not in the part
+        @property
+        def faces(self):
+            raise RuntimeError('2 : InternalValidationError : return_size > 0')
+    row = _pattern(4, _element([_bore(1, 1)]), _element([_bore(3, 1)], _shift(2)), _element([_bore(5, 1)], _shift(4)),
+                   _element([_bore(7, 1)], _shift(6), off=True), Ghost(isSuppressed=False, transform=Obj(asArray=lambda: _shift(2))))
+    holes = [_bore(x, 1) for x in (1, 3, 5)]
+    flip = _pattern(5, _element(holes), _element([_bore(20 - x, 1) for x in (1, 3, 5)]), mirrorPlane=_plane(10))
+    assert _hole_rows(monkeypatch, {(1, 1): '5.00 mm', (1, 3): '5.00 mm', (9, 1): 'x / 2'}, rectangularPattern=row, mirror=flip) == [
+        (0, [90, 10])] + [(2, at) for at in ([10, 10], [10, 30], [30, 10], [50, 10], [150, 10], [170, 10], [190, 10])]
 
 
-def _spun(x, y, turn, about=(0.0, 0.0)):
-    c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][turn % 4]
-    dx, dy = x - about[0], y - about[1]
-    return about[0] + c * dx - s * dy, about[1] + s * dx + c * dy
+def test_the_copies_are_found_where_fusion_mixes_up_the_moves(monkeypatch):
+    """The part of the look in work Fusion (2026-12-25), with the numbers Fusion gave: a circular pattern of four whose moves are not
+    those of their own copies, one of them none at all, and a mirror with no move."""
+    half, quarter = [-1, 0, 0, 4.4, 0, -1, 0, 7, 0, 0, 1, 0, 0, 0, 0, 1], [0, -1, 0, 5.7, 1, 0, 0, 1.3, 0, 0, 1, 0, 0, 0, 0, 1]
+    spun = _pattern(31, _element([_bore(2.2, 5)]), _element([_bore(3.7, 3.5)], half), _element([_bore(2.2, 2)], quarter), _element([_bore(.7, 3.5)]))
+    flip = _pattern(33, _element([_bore(11.5, 3)]), _element([_bore(12.9, 3)]), mirrorPlane=_plane(12.2))
+    assert _hole_rows(monkeypatch, {(12.5, 5.5): '5.0 mm', (2.2, 5): '5.00 mm', (11.5, 3): '5.00 mm'}, circularPattern=spun, mirror=flip) == [
+        (1, [125, 55])] + [(2, at) for at in ([7, 35], [22, 20], [22, 50], [37, 35], [115, 30], [129, 30])]
 
 
-def test_a_copy_fusion_gives_no_move_for_is_still_its_holes_copy(monkeypatch):
-    """Work Fusion, 2026-12-25: of a circular pattern of four one copy, and every mirrored copy, has a move that moves nothing. They
-    printed with the decimals of another hole of that size."""
-    ops = _install_fake_adsk(monkeypatch)
-    none, still = Coll([]), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+def test_two_holes_repeated_together_keep_each_its_own_decimals_or_stay_untold(monkeypatch):
+    holes = {(1, 1): '5.00 mm', (2, 1): '5.0 mm'}
+    two = _element([_bore(1, 1), _bore(2, 1)])
 
-    def bore(x, y):
-        return Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=_pt(x, y, 0), axis=_pt(0, 0, 1)))
-
-    def copy(faces, m=still):
-        return Obj(isSuppressed=False, faces=faces, transform=Obj(asArray=lambda: m))
-
-    def turned(turn):       # round (10, 10)
-        c, s = _spun(1, 0, turn)
-        return [c, -s, 0, 10 - 10 * c + 10 * s, s, c, 0, 10 - 10 * s - 10 * c, 0, 0, 1, 0, 0, 0, 0, 1]
-
-    def rows(circular=none, mirror=none):
-        at = {'d1': ('5.00 mm', 12, 10), 'd2': ('5.0 mm', 1, 3), 'd3': ('5.00 mm', 3, 2)}
-        design, part = _made(*(Obj(name=n, expression=t, value=.5, unit='mm', role='HoleDiameter', createdBy=Obj(
-            objectType='adsk::fusion::HoleFeature', sideFaces=Coll([bore(x, y)]))) for n, (t, x, y) in at.items()),
-            features=Obj(rectangularPatternFeatures=none, circularPatternFeatures=circular, pathPatternFeatures=none, mirrorFeatures=mirror))
-        return [(r['decimals'], [round(v, 3) for v in r['at'][:2]]) for r in ops.typed_sizes(design, [part], untyped=True)]
-
-    alone = [(2, [120, 100]), (1, [10, 30]), (2, [30, 20])]
-    for lost in (1, 2, 3):
-        spun = [copy([bore(*_spun(12, 10, k, (10, 10)))], still if k == lost else turned(k)) for k in (1, 2, 3)]
-        for first in ([], [copy([bore(12, 10)])]):          # with and without the hole itself among the places
-            got = rows(circular=Coll([Obj(timelineObject=Obj(index=4), patternElements=Coll(first + spun))]))
-            assert sorted(got) == sorted(alone + [(2, [100, 120]), (2, [80, 100]), (2, [100, 80])]), lost
-
-    # the plane x = 5 cm; the untouched hole d2 has no hole at its mirrored place
-    plane = Obj(geometry=Obj(origin=_pt(5, 0, 0), normal=_pt(1, 0, 0)))
-    flip = Obj(timelineObject=Obj(index=5), mirrorPlane=plane, patternElements=Coll([copy([bore(7, 2)])]))
-    assert sorted(rows(mirror=Coll([flip]))) == sorted(alone + [(2, [70, 20])])
-    flip = Obj(timelineObject=Obj(index=5), patternElements=Coll([copy([bore(7, 2)])]))         # no plane: said in Checks
-    assert rows(mirror=Coll([flip])) == alone
+    def got(copy, **more):
+        return [r for r in _hole_rows(monkeypatch, holes, mirror=_pattern(5, two, copy, **more)) if r[1][0] > 25]
+    mirrored = _element([_bore(8, 1), _bore(9, 1)])
+    assert got(mirrored, mirrorPlane=_plane(5)) == [(1, [80, 10]), (2, [90, 10])]
+    assert got(mirrored) == []                                                          # no plane: Checks says it
+    other = _element([_bore(9, 1), _bore(8, 1, .4)])
+    two = _element([_bore(1, 1), _bore(2, 1, .4)])
+    assert got(other) == [(1, [80, 10]), (2, [90, 10])]                                 # their radii tell them apart

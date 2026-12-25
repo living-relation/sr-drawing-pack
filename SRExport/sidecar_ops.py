@@ -419,47 +419,62 @@ def _turns(known):
     return out
 
 
+def _bores(faces):
+    """The holes among these faces with the radii of each: [{'at', 'axis', 'radii'}], to tell the holes of one element apart."""
+    faces, out = [f for f in faces if _safe(lambda: f.geometry.objectType, '').endswith('::Cylinder')], []
+    for hole in _axes_of(faces):
+        own = [f for f in faces if _one_axis(_axes_of([f])[0], hole)]
+        out.append(dict(hole, radii=sorted({round(_safe(lambda: f.geometry.radius, 0.0) * 10.0, 4) for f in own})))
+    return out
+
+
 def _copies(comp):
-    """What the patterns and mirrors of a component repeat, in the order they were made: for each a list of (matrix, the hole axes
-    there) of its copies, and a list of (matrices that may be it, the hole axes there) of the copies Fusion gives no move for: one copy of
-    a circular pattern, and every mirrored one (work Fusion, 2026-12-25). `_repeated` finds what was repeated by where a copy stands."""
+    """What the patterns and mirrors of a component repeat, in the order they were made: for each the holes of its elements (what was
+    repeated is one of them) and the moves Fusion gives, with the mirroring of a mirror. A move is not always its own element's: a circular
+    pattern mixes them up, a mirror gives none (work Fusion, 2026-12-25). An element that is off, or not in the part, has no faces."""
     made, features = [], _safe(lambda: comp.features)
     for name in ('rectangularPatternFeatures', 'circularPatternFeatures', 'pathPatternFeatures', 'mirrorFeatures'):
         group = _safe(lambda: getattr(features, name))
         for i in range(_safe(lambda: group.count, 0) if group else 0):
             pattern = _safe(lambda: group.item(i))
-            items, rows, bare = _safe(lambda: pattern.patternElements), [], []
+            items, spots, moves = _safe(lambda: pattern.patternElements), [], []
             for k in range(_safe(lambda: items.count, 0) if items else 0):
-                m = None if _safe(lambda: items.item(k).isSuppressed, False) else _safe(lambda: items.item(k).transform.asArray())
-                axes = _safe(lambda: _axes_of(items.item(k).faces)) if m else None
-                if axes and _still(m):
-                    bare.append(axes)
-                elif axes:
-                    rows.append((m, axes))
+                if _safe(lambda: items.item(k).isSuppressed, False):
+                    continue
+                m, bores = _safe(lambda: list(items.item(k).transform.asArray())), _safe(lambda: _bores(list(items.item(k).faces)))
+                moves += [m] if m else []
+                spots += [bores] if bores else []
             plane = _safe(lambda: _across_plane(pattern.mirrorPlane)) if name == 'mirrorFeatures' else None
-            if plane:
-                rows, bare = rows + [(plane, axes) for axes in bare], []
-            if rows:
-                moves = _turns([m for m, _axes in rows]) if bare else []
-                made.append((_safe(lambda: pattern.timelineObject.index, 0), len(made), rows, [(moves, axes) for axes in bare]))
-    return [(rows, bare) for _at, _n, rows, bare in sorted(made, key=lambda r: r[:2])]
+            if len(spots) > 1:
+                made.append((_safe(lambda: pattern.timelineObject.index, 0), len(made), spots, _turns(moves + [plane] * bool(plane))))
+    return [(spots, moves) for _at, _n, spots, moves in sorted(made, key=lambda r: r[:2])]
+
+
+def _copy_of(place, source, element, moves):
+    """The hole of `element` that is the copy of the one of `source` at `place`, or None when that is not certain: the only one of its
+    radii in both, else the one that a move of the pattern puts there while it puts all the others of the element in their place too."""
+    mine = next(b for b in source if _one_axis(b, place))
+    alike = [b for b in element if b['radii'] == mine['radii']]
+    if len(alike) == 1 and len([b for b in source if b['radii'] == mine['radii']]) == 1:
+        return alike[0]
+    found = []
+    for m in moves:
+        there = [dict(_moved({'at': b['at'], 'axis': b['axis']}, m), radii=b['radii']) for b in source]
+        if all(any(_one_axis(t, b) and t['radii'] == b['radii'] for t in there) for b in element):
+            hit = next((b for b in element if _one_axis(there[source.index(mine)], b)), None)
+            found += [hit] if hit and hit not in found else []
+    return found[0] if len(found) == 1 else None
 
 
 def _repeated(places, copies):
-    """A hole's places with its copies: the place moved with a copy counts when a hole of that copy stands there. A copy with no move
-    of its own counts only for a hole that all the other copies repeat."""
-    def stands(p, axes):
-        return any(_one_axis(p, a) for a in axes)
+    """A hole's places with its copies: the elements of the pattern that repeats it, without the one it stands in."""
     out = list(places)
-    for rows, bare in copies:
+    for spots, moves in copies:
         for place in [p for p in out if p.get('at')]:
-            moved = [(_moved(place, m), axes) for m, axes in rows]
-            new = [p for p, axes in moved if not _one_axis(p, place) and stands(p, axes)]
-            if len(new) == len(rows):
-                for moves, axes in bare:
-                    spots = [p for p in (_moved(place, m) for m in moves) if stands(p, axes) and not any(_one_axis(p, q) for q in new + [place])]
-                    new += spots[:1]
-            out += new
+            source = next((s for s in spots if any(_one_axis(b, place) for b in s)), None)
+            found = [_copy_of(place, source, s, moves) for s in spots if s is not source] if source else []
+            for b in [b for b in found if b]:       # moved whole where a move of the pattern does it, so a cut's depth goes along
+                out.append(next((p for p in (_moved(place, m) for m in moves) if _one_axis(p, b)), {'at': b['at'], 'axis': b['axis']}))
     return out
 
 
