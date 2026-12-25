@@ -434,7 +434,7 @@ class _Thing(object):
 
 def _design(parts, hidden=()):
     return _Thing(allComponents=[_Thing(id=k, revisionId=v) for k, v in parts.items()],
-                  rootComponent=_Thing(allOccurrences=[_Thing(isLightBulbOn=k not in hidden) for k in parts]))
+                  rootComponent=_Thing(id='root', allOccurrences=[_Thing(isLightBulbOn=k not in hidden) for k in parts]))
 
 
 def test_the_stamp_follows_every_part_and_what_is_hidden():
@@ -463,6 +463,39 @@ def test_a_change_during_a_step_is_sr_drawings_own_and_one_between_two_steps_the
     steady.before(phase)
     steady.after(phase)
     assert steady.end() == ('r3', True)
+
+
+def test_the_new_file_name_fusion_shows_later_is_no_change_of_the_engineer():
+    """Work Fusion, 2026-12-25: every new assembly opened with "The model changed" after its Rename window. Fusion renames
+    the design itself a second after SR Drawing asked, between two steps."""
+    marks = {'root': 'r1', 'a': 'r1'}
+
+    def steady_at_the_wait():
+        marks.update(root='r1', a='r1')
+        one = model_stamp.Steady(lambda: model_stamp.stamp(_design(marks)), lambda: model_stamp.stamp(_design(marks), inside=True))
+        one.before('rename')
+        one.after('rename')
+        return one
+    steady = steady_at_the_wait()
+    steady.before('rename', renaming=True)
+    marks['root'] = 'r2'                        # Fusion shows the new name
+    steady.before('rename', renaming=True)
+    steady.after('rename')
+    steady.before('number')
+    steady.after('number')
+    assert steady.end() == (model_stamp.stamp(_design(marks)), False)
+
+    steady = steady_at_the_wait()
+    marks['a'] = 'r2'                           # the engineer changes a part meanwhile
+    steady.before('rename', renaming=True)
+    steady.after('rename')
+    assert steady.end()[1]
+
+    steady = steady_at_the_wait()
+    marks['root'] = 'r2'                        # the design itself, when no new name is waited for
+    steady.before('number')
+    steady.after('number')
+    assert steady.end()[1]
 
 
 def test_the_read_keeps_its_stamp(tmp_path):
