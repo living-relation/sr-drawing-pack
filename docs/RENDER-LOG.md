@@ -7,6 +7,10 @@ Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`
 - Folder: `2026-12-25-own-feature-decimals/`: `before-after.png` (a made-up 100 x 60 x 20 plate in inches, three 5 mm holes nobody typed, 12.00 and 5.00 mm typed elsewhere).
 - Result: the holes print .20 and .47 (they were .197 and .472); the 20.00 mm typed on the plate's extrude still prints .787. Cloud, not tried in Fusion.
 
+## 2026-12-24 · ADR-315 · nothing about what goes into a hole
+- Folder: `2026-12-24-hole-use/`: `before-after.png` (the SM-101 sample with 5.41 holes and an M4 clinch nut picked).
+- Result: the CLINCH HARDWARE table, H1 and the maker's tolerance are gone; the hole prints as modeled. Drawn in the cloud, not tried in Fusion.
+
 ## 2026-12-24 · ADR-314 · several steps for one part
 - Folder: `2026-12-24-several-processes/`: `pick-steps.png` (tick boxes), `sheet-metal-extra-step.png` (a made-up tray that is also milled).
 - Result: the note prints both steps, the block takes the looser values. Browser here (cloud), not tried in Fusion.
