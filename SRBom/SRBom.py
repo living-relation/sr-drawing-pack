@@ -213,7 +213,7 @@ class _Execute(adsk.core.CommandEventHandler):
             out = run_exports(folder, app.activeDocument.name, rows, blocked, inputs.itemById('csv').value,
                               inputs.itemById('xlsx').value, cols, lacks, now['checks'])
             settings.save(SETTINGS, {'folder': folder, 'style': style, 'shown_columns': cols})
-            said = ''.join('\n\n' + line for line in now['checks'][:5])
+            said = ''.join('\n\n' + line for line in core.not_written(blocked) + now['checks'][:5])
             _ui().messageBox('Written: %s\nBlocked: %d   Still empty: %d   Checks: %d\nDetails in the report file.%s'
                              % (', '.join(os.path.basename(p) for p in out), len(blocked), len(lacks), len(now['checks']), said),
                              'SR BOM')

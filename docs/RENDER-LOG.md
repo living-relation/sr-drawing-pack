@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-25 · ADR-328 · a view square to an angled face after a change
+- Folder: `2026-12-25-angled-face-changes/`: `countersinks-at-the-edge.png` and `face-turned.png` (before and after, a made-up block with a face at 35 degrees, two countersunk holes and a blind one).
+- Result: with the countersinks through the edge the view stays whole with both callouts and all places; at 25 degrees the callout stands clear of HOLE 45.0. Found in work Fusion on 2026-12-25, fixed in the cloud, second look in Fusion to come.
+
 ## 2026-12-25 · ADR-327 · a bend's radius once, in the note
 - Folder: `2026-12-25-bend-radius-once/`: `dimensions-sheet.png` (before and after, a made-up bent plate with one flange at 45 degrees and one at 90).
 - Result: `2X R2.0 INSIDE` and `2X R3.5 OUTSIDE` are gone from the Dimensions sheet; the bend note gives R2.0 INSIDE. Cloud, not tried in Fusion.

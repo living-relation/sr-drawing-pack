@@ -161,10 +161,9 @@ def test_a_file_still_on_its_way_to_the_cloud_waits_and_a_new_one_is_free(pair):
     assert own.ready(first.rootComponent, first, 'PRT-0050') == '' and cloud.sent == []
 
 
-def test_sr_bom_writes_nothing_on_a_copy_that_gets_no_number(monkeypatch, pair):
+def sr_bom(monkeypatch):
     import importlib
     import sys
-    cloud, first, copy = pair
     for name in ('adsk', 'adsk.core', 'adsk.fusion'):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
     package = types.ModuleType('srbom_here')
@@ -174,12 +173,32 @@ def test_sr_bom_writes_nothing_on_a_copy_that_gets_no_number(monkeypatch, pair):
     monkeypatch.setattr(ops, 'drawing', lambda: (lf, None, None))
     monkeypatch.setattr(ops.core, 'merge_edits', lambda rows: rows)
     monkeypatch.setattr(ops.core, 'edits', lambda row: row['typed'])
+    return ops
+
+
+def test_sr_bom_writes_nothing_on_a_copy_that_gets_no_number(monkeypatch, pair):
+    cloud, first, copy = pair
+    ops = sr_bom(monkeypatch)
     (_name, field, why), = ops.apply_rows(copy, [{'id': 'root', 'name': 'COPY', 'typed': {'description': 'CHANGED'}}])
     assert field == 'description' and 'the file "PAIR A"' in why and 'its own part number first' in why
     assert told(first) == told(copy) == ('2026-10-05-15-28-15-864', 'BEFORE')
     both = [{'id': 'root', 'name': 'COPY', 'typed': {'description': 'CHANGED', 'part_number': 'MY-1'}}]
-    assert twice(cloud, lambda: ops.apply_rows(copy, both)) == []
+    # the number is written at once, so only the description is named, and it says what to do
+    assert ops.apply_rows(copy, both) == [('COPY', 'description', ops.AGAIN)] and 'open SR BOM again' in ops.AGAIN
+    assert told(copy) == ('MY-1', 'BEFORE')
+    cloud.now += own.GIVEN_WAIT_S
+    cloud.lag.clear()
+    assert ops.apply_rows(copy, both) == []
     assert told(copy) == ('MY-1', 'CHANGED') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
+
+
+def test_sr_bom_says_when_a_number_is_written_but_not_shown_yet(monkeypatch, pair):
+    cloud, _first, copy = pair
+    ops = sr_bom(monkeypatch)
+    monkeypatch.setattr(Comp, 'partNumber', property(lambda s: s._record()['partNumber'], Comp._number))
+    only = [{'id': 'root', 'name': 'COPY', 'typed': {'part_number': 'MY-1'}}]
+    assert ops.apply_rows(copy, only) == [('COPY', 'part_number', ops.NOT_SHOWN)]
+    assert cloud.at['B']['partNumber'] == 'MY-1'
 
 
 def test_a_number_another_file_has_is_not_written_on_a_file_of_its_own(pair):

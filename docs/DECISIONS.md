@@ -5575,7 +5575,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - Before SR Drawing or SR BOM writes a part number, description or material, it asks Fusion's cloud whose record the component uses.
   - A component that shares its record takes its new number first, through Autodesk's own call for that. This gives it a record of its own, and only then is the rest written.
-  - Right after a component got a record of its own, Fusion still writes to the old one. So the rest is written in a later step of the job, at least 3 s on. SR BOM says which cells are left, and a second Update writes them.
+  - Right after a component got a record of its own, Fusion still writes to the old one. So the rest is written in a later step of the job, at least 3 s on. SR BOM's message names each part and cell that is left, why, and that it has to be typed again in a minute; a number that was written is not named.
   - A new number that another file in the hub has is not written on a file with a record of its own either. It is no clash when a part of the same file has that number already, or when the part had it before it was split off. The text names the file that has it.
   - A number just taken from the vault that a file in the hub has already is passed over, and the next one is taken (60 at most in one click). The live vault starts at 0001 while 76 test numbers are still in the hub.
   - The same placeholder ("PRT-TBD") on two or more files is named in the drawing checks: it is a number to Fusion, so their parts-list rows can show one part's description for all of them.
@@ -5782,3 +5782,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - An older drawing keeps its callouts until its dimensions are made again.
 - Tests: `tests/test_bend_radius_once.py`.
 - Reopen if: handbuilt-cad changes rule 78.
+
+## ADR-328: A view square to an angled face stays whole and readable after a change (2026-12-25, coordinator; handbuilt-cad rules 13a, 21c, 49; adds to ADR-305)
+- Context, a look in work Fusion at VIEW A after the model changed:
+  - Two countersinks were moved until they cut the top edge of the face. The view fell apart: pieces of outline, a callout pointing at nothing, and Checks said the countersink differs round its rim.
+  - The face went from 35 to 25 degrees. The view turned with it, and the callout `2X ⌀6.6 THRU` landed on `HOLE 45.0`. Checks said nothing.
+  - The words VIEW A stood right above the end view and read as that view's name.
+- Decision:
+  - A countersink or counterbore that cuts the edge of its face is still read as one, by its round edge square to the hole. The face's outline runs on as it was before the cut, its corner too, and the view shows
+    the mouth whole where it reaches past that edge. Every size is still the model's.
+  - When the view follows its changed face, a callout that now lies on a text, a line or the face goes to the nearest clear place. The others stay where the engineer or the program put them.
+  - Checks judges turned words too: `HOLE 45.0` beside a turned view counts like any other text (rule 13a). Before, only level and upright words were looked at.
+  - A new view keeps 12 mm free under its name, unless the sheet has no room for that.
+- A view already on a drawing does not move for the free paper; its callouts are looked at when its face or its holes change.
+- Tests: `tests/test_angled_face_changes.py`.
+- Reopen if: a hole that reaches past its face should be drawn cut off at the edge.
