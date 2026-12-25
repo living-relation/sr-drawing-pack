@@ -459,8 +459,8 @@ def _overprint(doc, name, listed, canvases):
 
 def _decimals(doc, sizes):
     """ADR-295: a size prints the decimals the model gives it. sizes: the texts printed with no tolerance of their own. One with more
-    decimals than the tolerance block has rows has no tolerance; one typed two ways in Fusion where nothing
-    tells which feature it is prints the fewer."""
+    decimals than the tolerance block has rows has no tolerance, and so has a whole number on an inch sheet; one typed two ways in Fusion
+    where nothing tells which feature it is prints the fewer. No zero is added to a size nobody typed, so it is listed (ADR-331)."""
     from .annotate import block_tiers
     out, tiers = [], block_tiers(doc.properties)
     most = max((t['decimals'] for t in tiers), default=None)
@@ -468,6 +468,15 @@ def _decimals(doc, sizes):
     if fine:
         out.append(('%s %s more decimals than the tolerance block has rows, so no tolerance applies: give %s one, or change it in Fusion'
                     % (_some(fine), 'has' if len(fine) == 1 else 'have', 'it' if len(fine) == 1 else 'each'), None, None))
+    rows = {t['decimals'] for t in tiers}
+    bare = sorted((t for t in sizes if rows and '.' not in t and 0 not in rows and float(t)), key=float)
+    if bare:
+        out.append(('%s %s no decimals and the tolerance block has no row for that, so no tolerance applies: add zeros in Decimals, give %s a tolerance, '
+                    'or type the decimals in Fusion' % (_some(bare), 'has' if len(bare) == 1 else 'have', 'it' if len(bare) == 1 else 'each'), None, None))
+    plain = sorted((t for t in sizes.untyped if t in sizes and t not in bare and t not in fine), key=float)
+    if plain:
+        out.append(('Nobody typed the decimals of %s, so %s with no zero added: add zeros in Decimals where a size needs a closer tolerance'
+                    % (_some(plain), 'it prints' if len(plain) == 1 else 'they print'), None, None))
     for text, low, high, untyped in sorted(sizes.mixed):
         if text in sizes and untyped:
             out.append(('%s is typed in Fusion with %d decimals for one hole and not typed for another, and nothing tells which of them this '

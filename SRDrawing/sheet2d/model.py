@@ -62,6 +62,7 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'view_o
                    'callouts_beside',                                    # callouts stand beside the views; absent: as last issued, ADR-263
                    'words_mean',                                         # what the engineer said a changed text means, ADR-319
                    'lines_to_features',                                  # the ordinates' lines run to their features; absent: as last issued, ADR-324
+                   'plain_sizes',                                        # sizes print with no zero added; absent: as last issued, ADR-331
                    'first_explode')                                      # the first exploded view is still to come, ADR-201
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'drawn', 'approved',

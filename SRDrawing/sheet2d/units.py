@@ -17,9 +17,9 @@ from decimal import ROUND_HALF_UP, Decimal
 
 MM_PER = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 DRAWING_UNITS = ('mm', 'in')
-# Decimals of a printed size (handbuilt-cad DRAWING-RULES 50a, ADR-295): the ones the engineer typed in Fusion; with no typed number the
-# model's own when it is an exact one (`exact_places`); else the normal 1 in mm and 2 in inches (ADR-281, ADR-282), never fewer. The
-# drawing adds none of its own; a bend's allowance and deduction, worked out here, print one more (`tight`). Plain 'mm' or 'in' text,
+# Decimals of a printed size (handbuilt-cad DRAWING-RULES 50a, ADR-295, ADR-331): the ones the engineer typed in Fusion; with no typed
+# number the model's own when it is an exact one (`exact_places`), a plain 10 as 10; else the normal 1 in mm and 2 in inches (ADR-281,
+# ADR-282). A drawing issued before ADR-331 never prints fewer than the normal ones. The drawing adds none of its own; a bend's allowance and deduction, worked out here, print one more (`tight`). Plain 'mm' or 'in' text,
 # with no drawing: at most 2 with zeros dropped, or 3. An alternate value: 1 in mm, 3 in inches.
 INCH_DECIMALS = 3
 INCH_PLACES = 2
@@ -62,7 +62,7 @@ class Shown(str):
     dropped, as sheet metal was issued before ADR-273)."""
     places = INCH_DECIMALS
     mm_places = None
-    least = None            # the fewest places a typed or exact number prints with; None: neither is looked up
+    least = None            # the fewest places a typed or exact number prints with, 0 since ADR-331; None: neither is looked up
     typed = ()              # [[size mm, unit, decimals, kind, place]] the engineer typed in Fusion (`typed_rows`, ADR-295)
     exact = True            # False: a size worked out from a bend, whose own digits mean nothing (`worked`)
     _index = None
@@ -79,7 +79,7 @@ class Shown(str):
                 self._index.setdefault(round(r[0], 3), []).append(r)
         key = round(abs(float(value_mm)), 3)
         rows = [r for k in (key, round(key - .001, 3), round(key + .001, 3)) for r in self._index.get(k, ())]
-        found = [self._shift(r[1], r[2]) for r in typed_for(rows, kind, where)]
+        found = [self._shift(r[1], r[2], value_mm) for r in typed_for(rows, kind, where)]
         return (min(found), max(found)) if found else None
 
     def untold(self, value_mm, kind, where):
@@ -91,10 +91,11 @@ class Shown(str):
         holes = [r for r in rows if r[3] == 'dia']
         if any(r[4:] and where(r[4]) for r in rows) or all(r[2] is not None for r in holes):
             return None
-        return max((self._shift(r[1], r[2]) for r in holes if r[2] is not None), default=None)
+        return max((self._shift(r[1], r[2], value_mm) for r in holes if r[2] is not None), default=None)
 
-    def _shift(self, unit, places):
-        return places if unit == str(self) else _across(places, self)
+    def _shift(self, unit, places, value_mm):
+        """The places here of a size typed with `places` in `unit`; from the other unit those of its row. Never fewer than its exact number."""
+        return max(places if unit == str(self) else _across(places, self), fewest(value_mm, self))
 
 
 def typed_rows(found):
@@ -195,22 +196,32 @@ def exact_places(value_mm, units):
     if n is not None:
         return n
     n = own(other(units))
-    return None if n is None else _across(n, units)
+    return None if n is None else max(_across(n, units), INCH_PLACES if units_of(units) == 'in' else MM_PLACES)
+
+
+def fewest(value_mm, units):
+    """The fewest places a size prints with: its own exact number's, else the normal ones. Before ADR-331 the normal ones for every size."""
+    n = None if units.least else exact_places(value_mm, units)
+    return _normal(units) if n is None else n
+
+
+def _normal(units):
+    return units.places if units_of(units) == 'in' else units.mm_places
 
 
 def shown_units(props):
     """The units to print a drawing's sizes in: pass it wherever `num` and `primary_decimals` take units. An inch drawing
-    prints INCH_PLACES, a metric one MM_PLACES, and a size typed or exact in the model its own (ADR-295). A sheet metal drawing issued
-    before ADR-273 keeps its look until it is changed."""
+    prints INCH_PLACES, a metric one MM_PLACES, and a size typed or exact in the model its own (ADR-295), with no zero added (ADR-331;
+    `plain_sizes`, absent: a drawing issued before). A sheet metal drawing issued before ADR-273 keeps its look until it is changed."""
     props = props or {}
     units = props.get('units') or 'mm'
     metal = props.get('sheet_metal')
     old = isinstance(metal, dict) and not metal.get('bend_names')
     if units_of(units) != 'in':
-        return 'mm' if old else _shown('mm', mm_places=MM_PLACES, least=MM_PLACES, typed=props.get('typed_sizes') or ())
+        return 'mm' if old else _shown('mm', mm_places=MM_PLACES, least=0 if props.get('plain_sizes') else MM_PLACES, typed=props.get('typed_sizes') or ())
     if old:
         return _shown('in')
-    return _shown('in', places=INCH_PLACES, least=INCH_PLACES, typed=props.get('typed_sizes') or ())
+    return _shown('in', places=INCH_PLACES, least=0 if props.get('plain_sizes') else INCH_PLACES, typed=props.get('typed_sizes') or ())
 
 
 def _shown(units, **places):
@@ -225,13 +236,14 @@ _WATCH = threading.local()
 class Seen(set):
     def __init__(self):
         set.__init__(self)
-        self.mixed = set()
+        self.mixed, self.untyped = set(), set()
 
 
 @contextmanager
 def watch_sizes():
     """The sizes printed with no tolerance of their own while a sheet is drawn: a set of their texts, for Checks (ADR-295). Its `mixed`:
-    {(text, decimals printed, the other decimals, True when one of the two was not typed)} where nothing tells which feature is which."""
+    {(text, decimals printed, the other decimals, True when one of the two was not typed)} where nothing tells which feature is which.
+    Its `untyped`: the texts of sizes nobody typed as one number, printed with no zero added (ADR-331)."""
     before, _WATCH.seen = getattr(_WATCH, 'seen', None), Seen()
     try:
         yield _WATCH.seen
@@ -281,30 +293,39 @@ def degrees_text(degrees, decimals=None, close=1e-3):
 def _mixed(value_mm, units, now, other, untyped=False):
     seen = getattr(_WATCH, 'seen', None)
     if now != other and seen is not None:
-        text = places_text(from_mm(value_mm, units), now)
-        seen.mixed.add((text.lstrip('0') if units_of(units) == 'in' else text, now, other, untyped))
+        seen.mixed.add((_plain(value_mm, units, now), now, other, untyped))
+
+
+def _untyped(value_mm, units, now):
+    seen = getattr(_WATCH, 'seen', None)
+    if seen is not None and not units.least and round(float(value_mm), 5):       # the 0 a dimension starts from has no tolerance
+        seen.untyped.add(_plain(value_mm, units, now))
+
+
+def _plain(value_mm, units, places):
+    text = places_text(from_mm(value_mm, units), places)
+    return text[1:] if units_of(units) == 'in' and text.startswith('0.') else text
 
 
 def model_decimals(value_mm, units, kind=None, decimals=None, where=None):
-    """The decimals the model gives a size (ADR-295): the ones typed in Fusion, else those of its exact number, else None. Never fewer
-    than the drawing's normal ones: a plain 10 would take the whole-number row of the tolerance block. Two features typed the one size
-    with different decimals and `where` cannot tell which one this is: the fewest, and Checks says so until the engineer gives it
-    `decimals` of its own."""
-    least = getattr(units, 'least', None)
-    if least is None or not units.exact or kind == 'tapped':       # a bore Fusion worked out from its thread
+    """The decimals the model gives a size (ADR-295): the ones typed in Fusion, else those of its exact number, else None. No zero is added:
+    a plain 10 takes the whole-number row of the tolerance block (ADR-331). Two features typed the one size with different decimals and
+    `where` cannot tell which one this is: the fewest, and Checks says so until the engineer gives it `decimals` of its own."""
+    if getattr(units, 'least', None) is None or not units.exact or kind == 'tapped':       # a bore Fusion worked out from its thread
         return None
     span = units.typed_places(value_mm, kind, where)
     if span is None:
         n = exact_places(value_mm, units)
-        own = None if n is None else max(n, least)
+        own = None if n is None else max(n, units.least)
         told = units.untold(value_mm, kind, where) if decimals is None else None
         if told is not None:
-            _mixed(value_mm, units, least if own is None else own, max(told, least), True)
+            _mixed(value_mm, units, fewest(value_mm, units) if own is None else own, told, True)
+        elif own is not None and decimals is None:
+            _untyped(value_mm, units, own)
         return own
-    low, high = (max(n, least) for n in span)
     if decimals is None:
-        _mixed(value_mm, units, low, high)
-    return low
+        _mixed(value_mm, units, *span)
+    return span[0]
 
 
 def inch_places(units):
