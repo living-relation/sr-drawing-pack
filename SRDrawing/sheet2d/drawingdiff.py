@@ -35,6 +35,16 @@ def _tol(target):
     return _saved([tol, tols]) if tol or tols else None
 
 
+def _printed_own(doc, sheet, el):
+    """The typed tolerances and words on single numbers of an item that the sheet prints: a hidden size prints none."""
+    from . import ownsize
+    from .modelrule import own_of
+    if not own_of(el):
+        return []
+    shown = [ownsize.find(h['el'], h['k'], h['p']) for h in ownsize.drawn(doc, sheet, el)]
+    return [own for own in el['own'] if any(own is s for s in shown)]
+
+
 def _spot(anchor, axes='uv'):
     return [round(float(anchor.get(k) or 0.0), 2) for k in axes]
 
@@ -52,7 +62,6 @@ def _where(el, same_model):
 
 def _tolerances(doc, same_model):
     """{what it is on: {its tolerances}} of every size on the drawing."""
-    from .modelrule import own_of
     from .render import value_text
     out = {}
     for sheet in doc.sheets:
@@ -64,7 +73,7 @@ def _tolerances(doc, same_model):
                     shown, ours = (value_text(doc, sheet, e) for e in (bare, {k: v for k, v in bare.items() if k != 'decimals'}))
                     said = said if shown == ours else '%s %s' % (said, shown)
                 out.setdefault(_where(el, same_model), set()).add(said)
-            for own in own_of(el):
+            for own in _printed_own(doc, sheet, el):
                 if own.get('tol') or own.get('tols'):
                     out.setdefault(_saved([el.get('id'), own['k'], [round(float(v), 1) for v in own['p']]]), set()).add(_tol(own))
     return out
@@ -220,7 +229,6 @@ def _texts(doc):
     """Counter of everything written in words on the drawing: notes, words round a size, names of ordinates."""
     from .formats import template_for
     from .model import process_text
-    from .modelrule import own_of
     from .richtext import plain_text
     from .sheetmetal import flat_notes, part_notes
     from .weldment import notes as weldment_notes
@@ -230,10 +238,10 @@ def _texts(doc):
         for el in sheet.get('elements') or []:
             if el.get('type') == 'text_note':
                 out.append(plain_text(el.get('paras') or []))
-            for target in [el] + own_of(el):
+            for target in [el] + _printed_own(doc, sheet, el):
                 if el.get('type') in ('dim', 'hole', 'flat_item', 'part_dims', 'part_tables'):
                     out += [target.get(k) for k in ('before', 'after', 'below')]
-            out += [e.get('name') for e in el.get('edits') or []]
+            out += [e.get('name') for e in el.get('edits') or [] if not e.get('hidden')]
     out += [b.get('text') for size in {s.get('size') or 'B' for s in doc.sheets} for more in (False, True)
             for b in template_for(doc, size, more).get('boxes') or [] if b.get('field') == 'static']
     out = Counter(t for t in map(_words, out) if t)

@@ -6,6 +6,7 @@ import pytest
 from sheet2d import drawingdiff
 from sheet2d.commands import execute
 from sheet2d.model import DrawingDocument
+from sheet2d.partdims import readouts
 from sheet_metal_sample import drawing, facts
 from test_model_rule import _editor, _views_done, _width
 
@@ -119,6 +120,22 @@ def test_on_a_changed_model_the_sizes_moved_and_that_is_no_changed_tolerance(pla
     for spot in _item(now, name)['anchors'].values():
         spot['u'] = spot['u'] * 1.2
     assert _says(ses.doc, now) == 'tolerance' and _says(ses.doc, now, same=False) == 'clerical'
+
+
+def test_a_size_with_its_own_tolerance_that_is_hidden(plate):
+    ses, _name = plate
+    doc = DrawingDocument.from_dict(copy.deepcopy(ses.doc))
+    row = next(r for sheet in doc.sheets for r in readouts(doc, sheet) if not r['hidden'])
+    row = {k: row[k] for k in ('id', 'axis', 'at', 'size')}
+    size = row.pop('size')
+    then, hidden = copy.deepcopy(ses.doc), copy.deepcopy(ses.doc)
+    _run('part_dimensions', hidden=True, **row)(hidden, None)
+    assert _says(then, hidden) == 'clerical'                # with the general tolerance it is layout
+    _run('set_dimension_tol', id=size, tol={'kind': 'pm', 'value': 0.02})(then, None)
+    assert _says(ses.doc, then) == 'tolerance'
+    hidden = copy.deepcopy(then)
+    _run('part_dimensions', hidden=True, **row)(hidden, None)
+    assert _says(then, hidden) == 'tolerance'
 
 
 def _hole_u(ses):

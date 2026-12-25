@@ -5218,20 +5218,38 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - A part with no number in Fusion still stops the save (ADR-226).
 - Tests: `tests/test_typed_maker_number.py`.
 - Reopen if: the list and the BOM show different numbers.
+
 ## ADR-318: A changed material, BOM part number or quantity takes a new rev letter, and sparkCAD says which (2026-12-24, Daniel's rule in ADR-153; changes ADR-191)
 - Context: ADR-153 lists what is never a clerical rev: "bom part number, qty, material, or finish changes". SR Drawing looked only at the shape (ADR-191), so New rev was refused for another material on the
   same shape, and the change went out as a decimal. After a roll back from B to A, New rev offered B again, while sparkCAD wants C.
 - Decision:
   - sparkCAD decides, in one read-only question (`scad_addin_next_rev`), so the two sides cannot drift apart. SR Drawing sends the record a save would send now and takes the answer: the letter this change is, and what changed.
   - It asks when New rev is opened, after a Rebuild, when the Save to vault window opens and in the save itself. New rev gives sparkCAD's letter, also when that skips one.
-  - Checks says "The material changed since Rev A, so this is Rev B; click New rev". A save without the letter still goes in as work in progress and says the same; sparkCAD refuses the Submit.
+  - Checks says "The material changed since Rev A, so this is Rev B; click New rev". A save without the letter stops (ADR-319).
     A letter that is not needed, or not the one sparkCAD wants, stops the save and says to remove it.
   - The record says more: every child has `mfr` (a maker's number typed beside the part's own number), and a made part always has `material`, blank when nobody chose one.
 - A sparkCAD that does not know the question, or does not answer, changes nothing: ADR-191 as it was.
-- The finish of a made part is a note on the drawing, not a box and not in the vault's record (Daniel 2026-12-24, answer to N8: "Finish as a note in the drawing"). No program can tell a finish note from another note, so the engineer says it.
-  When nothing else changed, New rev asks "Did the finish change?". On yes the change takes the full letter and the record says `letter_reason: "finish"`, for the approver to see. The letter is refused while every note
-  reads the same as on the released drawing. The reason goes when the letter is removed or approved. SR Drawing asks only when sparkCAD answers the question above, since an older sparkCAD would refuse the letter.
-- Rejected: a Finish box in the title block or a finish field in the record (Daniel, N8); a second compare in SR Drawing (two rules for one letter); a stop on every save without the letter (work in progress would not get into the vault).
+- The finish of a made part is a note on the drawing, not a box and not in the vault's record (Daniel 2026-12-24, answer to N8: "Finish as a note in the drawing"). A changed finish note takes a letter (ADR-319).
+- Rejected: a Finish box in the title block or a finish field in the record (Daniel, N8).
 - Tests: `tests/test_rev_letter_rule.py`, `tests/test_same_model_keeps_letter.py`.
 - Reopen if: engineers get a letter for a change they call clerical.
 
+## ADR-319: The model and its drawing never have different rev letters, and nothing from the model can be changed on the drawing (2026-12-24, Daniel; extends ADR-153, ADR-298, ADR-318; changes ADR-137, ADR-158, ADR-161, ADR-191)
+- Context: Daniel: "It needs to be impossible for a drawing and model Rev to differ (except for clerical Rev, decimal). Therefore, it needs to be impossible to make any change to a design physically in form, fit, or function by
+  editing the drawing. The drawing may not control any physical attributes of the model. Everything that comes from the model must be driven only by the model. And a drawing must be updated any time a model is revised, no
+  exceptions, unless the model is not changed physically in any way." Twelve ways round it were found, for example typed limits that kept the old size after the part grew, and a changed thread that went out as A.01.
+- Decision:
+  - **From the model only.** Limits are kept as a distance from the model's size. No size, thread or depth in the words round a size. Material, sheet metal and weld material are set in Fusion only. A reworded note of ours gives no other
+    number. What an older file has typed over the model goes. The commands behind the page and the chat take no facts about the model.
+  - **The drawing file.** It is sealed: when something other than SR Drawing changed it, Checks says so until a Rebuild has written everything from the model again. Another part's drawing file is not taken, and a drawing whose title block has another number is not saved to the vault.
+  - **What stays typed** is the engineer's: a tolerance, a fit, a note, the finish, the process, a weld symbol. After release, changing one takes the next full letter on the model and the drawing. A decimal is for layout and spelling only.
+  - **SR Drawing finds the change itself.** It compares the drawing with the released one from sparkCAD, with the threads and the flat pattern Fusion reads (the STEP file has neither). The save record says why (`letter_reason`). Where only words
+    changed, the engineer is asked what they mean, for exactly these words; "only spelling" keeps the letter, and the approver gets the old and the new words. No released drawing to compare with counts as physical.
+  - **A save without the needed letter stops**, and so does one with a letter nothing asks for.
+  - Every PDF says in its document info which STEP file it was made from, so no older PDF passes for the drawing of a newer model.
+  - Outside threads are read from Fusion and go in the record. No view shows them, so Checks asks for a note until the drawing gives the thread.
+- The list of every way tried, with its test: `docs/engine/one-rev-test-list.md`. sparkCAD refuses the same things by itself, whoever sends them.
+- Rejected: a warning instead of a stop (Daniel: "impossible"); asking the engineer to pick the reason (a compare can't forget); the question "Did the finish change?" (it missed a changed tolerance).
+- Limits: what words mean, only the engineer knows; the approver is the second pair of eyes. Any color or name changed in the model counts as physical, since it can't be told apart safely.
+- Tests: `tests/test_model_rule.py`, `tests/test_drawing_diff.py`, `tests/test_rev_letter_rule.py`, `tests/test_same_model_keeps_letter.py`, `tests/test_one_rev_list.py`.
+- Reopen if: engineers get a letter for something that is only layout, or find a way that is not on the list.
