@@ -5424,7 +5424,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - In one piece means its own screws too, also when it is the only sub-assembly in the machine or sits inside another one's view (sparkCAD's groups need two side by side). The page is
     told which solids belong to each placed one (`explode_panel.whole`, from the STEP's assembly tree) and `drawing.ts` gives them all the steps of the largest. "Exploded, every part" is
     offered beside it. sparkCAD's own files in the planner copy stay as they are. The view an older drawing got by itself keeps every part apart until its list is changed, and
-    goes to one piece in that same step, unless the engineer changed its steps.
+    goes to one piece in that same step, unless the engineer changed its steps. Clicked before the page has planned again (2 seconds on a small machine), the view follows when the
+    plan comes, still in that step. A view that does not fit the list is put right each time the model is planned, so also by the next Rebuild (found in work Fusion 2026-12-25).
   - A drawing from before keeps listing every part, also when its model changes. After a Rebuild a window shows the new list, the rows that go and maker's numbers typed on them; nothing
     changes before "Use the new list", which is one step to undo. A balloon on a part inside a sub-assembly becomes the sub-assembly's; a part that also sits loose gets one on its own piece.
 - Rejected: a copy of the rule files in SRBom (eight files that must stay equal); SR Drawing loading SRBom (the engine release has no SRBom).
