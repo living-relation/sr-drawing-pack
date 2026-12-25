@@ -317,7 +317,7 @@ def test_save_to_vault_uploads_the_editor_outputs(tmp_path):
 
 def test_save_to_vault_refuses_a_draft_and_keeps_the_package_without_upload(tmp_path):
     # a legacy number read from the name passes the name rule but is no vault number, so the item is a draft
-    draft = _work(tmp_path, [dict(id='r', name='FH-200 FRAME v3', part_number='', description='', material='Al', is_root=True)])
+    draft = _work(tmp_path, [dict(id='r', name='FH-200 FRAME v3', part_number='', description='Frame', material='Al', is_root=True)])
     pdf = tmp_path / 'drawing.pdf'
     pdf.write_text('%PDF')
     with pytest.raises(package.PackageError, match='draft'):
