@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: living-relation/project-thread-cy61da
-Last_Verified_SHA: 2cc46dc
+Last_Verified_SHA: 805789b
 Updated: 2026-12-25 -- Claude Code
 
 ## Current Goal
