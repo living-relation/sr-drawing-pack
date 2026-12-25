@@ -214,7 +214,8 @@ def _id_picture(tris, owner, toward, right, up, ext_r, ext_u, res, window=None, 
     return ids, (cu - half_r, cu + half_r, cv - half_u, cv + half_u)
 
 
-def _tips(ids, extent, names, min_px):
+def _tips(ids, extent, names, min_px, item=None):
+    """One record per part that shows. item: the parts list row of each solid, whose parts do not count as others' (ADR-317)."""
     h, w = ids.shape
     k = INSET_PX
     inner = ids.copy()
@@ -250,21 +251,38 @@ def _tips(ids, extent, names, min_px):
             'u': u0 + (c + 0.5) / w * (u1 - u0),
             'v': v1 - (r + 0.5) / h * (v1 - v0),
         })
-    edges = _edge_points(ids, extent)
+    edges, clear = _edge_points(ids, extent, item=item)
     for part in out:
-        part['edge'] = edges.get(part['index'], [])
+        part['edge'], part['clear'] = edges.get(part['index'], []), part['index'] in clear
     out.sort(key=lambda part: -part['px'])
     return out
 
 
 EDGE_POINTS = 240  # most edge points kept per part
+CLEAR_PX = 12      # about 1 mm on paper: an edge point this far from any other part is clearly its own part's
+CLEAR_POINTS = 12  # such points a part needs before only they are used
 
 
-def _edge_points(ids, extent, keep=EDGE_POINTS):
-    """{solid index: [(u, v), ...]}: pixels on the rim of each part's colour, in model (u, v) mm. A rim pixel next to
-    the background lies on the part's own outline, a drawn line no other part shares (handbuilt-cad DRAWING-RULES
-    24, `asm.visible_candidates`); those come first. A part with none (it sits wholly in front of other parts) keeps
-    its rim against its neighbours. At most `keep` points per part, spread evenly round the rim."""
+def _clear_of_others(ids, flag):
+    """The pixels of `flag` with no other item (`ids`: -1 for none) on the rings of 6 and 12 pixels round them."""
+    rows, cols = np.nonzero(flag)
+    own, ok = ids[rows, cols], np.ones(len(rows), dtype=bool)
+    for ring in (CLEAR_PX // 2, CLEAR_PX):
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (0.7, -0.7), (-0.7, 0.7), (-0.7, -0.7)):
+            there = ids[np.clip(rows + round(dy * ring), 0, ids.shape[0] - 1), np.clip(cols + round(dx * ring), 0, ids.shape[1] - 1)]
+            ok &= (there < 0) | (there == own)
+    out = np.zeros_like(flag)
+    out[rows[ok], cols[ok]] = True
+    return out
+
+
+def _edge_points(ids, extent, keep=EDGE_POINTS, item=None):
+    """({solid index: [(u, v), ...]}, the solids whose points are clear of every other part): pixels on the rim of each
+    part's colour, in model (u, v) mm. A rim pixel next to the background lies on the part's own outline, a drawn line
+    no other part shares (handbuilt-cad DRAWING-RULES 24, `asm.visible_candidates`); those come first, and of those the
+    ones with no other part within CLEAR_PX, so a leader never ends in the gap between two parts. A part with none (it
+    sits wholly in front of other parts) keeps its rim against its neighbours. At most `keep` points per part, spread
+    evenly round the rim."""
     h, w = ids.shape
     rim = np.zeros_like(ids, dtype=bool)
     bare = np.zeros_like(ids, dtype=bool)
@@ -278,9 +296,11 @@ def _edge_points(ids, extent, keep=EDGE_POINTS):
         rim |= shifted != ids
         bare |= shifted < 0
     rim &= ids >= 0
+    bare &= rim
+    clear = _clear_of_others(ids if item is None else np.where(ids < 0, -1, np.asarray(item)[ids]), bare)
     u0, u1, v0, v1 = extent
-    out = {}
-    for flag in (rim & bare, rim):
+    out, sure = {}, set()
+    for flag, least in ((clear, CLEAR_POINTS), (bare, 1), (rim, 1)):
         rows, cols = np.nonzero(flag)
         if not len(rows):
             continue
@@ -291,9 +311,11 @@ def _edge_points(ids, extent, keep=EDGE_POINTS):
         ends = np.r_[starts[1:], len(owner)]
         for a, b in zip(starts, ends):
             index = int(owner[a])
-            if index in out:
+            if index in out or b - a < least:
                 continue
             pick = np.linspace(a, b - 1, min(keep, b - a)).astype(int)
             out[index] = [(float(u0 + (cols[i] + 0.5) / w * (u1 - u0)), float(v1 - (rows[i] + 0.5) / h * (v1 - v0)))
                           for i in pick]
-    return out
+        if flag is clear:
+            sure = set(out)
+    return out, sure

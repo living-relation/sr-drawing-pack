@@ -316,6 +316,8 @@ def _clear_caption(doc, vid, wish):
 def finish(doc, vid, parts):
     """Its lines are in: the largest standard scale that leaves room for balloons, the middle of the sheet, and a balloon
     on each of its BOM items that shows, tied to its part. Returns the drawing."""
+    from sheet2d.annotate import view_caption
+    from sheet2d.canvas import VIEW_CAPTION_H
     from sheet2d.model import find_element, size_of
     from sheet2d.partpick import _frame, leader_tips, link_for
     from sheet2d.viewsheet import CAPTION_ROOM, STD_SCALES
@@ -326,12 +328,13 @@ def finish(doc, vid, parts):
     u0, u1, v0, v1 = geom['extent']
     spec = size_of(DrawingDocument.from_dict(doc), sheet.get('size') or 'B')
     wide, high = float(spec['width']), float(spec['height'])
-    low = EDGE + STRIP + CAPTION_ROOM
+    under = CAPTION_ROOM + 1.6 * VIEW_CAPTION_H * max(0, len(view_caption({'kind': 'exploded', 'label': el.get('label')}, None)) - 1)
+    low = EDGE + STRIP + under
     x0, x1 = (EDGE, wide - EDGE) if half is None else ((EDGE, wide / 2.0), (wide / 2.0, wide - EDGE))[half]
     y0, y1 = low, high - EDGE
     if mark.get('row') is not None:             # half as high: the upper one's caption is above the middle
         middle = (y0 + y1) / 2.0
-        y0, y1 = ((y0, middle), (middle + CAPTION_ROOM, y1))[mark['row']]
+        y0, y1 = ((y0, middle), (middle + under, y1))[mark['row']]
     room = (x1 - x0 - 2 * BALLOONS) / max(u1 - u0, 1e-6), (y1 - y0 - 2 * BALLOONS) / max(v1 - v0, 1e-6)
     el['scale'] = next((name for value, name in STD_SCALES if value <= min(room)), STD_SCALES[-1][1])
     links._resize(doc, sheet, el)

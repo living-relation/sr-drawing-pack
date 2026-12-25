@@ -504,6 +504,12 @@ def draw_note_flag(sh, x, y, ax, ay, number):
 
 VIEW_CAPTION_H = 3.4
 VIEW_SUB_H = 2.6
+CAPTION_WIDE = 110.0    # a view title wider than this goes on: half an A sheet inside its border
+
+
+def caption_height(line):
+    """The letter height of a caption line: the title's, or the smaller scale line's."""
+    return VIEW_SUB_H if line.startswith('SCALE ') else VIEW_CAPTION_H
 
 
 def draw_view_box(sh, el, caption=None):
@@ -525,8 +531,8 @@ def draw_view_box(sh, el, caption=None):
         tag = '%s %s' % (el.get('kind'), el.get('letter'))
     sh.txt(x + 1.2, y + h - 1.2, '[%s]' % str(tag).lower(), h=1.8, ha='left', va='top')
     yy = y - 2.0 - float(el.get('caption_drop') or 0.0)
-    for i, line in enumerate(caption or []):
-        hh = VIEW_CAPTION_H if i == 0 and not line.startswith('SCALE ') else VIEW_SUB_H
+    for line in caption or []:
+        hh = caption_height(line)
         sh.txt(x + w / 2, yy, line, h=hh, bold=(hh == VIEW_CAPTION_H), va='top')
         yy -= hh * 1.6
 
@@ -538,8 +544,8 @@ def draw_out_of_date(sh, el, caption, text):
     w, h = float(el['w']), float(el['h'])
     sh.txt(x + w / 2, y + h / 2, text, h=2.5, bold=True)
     yy = y - 2.0
-    for i, line in enumerate(caption or []):
-        hh = VIEW_CAPTION_H if i == 0 and not line.startswith('SCALE ') else VIEW_SUB_H
+    for line in caption or []:
+        hh = caption_height(line)
         sh.txt(x + w / 2, yy, line, h=hh, bold=(hh == VIEW_CAPTION_H), va='top')
         yy -= hh * 1.6
 
