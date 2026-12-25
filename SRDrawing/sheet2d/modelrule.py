@@ -89,8 +89,8 @@ def settle(doc):
             if not typed:
                 continue
             if el.get('type') in ('dim', 'hole'):
-                from .smartdim import _text_of
-                _text_of(doc, sheet, el)
+                from .smartdim import text_of
+                text_of(doc, sheet, el)
             else:
                 ownsize.drawn(doc, sheet, el)
             for target, key in typed:
@@ -146,19 +146,3 @@ def outside_threads(doc):
     return ['The model has an outside thread, %s%s%s, that is not on the drawing yet: add a note with an arrow to it' % (
         '%dX ' % n if n > 1 else '', name, ' - ' + cls if cls else '') for (name, cls), n in sorted(kinds.items())
         if not re.search(re.escape(name.upper().replace(' ', '')) + r'(?!\.?\d)', said)]
-
-
-def rounded(doc):
-    """[line] for each size set to fewer decimals than the model's size needs, for Checks. The engineer keeps the choice."""
-    from .render import value_text
-    out = []
-    for sheet in doc.sheets:
-        for el in sheet.get('elements') or []:
-            if el.get('type') != 'dim' or el.get('decimals') is None or not el.get('anchors') or el.get('value') not in (None, ''):
-                continue
-            bare = {k: v for k, v in el.items() if k != 'tol'}
-            shown, ours = value_text(doc, sheet, bare), value_text(doc, sheet, {k: v for k, v in bare.items() if k != 'decimals'})
-            a, b = numbers(shown.split('(')[0]), numbers(ours.split('(')[0])
-            if a and b and [float(v) for v in a] != [float(v) for v in b] and len(a[-1]) < len(b[-1]):
-                out.append('%s is rounded: the model says %s' % (shown.split('\n')[0], ours.split('\n')[0]))
-    return out

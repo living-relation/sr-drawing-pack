@@ -352,8 +352,8 @@ def sheet_checks(ses, printed=()):
             for sh, item, line in naming:
                 if item is el:
                     add(el, line)
-            if el.get('id') in crossing:        # handbuilt-cad DRAWING-RULES 62 (ADR-221)
-                add(el, '%s crosses lines of its view on either side: give this size in another view' % _name(doc, sheet, el))
+            if el.get('id') in crossing:        # handbuilt-cad DRAWING-RULES 62 (ADR-221, ADR-323)
+                add(el, '%s crosses lines of its view or another dimension line on either side: give this size in another view' % _name(doc, sheet, el))
         for a, b in _touching(doc, sheet):
             add(a, '%s touches %s' % (_name(doc, sheet, a), _name(doc, sheet, b).lower()))
         for el, what in _leaders(doc, sheet, [bom_rect(seg) for seg in parts if seg.get('sheet') == sheet.get('id') and seg.get('rows')]):

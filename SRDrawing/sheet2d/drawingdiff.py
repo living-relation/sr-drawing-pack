@@ -35,6 +35,21 @@ def _tol(target):
     return _saved([tol, tols]) if tol or tols else None
 
 
+def _zeros(target, text):
+    """{number: decimals} of the zeros the engineer added to a dimension, a callout or a size (ADR-326) that show in text()."""
+    from .ownsize import set_decimals
+    asked = dict(target.get('places') or {})
+    if target.get('decimals') is not None:
+        asked['size'] = target['decimals']
+    shown, out = text() if asked else '', {}
+    for part, n in sorted(asked.items()):
+        set_decimals(target, part, None)
+        if text() != shown:
+            out[part] = n
+        set_decimals(target, part, n)
+    return out
+
+
 def _printed_own(doc, sheet, el):
     """The typed tolerances and words on single numbers of an item that the sheet prints: a hidden size prints none."""
     from . import ownsize
@@ -62,20 +77,21 @@ def _where(el, same_model):
 
 def _tolerances(doc, same_model):
     """{what it is on: {its tolerances}} of every size on the drawing."""
-    from .render import value_text
+    from . import ownsize
+    from .smartdim import text_of
     out = {}
+
+    def add(key, target, text):
+        said, zeros = _tol(target), _zeros(target, text)                # the decimals pick the row of the tolerance block
+        out.setdefault(key, set()).add(_saved([said, zeros]) if zeros and said != 'ref' else said)
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
             if el.get('type') in ('dim', 'hole'):
-                said = _tol(el)
-                if el['type'] == 'dim' and el.get('decimals') is not None and said != 'ref':       # the decimals pick the row of the block
-                    bare = {k: v for k, v in el.items() if k not in ('tol', 'tols')}
-                    shown, ours = (value_text(doc, sheet, e) for e in (bare, {k: v for k, v in bare.items() if k != 'decimals'}))
-                    said = said if shown == ours else '%s %s' % (said, shown)
-                out.setdefault(_where(el, same_model), set()).add(said)
+                add(_where(el, same_model), el, lambda: text_of(doc, sheet, el))
             for own in _printed_own(doc, sheet, el):
-                if own.get('tol') or own.get('tols'):
-                    out.setdefault(_saved([el.get('id'), own['k'], [round(float(v), 1) for v in own['p']]]), set()).add(_tol(own))
+                if any(own.get(k) for k in ('tol', 'tols', 'places')) or own.get('decimals') is not None:
+                    add(_saved([el.get('id'), own['k'], [round(float(v), 1) for v in own['p']]]), own, lambda: [
+                        h['text'] for h in ownsize.drawn(doc, sheet, el) if ownsize.find(el, h['k'], h['p']) is own])
     return out
 
 

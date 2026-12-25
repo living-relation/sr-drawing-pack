@@ -12,7 +12,7 @@ sparkCAD's own side (what the vault refuses, whoever sends it) is in the IAP rep
 | 1.2 | Limits typed as two full sizes, then the part grows | They are kept as a distance from the model's size and move with it | `test_model_rule.py::test_limits_follow_the_model` |
 | 1.3 | A size, thread or depth in the words round a size | Refused: change it in Fusion | `test_model_rule.py::test_words_round_a_size_hold_no_size` |
 | 1.4 | A size in the name of an ordinate; made-up model facts sent to a command | Refused, or left out | `test_model_rule.py::test_no_command_takes_facts_about_the_model` |
-| 1.5 | Fewer decimals than the model's size needs | Allowed, Checks says it is rounded; as a change it takes a letter | `test_model_rule.py::test_fewer_decimals_than_the_model_needs_are_said` |
+| 1.5 | Fewer decimals than the model's size needs | Refused, with the model's size in the message; in an older file the model's own size prints | `test_model_rule.py::test_no_size_is_printed_with_fewer_decimals_than_the_model_needs` |
 | 1.6 | Another sheet metal material, or another number in a note SR Drawing wrote | Refused: material comes from Fusion | `test_sheet_metal.py::test_an_unknown_material_is_set_in_fusion_and_an_odd_thickness_is_asked`, `test_sheet_metal.py::test_a_reworded_note_gives_no_other_number_than_the_model` |
 | 1.7 | Another weld process or weld quality | Typed by the engineer; after release the next letter | `test_drawing_diff.py::test_a_typed_weld_process_or_quality_is_a_letter` |
 | 1.8 | Type another title | The model's comes back with Rebuild | `test_rebuild.py::test_a_typed_title_goes_and_a_note_stays` |
@@ -39,7 +39,7 @@ sparkCAD's own side (what the vault refuses, whoever sends it) is in the IAP rep
 | 3.2 | Another material, BOM part number or quantity on the same shape | Full letter, from sparkCAD | `test_rev_letter_rule.py::test_another_material_on_the_same_shape_takes_the_next_letter` |
 | 3.3 | Another tolerance, a fit, a reference size, a toleranced size taken off, the process, a count, a new note | Full letter, with the reason | `test_drawing_diff.py::test_what_takes_a_letter` |
 | 3.4 | A size with a tolerance of its own that is hidden | Full letter | `test_drawing_diff.py::test_a_size_with_its_own_tolerance_that_is_hidden` |
-| 3.5 | More or fewer decimals (another row of the tolerance block) | Full letter | `test_drawing_diff.py::test_a_size_with_the_general_tolerance_is_layout_and_decimals_are_not` |
+| 3.5 | A zero more or less on any size (another row of the tolerance block) | Full letter | `test_drawing_diff.py::test_a_size_with_the_general_tolerance_is_layout_and_decimals_are_not`, `test_drawing_diff.py::test_a_zero_more_or_less_on_any_size_is_a_letter`, `test_drawing_diff.py::test_zeros_on_one_number_of_a_callout_are_a_letter` |
 | 3.6 | A toleranced size taken to another side of a hole | Full letter | `test_drawing_diff.py::test_a_toleranced_size_taken_to_another_side_of_a_hole` |
 | 3.7 | A note that points at another hole | Full letter | `test_drawing_diff.py::test_a_note_that_points_at_something_else` |
 | 3.8 | A thread changed in Fusion on a hole that keeps its size (the STEP file has no threads) | Full letter | `test_drawing_diff.py::test_a_thread_changed_in_fusion` |

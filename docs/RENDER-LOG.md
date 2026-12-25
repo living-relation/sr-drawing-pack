@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-308 · slots and cut-outs of a bent part on the flat pattern
+- Folder: `2026-12-24-cutouts-on-flat/`: `cuts-before-after.png` (a made-up bent part with two slots, a rectangle and an L-shaped cut-out; the flat pattern sheet).
+- Result: a slot was placed by both round ends and a rectangle by four edges with no callout; now each has one callout and one place. The extra sheet that gave only bend radii is gone. Cloud, not tried in Fusion.
+
 ## 2026-12-25 · ADR-314 · a thick plate that is cut and milled
 - Folder: `2026-12-25-two-steps/`: `before-after.png` (a made-up 100 x 60 x 10 steel plate, laser cut and milled), `suggestion-star.png` (the question once the shape is read).
 - Result: the block prints ±4, ±0.8, ±0.50 as for the laser cut alone (it was ±2, ±0.3, ±0.20). The star comes about a second after the shape is read and never over the engineer's own tick. Cloud, not tried in Fusion.
@@ -18,6 +22,29 @@ Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`
 ## 2026-12-25 · ADR-317 · a sub-assembly stays whole in the exploded view
 - Folder: `2026-12-25-sub-assembly-in-one-piece/`: `before-after.png` (a made-up machine: a linked frame of two plates and a screw, a cover with its screw, a block; the real editor page and planner).
 - Result: the frame's plate and screw stay in it with no dotted line; the cover, its screw and the block still move off. "Exploded, every part" is offered beside it. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-326 · zeros added to one size at a time
+- Folder: `2026-12-24-added-zeros/`: `editor-before-after.png` (the editor with a made-up plate: a slot width, a boss, an edge and one place in the hole table with 2 decimals asked for).
+- Result: 6.0 prints 6.00 and so on, each on that size only. Asking for 0 is refused with the model's size named, and a bend's allowance offers no Decimals. Cloud, in a browser; not tried in Fusion.
+
+## 2026-12-24 · ADR-324 · location lines that run to their features
+- Folder: `2026-12-24-lines-to-features/`: `panel-before-after.png` (a made-up panel's flat pattern with cut-outs, a slot and a notch), `plate-before-after.png` (a made-up plate with holes).
+- Result: each line starts at its hole's centre mark or just off its edge. The cut-outs show four sides and one radius. No line runs through words. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-320 · an angled flange fully sized, no size twice
+- Folder: `2026-12-24-angled-flange-sizes/`: `z-part.png` (before and after of a made-up Z with a web at 60 degrees).
+- Result: the web is placed by one size to the sharp corner of its first bend, with thin lines run on to it. A plain bracket prints no size more than its overall sizes and angle. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-309 · each hole called out once, and a section for one no view can show
+- Folder: `2026-12-24-holes-called-out-once/`: `both-sides.png` (before and after of a made-up block with equal blind holes from both faces and equal countersinks), `inside-a-box.png` (a box with holes in
+  its inside walls; before, Checks said that 3 holes were not dimensioned).
+- Result: one callout with `BOTH SIDES` and no sheet for the bottom; sections A-A and B-B with `2X ⌀4.0 ↧ 7.0` and `⌀6.0 ↧ 6.0`. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-305 · a view square to each angled face with holes
+- Folder: `2026-12-24-angled-faces/`: before and after of a made-up machined block (`block-dimensions.png`), a bent part with its flat pattern (`bent-dimensions.png`, `bent-flat-pattern.png`)
+  and a plain plate (`plate-dimensions.png`); `strut.png` (holes from both sides, one view) and `face-turned-two-ways.png`.
+- Result: the block's three holes are called out and placed in VIEW A, lined up with the front view, which gives the 35 degrees and the ends of the face. The bent part gets no such view and the plate
+  prints as before. Cloud, not tried in Fusion.
 
 ## 2026-12-24 · ADR-304 · a bent part's holes on the flat pattern sheet only
 - Folder: `2026-12-24-bent-holes-on-flat/`: `dimensions-sheet.png`, `flat-pattern-sheet.png` (before and after, a made-up bent plate with one flange at 45 degrees and one at 90).

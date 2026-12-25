@@ -103,6 +103,46 @@ def test_a_size_with_the_general_tolerance_is_layout_and_decimals_are_not(plate)
     assert _says(plain, ref) == _says(ref, plain) == 'tolerance'          # a reference size is not checked
 
 
+def test_a_zero_more_or_less_on_any_size_is_a_letter(plate):
+    """ADR-326: the zeros pick the row of the tolerance block. One that does not show is no change."""
+    ses, name = plate
+    plain = copy.deepcopy(ses.doc)
+    _item(plain, name).pop('tol')
+    hole = next(e['id'] for s in plain['sheets'] for e in s['elements'] if e['type'] == 'hole')
+    own = next(r['size'] for sheet in plain['sheets'] for r in readouts(DrawingDocument.from_dict(copy.deepcopy(plain)), sheet) if not r['hidden'])
+    for ident in (name, hole, own):
+        more = copy.deepcopy(plain)
+        _run('set_dimension_units', id=ident, decimals=4)(more, None)
+        assert _says(plain, more) == _says(more, plain) == 'tolerance', ident
+        assert _says(more, copy.deepcopy(more)) == 'clerical'
+        ref = copy.deepcopy(more)
+        _run('set_dimension_tol', id=ident, tol={'kind': 'ref'})(ref, None)
+        assert _says(ref, more) == 'tolerance'
+    # decimals the size has anyway change nothing, and on a changed model only the asked decimals count, not the new size
+    same = copy.deepcopy(plain)
+    _item(same, name)['decimals'] = 1
+    assert _says(plain, same) == 'clerical'
+    more, grown = copy.deepcopy(plain), copy.deepcopy(plain)
+    for doc in (more, grown):
+        _item(doc, name)['decimals'] = 3
+    for spot in _item(grown, name)['anchors'].values():
+        spot['u'] = spot['u'] * 1.2
+    assert _says(more, grown, same=False) == 'clerical'
+
+
+def test_zeros_on_one_number_of_a_callout_are_a_letter():
+    from test_added_zeros import P
+    doc = P._plate('xd:diffzeros', P.PLATE)
+    callout = {'type': 'hole', 'id': 'h1', 'x': 100, 'y': 100, 'ax': 80, 'ay': 80, 'count': 1,
+               'feature': {'dia': 5.0, 'through': False, 'depth': 15.0, 'thread': {'designation': 'M6x1', 'class': '6H', 'length': 12.0, 'through': False}}}
+    doc['sheets'][0]['elements'].append(callout)
+    more = copy.deepcopy(doc)
+    more['sheets'][0]['elements'][-1]['places'] = {'thread_depth': 2}
+    assert _says(doc, more) == _says(more, doc) == 'tolerance'
+    more['sheets'][0]['elements'][-1]['places'] = {'thread_depth': 0}
+    assert _says(doc, more) == 'clerical'
+
+
 def test_limits_typed_as_full_sizes_in_the_released_drawing_are_the_same_limits(plate):
     from sheet2d.modelrule import settle
     ses, name = plate

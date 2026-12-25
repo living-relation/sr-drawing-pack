@@ -102,15 +102,13 @@ def test_a_typed_value_in_an_older_file_goes(tmp_path, monkeypatch):
     assert _text(s, name)[0] == '100.05\n99.98' and _text(s, name)[1]['tol'] == {'kind': 'limits', 'plus': .05, 'minus': .02}
 
 
-def test_fewer_decimals_than_the_model_needs_are_said(tmp_path, monkeypatch):
+def test_no_size_is_printed_with_fewer_decimals_than_the_model_needs(tmp_path, monkeypatch):
     s = _editor(tmp_path, monkeypatch, 119.7)
     name = _width(s)
-    assert modelrule.rounded(DrawingDocument.from_dict(s.doc)) == []
-    s.command('set_dimension_units', {'id': name, 'decimals': 0})
-    assert _text(s, name)[0] == '120'
-    assert modelrule.rounded(DrawingDocument.from_dict(s.doc)) == ['120 is rounded: the model says 119.7']
-    s.command('set_dimension_units', {'id': name, 'decimals': 3})
-    assert modelrule.rounded(DrawingDocument.from_dict(s.doc)) == []
+    with pytest.raises(ValueError, match="the model's size is 119.7"):
+        s.command('set_dimension_units', {'id': name, 'decimals': 0})
+    next(e for sh in s.doc['sheets'] for e in sh['elements'] if e['id'] == name)['decimals'] = 0        # from an older file
+    assert _text(s, name)[0] == '119.7'
 
 
 # ---- the commands behind the page and the chat

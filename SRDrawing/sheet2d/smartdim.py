@@ -104,11 +104,11 @@ def _recognise(doc, place, hit, feats=None):
     kind = hit['kind']
     if kind in ('circle', 'ellipse'):
         basis = A.view_basis(place)
-        seen = view_holes(feats, basis, place['geom'])
+        seen = view_holes(feats, basis)
         rec, count = match_hole(seen, hit['u'], hit['v'], hit['r'])
         if rec is not None:
             return 'hole', (rec, formedpart.alike(doc, seen, rec))
-        return 'diameter', None
+        return ('edge' if kind == 'ellipse' else 'diameter'), None
     if kind == 'arc':
         idx = A.snap_index(place['geom'])
         arc = {'c': (hit['u'], hit['v']), 'r': hit['r'], 'a0': hit['a0'], 'a1': hit['a1']}
@@ -277,6 +277,8 @@ def cmd_smart_dimension(doc, args):
     if h2 is None:
         if h1['kind'] in A.ROUND_KINDS:
             formedpart.refuse(doc, place, h1)
+        if h1['kind'] == 'ellipse':
+            raise ValueError(A.AT_AN_ANGLE)
         what, detail = _recognise(doc, place, h1, feats)
         if measure in ('diameter', 'radius') and h1['kind'] in A.ROUND_KINDS:
             what = measure
@@ -357,7 +359,7 @@ def _angle(doc, sheet, place, base, h1, h2, at, args):
     p2 = {k: h2[k] for k in keep if k in h2}
     if A.line_cross(p1, p2) is None:
         raise ValueError('the two lines are parallel: that is a distance, not an angle')
-    el = dict(base, type='dim', measure='angle', anchors={'p1': p1, 'p2': p2}, tx=round(at[0], 4),
+    el = dict(base, type='dim', measure='angle', clear=True, anchors={'p1': p1, 'p2': p2}, tx=round(at[0], 4),
               ty=round(at[1], 4), x1=0.0, y1=0.0, x2=0.0, y2=0.0)
     if args.get('decimals') is not None:
         el['decimals'] = int(args['decimals'])
@@ -429,8 +431,12 @@ def cmd_place_center_mark(doc, args):
 
 
 def cmd_set_dimension_units(doc, args):
-    """A dimension's alternate unit (ISO style, in brackets after the value) and decimals: alt_units 'mm', 'in'
-    or null (none); alt_decimals and decimals null for the default."""
+    """A dimension's alternate unit (ISO style, in brackets after the value): alt_units 'mm', 'in' or null (none), with its
+    alt_decimals, null for the default. decimals: `_set_decimals`, on any size."""
+    if 'decimals' in args:
+        text = _set_decimals(doc, args)
+        if not any(k in args for k in ('alt_units', 'alt_decimals')):
+            return {'id': args['id'], 'text': text, 'decimals': args['decimals']}
     _s, el = find_element(doc, args.get('id'))
     if el is None or el.get('type') != 'dim':
         raise ValueError('no dimension %r' % args.get('id'))
@@ -440,18 +446,68 @@ def cmd_set_dimension_units(doc, args):
             el.pop('alt_units', None)
         else:
             el['alt_units'] = units_of(args['alt_units'])
-    for key in ('alt_decimals', 'decimals'):
-        if key in args:
-            if args[key] in (None, ''):
-                el.pop(key, None)
-            else:
-                d = int(args[key])
-                if not 0 <= d <= 6:
-                    raise ValueError('%s must be 0 to 6' % key)
-                el[key] = d
+    if args.get('alt_decimals') not in (None, ''):
+        d = int(args['alt_decimals'])
+        if not 0 <= d <= 6:
+            raise ValueError('alt_decimals must be 0 to 6')
+        el['alt_decimals'] = d
+    elif 'alt_decimals' in args:
+        el.pop('alt_decimals', None)
     from .render import dimension_text
     return {'id': el['id'], 'text': dimension_text(doc, _s, el), 'alt_units': el.get('alt_units'),
             'alt_decimals': el.get('alt_decimals'), 'decimals': el.get('decimals')}
+
+
+MOST = 5                # decimals: a model length is kept to 0.00001 mm
+
+
+def _set_decimals(doc, args):
+    """The decimals the engineer asks for on one number of any size, to pick a tighter row of the tolerance block (handbuilt-cad
+    DRAWING-RULES 50c, ADR-326): None for the model's own. Returns the size as it prints now. Fewer than the model's own would take a zero
+    away or change the size, so that is refused with the model's size named."""
+    from . import ownsize
+    el, h, part, text, change = _number(doc, args)
+    asked = None if args['decimals'] in (None, '') else int(args['decimals'])
+    if asked is not None and not ownsize.takes_zeros(part):
+        raise ValueError('%s takes no added zeros' % part[1])
+    if asked is not None and not 0 <= asked <= MOST:
+        raise ValueError('decimals must be 0 to %d' % MOST)
+    put = lambda n: change(lambda target: ownsize.set_decimals(target, part[0], n))
+    was = ownsize.tol_of(ownsize.find(el, h['k'], h['p']) if h else el, part[0])
+    change(lambda target: ownsize.set_tol(target, part[0], None))       # limits print no size: it is read without them
+    put(None)
+    plain = text()
+    if asked is not None:
+        put(asked)
+        if text() == plain:         # the model's own already, or fewer
+            put(asked + 1)
+            fewer = text() == plain
+            put(asked)
+            if fewer:
+                raise ValueError('the model\'s size is %s: a decimal can only be added, never taken away. Change the size in the model' % plain.replace('\n', ' / '))
+    change(lambda target: ownsize.set_tol(target, part[0], was))
+    return text()
+
+
+def _number(doc, args):
+    """(item, the size as noted or None, the part, text(), change(fn)) of the number the args name: change applies fn to what
+    holds the engineer's own tolerance and decimals."""
+    from . import ownsize
+    sheet, el, h = _sized(doc, args.get('id'))
+    parts = h['parts'] if h else size_parts(doc, el)
+    part = next((p for p in parts if p[0] == (args.get('part') or parts[0][0])), None)
+    if part is None:
+        raise ValueError('that size has no number %r' % args.get('part'))
+
+    def text():
+        return ownsize.resolve(doc, h['id'])[2]['text'] if h else text_of(doc, sheet, el)
+
+    def change(fn):
+        if h:
+            ownsize.put(el, h, fn)
+        else:
+            fn(el)
+    return el, h, part, text, change
 
 
 def cmd_set_dimension_tol(doc, args):
@@ -461,11 +517,7 @@ def cmd_set_dimension_tol(doc, args):
     dev, limits, basic, ref or an ISO 286 fit."""
     from . import ownsize
     from .annotate import normalize_tol
-    sheet, el, h = _sized(doc, args.get('id'))
-    parts = h['parts'] if h else size_parts(doc, el)
-    part = next((p for p in parts if p[0] == (args.get('part') or parts[0][0])), None)
-    if part is None:
-        raise ValueError('that size has no number %r' % args.get('part'))
+    el, h, part, text, change = _number(doc, args)
     tol = normalize_tol(args.get('tol'))
     if tol is not None:
         if tol['kind'] == 'basic' and (part[2] or el['type'] != 'dim' or el.get('measure') == 'chamfer'):
@@ -473,14 +525,7 @@ def cmd_set_dimension_tol(doc, args):
         if tol['kind'] == 'fit' and part[2]:
             raise ValueError('a fit is for sizes, not angles')
 
-    def text():
-        return ownsize.resolve(doc, h['id'])[2]['text'] if h else _text_of(doc, sheet, el)
-
-    def put(value):
-        if h:
-            ownsize.put(el, h, lambda own: ownsize.set_tol(own, part[0], value))
-        else:
-            ownsize.set_tol(el, part[0], value)
+    put = lambda value: change(lambda target: ownsize.set_tol(target, part[0], value))
     put(None)
     plain = text()
     put(tol)
@@ -517,7 +562,7 @@ def size_parts(doc, el):
     return [('size', 'Size', el.get('measure') == 'angle')]
 
 
-def _text_of(doc, sheet, el):
+def text_of(doc, sheet, el):
     if el['type'] == 'hole':
         from .annotate import hole_callout_lines
         return '\n'.join(hole_callout_lines(el, doc.properties))
@@ -548,7 +593,7 @@ def cmd_set_dimension_text(doc, args):
         el, text = ownsize.find(el, h['k'], h['p']), ownsize.resolve(doc, h['id'])[2]['text']
     else:
         write(el)
-        text = _text_of(doc, sheet, el)
+        text = text_of(doc, sheet, el)
     return dict({'id': args['id'], 'text': text}, **{k: el.get(k) or '' for k in TEXT_FIELDS})
 
 

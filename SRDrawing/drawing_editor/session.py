@@ -620,7 +620,7 @@ class Session(object):
                     continue
                 key = el.get('geom')
                 geom = view_geometry(key)
-                if geom is None or el.get('kind') in ('detail', 'section', 'exploded'):
+                if geom is None or el.get('kind') in ('detail', 'section', 'exploded', 'auxiliary'):
                     continue  # a section is made from its cut, an exploded view from its plan (_sync_sections)
                 want = display_of(el)
                 have = display_of(geom)
@@ -879,7 +879,7 @@ class Session(object):
 
     def _rescaled(self, doc, result):
         """After a scale change: details are drawn again at their new scale (ADR-165)."""
-        if any(el.get('kind') == 'detail' for s in doc.get('sheets') or [] for el in links.views(s)):
+        if any(el.get('kind') in ('detail', 'auxiliary') for s in doc.get('sheets') or [] for el in links.views(s)):
             doc = _reanchored(doc)          # their circles on the parent first
             self._sync_sections(doc)
         return doc, result
@@ -2225,11 +2225,11 @@ class Session(object):
         from sheet2d.sheetmetal import warnings as metal_warnings
         from sheet2d.weldment import warnings as weld_warnings
         drawing = DrawingDocument.from_dict(self.doc)
-        from sheet2d.modelrule import outside_threads, rounded
+        from sheet2d.modelrule import outside_threads
         from srdp_lifecycle.shopfiles import blockers
         shop = [t + ' in the Save to vault window' for t in blockers(self._shop())] if not self.view_only() else []     # it stops the save
         said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + shop + metal_warnings(drawing.properties, drawing) +
-                weld_warnings(drawing) + part_warnings(drawing, faces=False) + rounded(drawing) +
+                weld_warnings(drawing) + part_warnings(drawing, faces=False) +
                 outside_threads(drawing))
         said += [t for t in [self.rev_problem()] if t]
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
@@ -2260,9 +2260,9 @@ class Session(object):
     @staticmethod
     def _texts(doc):
         """{id: what it prints} of every dimension and hole callout, with the view lines registered now."""
-        from sheet2d.smartdim import _text_of
+        from sheet2d.smartdim import text_of
         d = DrawingDocument.from_dict(doc)
-        return {el['id']: ' / '.join(_text_of(d, sheet, el).split('\n')) for sheet in d.sheets for el in sheet['elements']
+        return {el['id']: ' / '.join(text_of(d, sheet, el).split('\n')) for sheet in d.sheets for el in sheet['elements']
                 if el.get('type') in ('dim', 'hole')}
 
     @staticmethod

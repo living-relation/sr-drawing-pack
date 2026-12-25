@@ -279,7 +279,7 @@ def test_a_tilted_hole_is_counted_and_the_drawing_check_says_so(tmp_path, monkey
     assert tilted_holes(shape) == 2
     doc = DrawingDocument.from_dict({'sheets': [{'id': 's1', 'elements': []}]})
     partdims.build(doc, {'holes': [], 'tilted': 2}, [])
-    assert [w for w in partdims.warnings(DrawingDocument.from_dict(doc.to_dict())) if '2 holes have no callout, because no view' in w]
+    assert [w for w in partdims.warnings(DrawingDocument.from_dict(doc.to_dict())) if '2 holes in an angled face have no callout, because no view' in w]
     partdims.build(doc, {'holes': [], 'tilted': 0}, [])
     assert not partdims.warnings(doc)
 

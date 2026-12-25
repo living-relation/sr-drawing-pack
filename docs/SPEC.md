@@ -110,8 +110,9 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   callouts, hole tables, slots, bosses and corner radii, all from the model.
 - In the editor a dimension there can be renamed or hidden. A hole that opens only at the bottom, back or left brings that view
   onto the sheet (ADR-244), or onto a second one when the first gets too small to read (ADR-251); a hole no view shows is flagged.
-- A slanted hole is called out on the oval its rim is drawn as; its place and angle stay with the 3D model (ADR-285).
+- A hole in an angled face is sized and placed in an auxiliary view square to that face (`VIEW A`, with its arrow and the face's angle in the view it is projected from), never on a view that shows it at an angle (ADR-305).
 - A hole prints THRU only when it is open at both ends. Two blind holes drilled toward each other are two holes, each called out from its own side, and a floor of any thickness makes a hole blind (ADR-288).
+- Each hole is called out once, in a view that shows its open end. Two equal blind holes on one line, and equal steps on both faces, are said once with `BOTH SIDES`. A hole that no view can show gets a section along it, on a sheet of its own, with its callout. Checks lists a second leader on a hole (ADR-309).
 - Save to vault also stops while a view prints "Out of date" in place of its lines; Checks names it with a Rebuild button (ADR-114).
 - Save to vault stops while anything prints on the title block, tolerance block, rev log or border, and names it; opening, editing and a draft print stay allowed. DRAWN BY and APPROVED BY print initials only (ADR-289).
 - DATE is the approval date. It and APPROVED BY stay blank until sparkCAD stamps them at approval; there is no drawn date. Save to vault never sends a drawing with no DRAWN BY or no Rev A row, and New rev blanks the last approval (ADR-306).
@@ -128,7 +129,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - One sheet metal body in the design: MATERIAL prints the gauge line, the tolerance box holds the sheet metal rows, and
   a FLAT PATTERN sheet is added (ordinates, bend lines, callouts or hole table, bend table; a grain arrow only when the engineer sets a direction).
 - Holes, slots and cutouts are sized and placed on the FLAT PATTERN sheet only, with thread, counterbore, countersink and the engineer's own tolerance. The formed views give
-  every size bending makes: how far each flange reaches and where it stands. A bent part that cannot be laid flat keeps its hole callouts on the formed views (ADR-304).
+  every size bending makes: how far each flange reaches and where it stands. An angled flange gets what fixes its length and place, none twice (ADR-320). A slot is one callout and its centre; a
+  rectangle its four sides and one radius; another shape its corners, arc centres and radii (ADR-308, ADR-324). Every location line runs to its feature (ADR-324). A bent part that cannot be laid flat keeps its hole callouts on the formed views (ADR-304).
 - The editor asks what the model leaves open: material, thickness, cut process, and bar or sheet when it can be either (ADR-239).
   A standard size is taken only when its printed tolerance holds the model's thickness; Checks lists every sheet metal check (ADR-269).
 - A model that fails the checks (reliefs, hole distances, flange, stock size) is flagged: fix it, print a marked
@@ -138,7 +140,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - No flat pattern in Fusion: the blank is worked out from the bent model, or the drawing says why it cannot be. With one, the two are compared (ADR-268).
   The sheet names each bend location, says when 0,0 is off the metal and which side it shows, and prints sizes as other drawings do, the bend allowance and deduction one place finer (ADR-273, ADR-295).
   MATERIAL prints the model's own words; a radius nobody read prints NOT READ and a K the model did not give is marked assumed (ADR-313).
-  Every size prints with the decimals typed in Fusion, else the model's exact number, else 1 place in mm and 2 in inches; nothing is added (ADR-295).
+  Every size prints with the decimals typed in Fusion, else the model's exact number, else 1 place in mm and 2 in inches (ADR-295). A place on a flat pattern that depends
+  on a bend always prints those normal places. The engineer can add zeros to any one size for a tighter row of the tolerance block; the number stays the model's (ADR-326).
   When nobody can tell the side, the editor asks; until it is stated, bend directions print a dash (ADR-274).
 
 ### BOM
