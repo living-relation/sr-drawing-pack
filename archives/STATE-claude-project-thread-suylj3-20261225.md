@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
-Last_Verified_SHA: 081f352
+Last_Verified_SHA: 84491f3
 Updated: 2026-12-25 -- Claude Code: holes copied by a circular pattern or a mirror print the decimals of the hole they copy (ADR-295)
 
 ## Current Goal

@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 081f352
-Updated: 2026-12-25 -- Claude Code: for release 1 on the integration branch: a sub-assembly stays whole in the exploded view (317), a loose solid made a file does not come back (214, 316), copies of a hole keep its decimals (295); on main: ADR-291, 292, 295, 296, 298 to 300, 310, 312, 314 to 317
+Last_Verified_SHA: 84491f3
+Updated: 2026-12-25 -- Claude Code: for release 1 on the integration branch: a sub-assembly stays whole (317), a loose solid made a file stays away (214, 316), a new assembly no longer says "changed" (298), hole copies keep decimals (295); on main: ADR-291, 292, 295, 296, 298 to 300, 310, 312, 314 to 317
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
