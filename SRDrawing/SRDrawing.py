@@ -52,6 +52,7 @@ _event = None
 _pending = None          # (state, work folder, side) for the next step
 _own_save_until = 0.0    # while SR Drawing saves a part as its own file, the lock lets that save through (ADR-214)
 OWN_SAVE_S = 90.0
+SHOP_WAIT_S = 20.0      # how long the shop files wait for the engineer to finish a command in Fusion
 _lock = None             # vault_lock.Lock: a vault model that is not checked out cannot be saved over (ADR-219)
 _strip = None            # vault_strip.Strip: the "Work in sparkCAD" strip on the right (ADR-215)
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
@@ -570,6 +571,24 @@ class _Execute(adsk.core.CommandEventHandler):
             _message('SR Drawing failed:\n' + traceback.format_exc())
 
 
+def _shop_files(state, work, side):
+    """A part's shop files, in a command Fusion drops (ADR-311). It never ends a command the engineer is in the middle of: it
+    waits for that one, and after SHOP_WAIT_S the drawing goes on without the files, which Checks and Save to vault say."""
+    import drawing_job
+    from shop_export import dropped, not_made
+    ui, since = _app_ui()[1], state.get('since', time.monotonic())
+
+    def go_on(made):
+        _queue(dict(state, made=made or not_made('a command was open in Fusion. Finish or cancel it there, then click Rebuild')),
+               work, side)
+    if ui.activeCommand in ('', 'SelectCommand'):
+        dropped(ui, lambda: side.export_shop(*drawing_job.shop_place(work)), go_on)
+    elif time.monotonic() - since < SHOP_WAIT_S:
+        _queue(dict(state, since=since), work, side)
+    else:
+        go_on(None)
+
+
 class _Step(adsk.core.CustomEventHandler):
     def notify(self, args):
         global _pending, _rebuilding
@@ -582,7 +601,13 @@ class _Step(adsk.core.CustomEventHandler):
             from sheet_job import first_use, spawn_background
             mode = settings.load(LIFECYCLE, LIFECYCLE_DEFAULTS).get('render_mode') or 'Exact Lines'
             phase = state['phase']
-            side.steady.before(phase, renaming=phase == 'rename' and 'asked' in state)
+            if 'made' in state:
+                side.steady.after(phase)        # only now has Fusion taken back what the shop files needed
+            else:
+                side.steady.before(phase, renaming=phase == 'rename' and 'asked' in state)
+            if phase == 'shop' and 'made' not in state:
+                _shop_files(state, work, side)
+                return
             state = drawing_job.step(state, work, side, render_mode=mode)
             side.steady.after(phase)
             if state['phase'] == 'approve':

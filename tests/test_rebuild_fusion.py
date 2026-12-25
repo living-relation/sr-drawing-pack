@@ -288,3 +288,55 @@ def test_a_click_in_fusion_ends_a_rebuild_that_runs(sr, monkeypatch):
     monkeypatch.setattr(module, '_message', lambda text: None)
     module.begin()
     assert module._door.told[-1][0] == 'failed' and module._rebuilding is None
+
+
+def _at_the_shop_files(module, app, tmp_path, monkeypatch):
+    """A read whose next step is the shop files. Returns (what it did, a look at its shop files)."""
+    from srdp_lifecycle import flow
+    step = tmp_path / 'vault-inputs' / 'PRT-1 Plate.step'
+    step.parent.mkdir()
+    step.write_text('STEP')
+    flow.write_work(str(tmp_path), {'records': [{'id': 'r'}], 'step': str(step)})
+    told = []
+    side = types.SimpleNamespace(
+        export_shop=lambda folder, name: told.append((os.path.basename(folder), name)) or {'dxf': {'why': 'no plate'}},
+        steady=types.SimpleNamespace(before=lambda phase, renaming=False: told.append('before'),
+                                     after=lambda phase: told.append('after'), end=lambda: ('s1', False)),
+        design=app.front(Doc('PRT-1 Plate', 'urn:plate')).design)
+    monkeypatch.setattr(module, '_seen', lambda doc, stamp: None)
+    module._rebuilding = side
+    module._queue({'phase': 'shop', 'start': 0}, str(tmp_path), side)
+    return told, lambda: flow.load_work(str(tmp_path))['shop']
+
+
+def test_the_shop_files_are_made_in_a_command_and_the_design_is_looked_at_after_it_closed(sr, tmp_path, monkeypatch):
+    module, app = sr
+    told, shop = _at_the_shop_files(module, app, tmp_path, monkeypatch)
+    import shop_export
+    asked = []
+    monkeypatch.setattr(shop_export, 'dropped', lambda ui, work, done: asked.append((work, done)))
+    module._Step().notify(None)
+    assert told == ['before'] and module._pending is None                      # Fusion has not come to it yet
+    work, done = asked.pop()
+    done(work())
+    module._Step().notify(None)
+    # what the command did is SR Drawing's own doing, so the design is looked at anew before it is compared again
+    assert told == ['before', ('vault-inputs', 'PRT-1 Plate'), 'after', 'after']
+    assert shop() == {'dxf': {'why': 'no plate'}} and module._door.told[-1] == ('done', str(tmp_path))
+
+
+def test_the_shop_files_never_end_a_command_of_the_engineer(sr, tmp_path, monkeypatch):
+    module, app = sr
+    told, shop = _at_the_shop_files(module, app, tmp_path, monkeypatch)
+    import shop_export
+    monkeypatch.setattr(shop_export, 'dropped', lambda ui, work, done: done(work()))
+    now = [100.0]
+    monkeypatch.setattr(module.time, 'monotonic', lambda: now[0])
+    app.userInterface.activeCommand = 'Extrude'
+    for _ in range(3):
+        module._Step().notify(None)
+        assert module._pending is not None and 'after' not in told             # it waits
+    now[0] += module.SHOP_WAIT_S
+    module._Step().notify(None)                                                 # and goes on without them
+    module._Step().notify(None)
+    assert 'command was open in Fusion' in shop()['dxf']['why'] and module._door.told[-1] == ('done', str(tmp_path))

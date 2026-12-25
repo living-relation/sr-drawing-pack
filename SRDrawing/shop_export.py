@@ -3,18 +3,25 @@
 A cut file is Fusion's own DXF: of the flat pattern of a sheet metal part, or of one face of a plate that is cut square
 through, which is the whole part. Any other shape gets none by itself, because one outline would leave something out: there
 the engineer draws a sketch named "Cut file" in the model, and Fusion writes that one. A print file is Fusion's own 3MF,
-never sliced. Nothing here stays in the design: the sketch a plate needs is taken back at once.
+never sliced. A plate needs a sketch for it, so the add-in runs this inside `dropped`: nothing stays in the design.
 """
 import os
 
 from fusion_read import _dot, _flat_pattern, _items, _visible_bodies, _xyz
 
 OWN_SKETCH = 'Cut file'      # the engineer's own pick of what the machine cuts, by the sketch's name in Fusion
+CMD_ID = 'srDrawingShopFiles'
+_handlers = []          # the running command's event handlers, kept alive
 CLOSE = 1e-5        # how near two areas or volumes must be to count as equal
 
 
 class NotMade(Exception):
     """This design has no such file; the message says why, for the engineer."""
+
+
+def not_made(why):
+    """The answer of export_shop when it could not run at all."""
+    return {role: {'why': why} for role in ('dxf', 'print_3mf')}
 
 
 def export_shop(design, folder, name):
@@ -64,7 +71,7 @@ def cut_file(design, path):
                       'the part is not a plate cut square through (a countersink, a pocket or an engraving takes metal '
                       'away), so one outline would leave something out. In Fusion, draw a sketch on the face, project what '
                       'the machine has to cut or engrave, name the sketch "%s", then click Rebuild' % OWN_SKETCH)
-    _taken_back(lambda: _face_dxf(design, root, face, path))
+    _face_dxf(design, root, face, path)
     return "the plate's outline in Fusion"
 
 
@@ -114,16 +121,39 @@ def _sketch_dxf(design, sketch, path):
     _write(design, options)
 
 
-def _taken_back(work):
-    """Run `work` inside one Fusion transaction and drop it, so the design, its undo list and its saved state stay as
-    they were."""
+def dropped(ui, work, done):
+    """Run work() inside a command of our own that then says it failed: Fusion takes back all it did, the "changed" mark of a
+    just saved design too. A transaction taken back keeps that mark (tried in work Fusion 2026-12-25, `dev/shop_mark_trial.py`).
+    Nobody sees the command: it has no button, no window and no message. done(what work() gave) runs once it has closed, or
+    done(None) when Fusion closed it before it ran."""
     import adsk.core
-    app = adsk.core.Application.get()
-    app.executeTextCommand('PTransaction.Start "SR Drawing cut file"')
-    try:
-        work()
-    finally:
-        app.executeTextCommand('PTransaction.Abort')
+    old = ui.commandDefinitions.itemById(CMD_ID)
+    if old:
+        old.deleteMe()
+    del _handlers[:]
+    got = []
+
+    def on(event, base, run):
+        class Handler(base):
+            def notify(self, args):
+                run(args)
+        handler = Handler()
+        event.add(handler)
+        _handlers.append(handler)
+
+    def execute(args):
+        args.executeFailed = True
+        args.executeFailedMessage = ''
+        got.append(work())
+
+    def created(args):
+        args.command.isRepeatable = False
+        on(args.command.execute, adsk.core.CommandEventHandler, execute)
+        on(args.command.destroy, adsk.core.CommandEventHandler, lambda _args: done(got[0] if got else None))
+    definition = ui.commandDefinitions.addButtonDefinition(CMD_ID, 'SR Drawing shop files', '')
+    on(definition.commandCreated, adsk.core.CommandCreatedEventHandler, created)
+    if not definition.execute():
+        done(None)
 
 
 def print_file(design, path):
