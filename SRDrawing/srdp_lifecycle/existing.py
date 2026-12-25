@@ -93,6 +93,18 @@ def local(number, design_id):
     return None, gone
 
 
+def other_part(props, number, design_id):
+    """True when a drawing with these properties is another part's than the design `design_id` with part number `number`
+    (ADR-319). The number alone can change in Fusion, and so can the file (a part split off into its own): both together, or two
+    different vault numbers where no file is known, are another part."""
+    pn, design = str((props or {}).get('pn') or '').strip(), str((props or {}).get('design') or '')
+    if pn == (number or '').strip():
+        return False
+    if design.startswith('urn:') and (design_id or '').startswith('urn:'):
+        return design != design_id
+    return is_vault_number(pn) and is_vault_number(number or '')
+
+
 def choose(number, design_id, client):
     """{'path', 'notes'}: the drawing to open, or path None when a new one is to be made. `client` is the signed-in
     vault client, or None. A drawing nobody worked on yet is made new. A copy from sparkCAD is used when this PC has none, or has only an unchanged older one."""

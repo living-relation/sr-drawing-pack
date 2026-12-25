@@ -11,10 +11,10 @@ CUTS = {'UPRIGHT': {'length': 304.8, 'angles': [0.0, 45.0], 'shape': 'square_tub
         'GUSSET': {'shape': 'plate', 'dims': [4.7625]}}
 
 
-def _assembly(units='in', views=True):
+def _assembly(units='in', views=True, material='Steel, A500'):
     doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
     doc = execute(doc, 'set_drawing_units', {'units': units, 'source': 'fusion'})['document']
-    rows = [{'component_name': n, 'part_number': 'WM-30%d' % i, 'description': n, 'material': 'Steel, A500', 'qty': 1}
+    rows = [{'component_name': n, 'part_number': 'WM-30%d' % i, 'description': n, 'material': material, 'qty': 1}
             for i, n in enumerate(('UPRIGHT', 'GUSSET'), 1)]
     if views:
         for vid, x, y, w, h in (('v_front', 16, 80, 169, 104), ('v_top', 16, 200, 169, 50), ('v_right', 201, 80, 50, 104),
@@ -69,14 +69,16 @@ def test_notes_follow_the_material_and_keep_the_engineers_words():
     doc = _weldment()
     text = ' '.join(n['text'] for n in notes_with_auto(DrawingDocument.from_dict(doc)))
     assert '135 = MAG' in text and 'ISO 5817-C' in text
-    doc = execute(doc, 'weldment', {'material': 'aluminum'})['document']
+    with pytest.raises(ValueError, match='comes from the model'):         # never typed (ADR-319)
+        execute(doc, 'weldment', {'material': 'aluminum'})
+    doc = _weldment(material='Aluminum 6061-T6')
     text = ' '.join(W.notes(doc['properties']))
     assert '141 = TIG' in text and 'ISO 10042-C' in text
     doc = execute(doc, 'weldment', {'notes': True, 'note': 'bolted', 'text': ''})['document']
     doc = execute(doc, 'weldment', {'notes': True, 'note': None, 'text': 'GRIND FLUSH'})['document']
     assert 'BOLTED' not in ' '.join(W.notes(doc['properties'])) and W.notes(doc['properties'])[-1] == 'GRIND FLUSH'
-    with pytest.raises(ValueError):
-        execute(doc, 'weldment', {'material': 'brass'})
+    doc['properties']['weldment']['material'] = 'steel'          # an older drawing file: right again with the next change
+    assert '141 = TIG' in ' '.join(W.notes(execute(doc, 'weldment', {})['document']['properties']))
 
 
 SYMBOL = {'sheet': 's1', 'x': 90.0, 'y': 140.0, 'ax': 60.0, 'ay': 90.0}

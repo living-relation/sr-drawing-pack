@@ -67,7 +67,6 @@ def test_thickness_finds_the_gauge_and_never_guesses_between_two():
     assert G.material_from_name('Copper', 'Steel (mm) (Convert)') == 'copper'
     assert G.material_from_name('Aluminum 5052-H32', 'Steel (in)') == 'aluminum'
     assert G.material_from_name('Steel', 'Aluminum (mm)') is None
-    assert SM._nearest_material({'material': 'Copper, Alloy', 'rule': 'Steel (mm)'}) == 'copper'
 
 
 # ---------------------------------------------------------------- the model checks
@@ -156,11 +155,18 @@ def test_generated_notes_take_the_engineers_typing():
             _note(doc, where, key, text)
 
 
-def test_a_reworded_note_is_flagged_when_the_model_changes_under_it():
+def test_a_reworded_note_gives_no_other_number_than_the_model():
+    """ADR-319: the words are the engineer's, the numbers in them the model's."""
+    with pytest.raises(ValueError, match='come from the model'):
+        _note(drawing(), 'part', 'bends', 'BEND ALL TO R9.99.')
     doc = _note(drawing(), 'part', 'bends', 'BEND ALL TO R.071.')
-    assert not any('reworded' in w for w in SM.warnings(doc['properties']))
+    assert SM.part_notes(doc['properties'])[0] == 'BEND ALL TO R.071.'
     doc = execute(doc, 'sheet_metal', {'facts': facts(radius=T, radii=[T])})['document']
-    assert any('reworded' in w for w in SM.warnings(doc['properties']))
+    assert not any('.071' in n for n in SM.part_notes(doc['properties']))
+    assert any('instead of "BEND ALL TO R.071."' in w for w in SM.warnings(doc['properties']))
+    doc = _note(drawing(), 'part', 'bends', 'SEE BEND TABLE.')
+    doc = execute(doc, 'sheet_metal', {'facts': facts(radius=T, radii=[T])})['document']
+    assert 'SEE BEND TABLE.' in SM.part_notes(doc['properties']) and any('reworded' in w for w in SM.warnings(doc['properties']))
 
 
 def test_the_draft_note_stays_last():
@@ -178,9 +184,16 @@ def test_only_the_cut_is_asked_when_the_model_says_the_rest():
     assert SM.summary(doc['properties'])['open'] is None
 
 
-def test_unknown_material_and_odd_thickness_are_asked_not_assumed():
-    s = SM.summary(drawing(material='Mystery', rule='')['properties'])
-    assert s['questions'][0]['key'] == 'material' and s['open'] == 'material'
+def test_an_unknown_material_is_set_in_fusion_and_an_odd_thickness_is_asked():
+    doc = drawing(material='Mystery', rule='')
+    s = SM.summary(doc['properties'])
+    assert s['questions'][0]['key'] == 'material' and s['open'] == 'material' and not s['questions'][0]['choices']
+    assert 'in Fusion' in s['release'][0] and 'Mystery' in s['release'][0]
+    with pytest.raises(ValueError, match='comes from the model'):
+        execute(doc, 'sheet_metal', {'key': 'material', 'value': 'aluminum'})
+    typed = drawing()
+    typed['properties']['sheet_metal']['answers']['material'] = 'aluminum'             # an older drawing file
+    assert SM.state(typed['properties'])['material'] == SM.state(drawing()['properties'])['material'] != 'aluminum'
     s = SM.summary(drawing(thickness=1.70)['properties'])
     assert s['open'] == 'gauge' and 'not a standard' in next(q for q in s['questions'] if q['key'] == 'gauge')['text']
 

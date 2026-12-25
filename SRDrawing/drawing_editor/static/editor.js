@@ -1874,6 +1874,7 @@ function sheetMetal() {
   $('sheet-metal').hidden = !s;
   if (!s) return;
   $('sm-answers').innerHTML = s.questions.map(function (q) {
+    if (!q.choices.length) return '<p class="lost">' + esc(q.text) + '</p>';      // only Fusion can answer it
     return '<label>' + esc(SM_NAMES[q.key]) + ' <select data-sm="' + esc(q.key) + '">' +
       (q.answer ? '' : '<option value="" selected>Not answered</option>') +
       q.choices.map(function (c) {
@@ -1978,7 +1979,7 @@ function smAsk() {
   $('sm-text').textContent = q.text;
   $('sm-list').innerHTML = q.list ? smProblems(q.list) : '';
   $('sm-accept').hidden = true;
-  $('sm-ok').textContent = 'Use this';
+  $('sm-ok').textContent = q.choices.length ? 'Use this' : 'OK';
   $('sm-choices').innerHTML = q.choices.map(function (c) {
     var pick = c[0] === q.suggest;
     return '<label><input type="radio" name="sm-choice" value="' + esc(c[0]) + '"' + (pick ? ' checked' : '') + '> ' +
@@ -2025,6 +2026,7 @@ $('sm-ok').addEventListener('click', function () {
     run('accept_limit', {check: what.check, where: what.where, by: by, reason: why});
     return;
   }
+  if (!$('sm-choices').children.length) { $('sm-dialog').close(''); return; }      // only Fusion can answer it
   var picked = document.querySelector('input[name="sm-choice"]:checked');
   if (!picked) return;
   $('sm-dialog').close('ok');
@@ -2738,7 +2740,11 @@ function viewsUpdated(r) {
   var said = rb.said;
   rb.said = '';
   if (r.error) { rebuildTells('The views were not updated: ' + esc(r.error), true); return; }
-  var lost = r.lost || [];
+  var lost = r.lost || [], sizes = r.sizes || [];
+  if (sizes.length) {
+    said += 'New sizes: ' + sizes.slice(0, 6).map(function (s) { return esc(s[0]) + ' is now ' + esc(s[1]); }).join(', ') +
+      (sizes.length > 6 ? ' and ' + (sizes.length - 6) + ' more' : '') + '. ';
+  }
   rebuildTells(said + 'Views drawn again: ' + (r.redrawn || []).length + '. ' +
       (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note found its edge again.') +
       ((r.waiting || []).length ? ' Exploded views are planned again from the model.' : ''));
@@ -3553,9 +3559,7 @@ function weldmentPanel() {
   $('wm-why').hidden = w.on || !w.suggested;
   $('wm-why').textContent = w.suggested ? 'Looks welded: ' + w.suggested + '. Tick the box if it is.' : '';
   if (!w.on) return;
-  $('wm-material').innerHTML = w.materials.map(function (m) {
-    return '<option value="' + esc(m[0]) + '"' + (m[0] === w.material ? ' selected' : '') + '>' + esc(m[1]) + '</option>';
-  }).join('');
+  $('wm-material').textContent = w.material_name;
   if ($('wm-notes').contains(document.activeElement)) return;
   $('wm-notes').innerHTML = w.notes.map(function (n) {
     var id = ' data-wmn="' + esc(n.key) + '"';
@@ -3569,7 +3573,6 @@ $('wm-on').addEventListener('change', function (e) {
   var on = e.target.checked;
   run('weldment', {on: on}, function () { say(on ? 'Weldment on. The BOM is now a cut list.' : 'Weldment off. Undo brings its weld symbols back.'); });
 });
-$('wm-material').addEventListener('change', function (e) { run('weldment', {material: e.target.value}); });
 $('wm-table').addEventListener('change', function (e) { run('weldment', {weld_table: e.target.checked}); });
 $('wm-notes').addEventListener('change', function (e) {
   var key = e.target.getAttribute('data-wmn'), text = e.target.value.trim();

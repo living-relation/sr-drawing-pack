@@ -142,12 +142,14 @@ def test_a_hole_that_moved_far_is_the_engineers_to_say_and_stops_the_save(tmp_pa
         ses.command('save_to_vault', {})
 
 
-def test_what_the_engineer_typed_stays(tmp_path):
+def test_a_typed_title_goes_and_a_note_stays(tmp_path):
     ses, fusion = _open(tmp_path)
-    ses.doc['properties']['title'] = 'MY OWN TITLE'
+    ses.doc['properties']['title'] = 'MY OWN TITLE'            # an older version let an engineer type it (ADR-319)
+    ses.command('add_note', {'text': 'MY OWN NOTE'})
     _change(fusion, 's2', hole_x=60, name='Plate two')
     ses.command('rebuild')
-    assert ses.doc['properties']['title'] == 'MY OWN TITLE' and _hole_x(ses) == 60.0
+    assert ses.doc['properties']['title'] == 'PLATE TWO' and _hole_x(ses) == 60.0
+    assert any(n['text'] == 'MY OWN NOTE' for n in ses.doc['notes'])
 
 
 def test_a_drawing_never_saved_can_be_rebuilt(tmp_path):

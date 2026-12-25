@@ -230,7 +230,7 @@ def build_drawing(out_dir, wait=None):
         if step:
             from drawing_editor.first_explode import WANTED
             doc.setdefault('properties', {})[WANTED] = True      # the editor adds it (ADR-201)
-    doc = follow_titles(doc, model_titles(out_dir))
+    doc = follow_titles(doc, model_titles(out_dir), design_id(out_dir))
     doc = sign_drawn(doc)
     if part and occurrences.get('sheet_metal'):
         doc = place_sheet_metal(doc, occurrences['sheet_metal'], step)
@@ -450,18 +450,19 @@ def model_titles(out_dir):
     return out
 
 
-def follow_titles(doc, titles):
-    """Title fields that still say what the model said last time follow the model (ADR-173); a field the engineer typed
-    over stays. Returns the drawing (the same one when nothing changed)."""
-    props = doc.get('properties') or {}
-    before = props.get('from_model') or {}
+def follow_titles(doc, titles, design='', units=None):
+    """The title fields, the units and the Fusion file a drawing belongs to always say what the model says (ADR-173, ADR-319).
+    Returns the drawing (the same one when nothing changed)."""
     out = doc
     for field, value in titles.items():
-        now = props.get(field) or ''
-        if value and value != now and (not now or now == before.get(field) or field in ('pn', 'source')):
+        if value != ((out.get('properties') or {}).get(field) or '') and (value or field == 'material'):
             out = execute(out, 'set_title', {'field': field, 'value': value})['document']
-    if before != titles:
-        out = dict(out, properties=dict(out['properties'], from_model=dict(titles)))
+    if units:
+        said = execute(out, 'set_drawing_units', {'units': units, 'source': 'fusion'})['document']
+        if any(said['properties'].get(k) != out['properties'].get(k) for k in ('units', 'units_from')):
+            out = said
+    if design and (out.get('properties') or {}).get('design') != design:
+        out = dict(out, properties=dict(out['properties'], design=design))
     return out
 
 

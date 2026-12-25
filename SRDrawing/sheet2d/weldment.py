@@ -81,10 +81,11 @@ def mark(doc, on, cuts=None):
     doc.properties[KEY] = d
 
 
-def set_material(doc, key):
-    if key not in MATERIALS:
-        raise ValueError('weld material is one of: %s' % ', '.join(MATERIALS))
-    doc.properties[KEY] = dict(_need(doc), material=key)
+def follow_material(doc):
+    """The weld material is what the pieces are made of in the model, never typed (ADR-319)."""
+    d = data_of(doc.properties)
+    if d is not None and doc.bom and d.get('material') != guess_material(doc.bom):
+        doc.properties[KEY] = dict(d, material=guess_material(doc.bom))
 
 
 def _need(doc):
@@ -617,7 +618,7 @@ def summary(doc):
         c = cut_row(doc.properties, r)
         rows.append({'key': r.get('key'), 'item': r.get('item'), 'desc': r.get('desc') or '', 'stock': c['stock'],
                      'length': shown(c['length']), 'a1': c['a1'], 'a2': c['a2']})
-    return {'on': True, 'material': d.get('material') or 'steel', 'materials': [[k, v[0]] for k, v in MATERIALS.items()],
+    return {'on': True, 'material': d.get('material') or 'steel', 'material_name': _material(d)[0],
             'rows': rows, 'notes': note_rows(doc.properties), 'units': 'in' if inch else 'mm',
             'weld_table': bool(d.get('weld_table')),
             'process': _material(d)[1], 'kinds': [list(i) for i in KINDS.items()], 'sides': [list(i) for i in SIDES.items()],

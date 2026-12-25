@@ -480,6 +480,10 @@ def cmd_set_dimension_tol(doc, args):
     put(None)
     plain = text()
     put(tol)
+    if tol and 'upper' in tol and tol['kind'] == 'limits':        # kept as the distance from the model's size (ADR-319)
+        from .modelrule import settle
+        settle(doc)
+        tol = ownsize.tol_of(ownsize.find(el, h['k'], h['p']) if h else el, part[0])
     now = text()
     # The same as the title block's: it is not printed twice, and the engineer is told so.
     return {'id': args['id'], 'part': part[0], 'text': now, 'tol': tol, 'same_as_block': bool(tol and tol['kind'] != 'basic' and now == plain)}
@@ -526,6 +530,9 @@ def cmd_set_dimension_text(doc, args):
     given = {k: ' '.join(str(args[k] or '').split()) for k in TEXT_FIELDS if k in args}
     if any(len(t) > TEXT_MAX for t in given.values()):
         raise ValueError('keep the text under %d letters: use a note for more' % TEXT_MAX)
+    from .modelrule import check_words
+    for words in given.values():
+        check_words(words)
 
     def write(target):
         for k, t in given.items():

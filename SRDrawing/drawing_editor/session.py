@@ -29,6 +29,11 @@ SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
 MODEL_CHANGED = 'the model changed since this drawing was brought up to date: click Rebuild'
+OUTSIDE = 'this drawing was last saved by an older SR Drawing, or something else changed its file: %s, so that everything from the model is right'
+OTHER_PART = ('%s holds the drawing of %s, but it lies where the drawing of %s belongs. Nothing was opened. Move that file away, '
+              'then try again.')
+MISPLACED = ('this is the drawing of %s, but its file lies where the drawing of %s belongs, so it has no model here. Move the file away, '
+             'then click SR Drawing on %s in Fusion')
 OLD_VIEWS = 'an older version of SR Drawing drew these views, so an overall size or a hole callout can be wrong: %s'
 UPDATE_THEM = 'click Rebuild'
 FROM_FUSION = 'open the design in Fusion, then click Rebuild'
@@ -52,6 +57,11 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'place_text_note', 'move_text_note', 'delete_text_note',   # rich-text notes, ADR-141
                 'add_note', 'edit_note', 'delete_note', 'place_note_flag', 'move_note_flag', 'delete_note_flag',   # ADR-180
                 'new_rev', 'remove_rev', 'edit_rev_desc', 'place_rev_mark', 'move_rev_mark', 'delete_rev_mark')   # ADR-148
+# What the page and the chat may say in the commands that also take facts about the model. The editor gives those facts
+# itself, from the model it has (ADR-319).
+SAID = {'sheet_metal': ('key', 'value', 'notes', 'note', 'text', 'hardware'),
+        'weldment': ('on', 'weld_table', 'notes', 'note', 'text', 'material'),
+        'part_dimensions': ('id', 'axis', 'at', 'name', 'hidden', 'added')}
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while a Rebuild draws every view again (ADR-176): looking, not changing.
@@ -106,6 +116,9 @@ class Session(object):
         self.model_read = folder if folder and os.path.isfile(os.path.join(folder, 'occurrences.json')) else None
         self.read_work = work if self.model_read else None
         self.bom_note = None
+        self.misplaced = self._in_place_of(path, doc) if path else ''
+        if self.misplaced:              # never this design's model with another part's drawing (ADR-319)
+            self.work = self.step = None
         self.metal_unread = None        # why the sheet metal facts of this drawing are not the model's now (ADR-270)
         self._open_doc(doc)
         self._follow_model()
@@ -176,10 +189,19 @@ class Session(object):
         self._same_model()
         self.follows = self.model_read
         if self.model_read and self._own_read():
-            from generate_sheet import follow_titles, model_titles
-            doc = follow_titles(self.doc, model_titles(self.model_read))
-            shown = [{k: v for k, v in d['properties'].items() if k != 'from_model'} for d in (self.doc, doc)]
-            self.doc, self.dirty = doc, self.dirty or shown[0] != shown[1]
+            from generate_sheet import design_id, follow_titles, model_titles
+            with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
+                units = json.load(handle).get('length_units')
+            doc = follow_titles(self.doc, model_titles(self.model_read), design_id(self.model_read), units)
+            self.doc, self.dirty = doc, self.dirty or doc['properties'] != self.doc['properties']
+        elif (self.work or {}).get('handover'):         # opened from the vault: what its last save read from Fusion
+            from generate_sheet import follow_titles
+            said = self.work['handover']
+            titles = {'pn': said.get('part_number') or '', 'title': (said.get('description') or '').upper()}
+            if 'material' in said:
+                titles['material'] = said['material'] or ''
+            doc = follow_titles(self.doc, titles)
+            self.doc, self.dirty = doc, self.dirty or doc['properties'] != self.doc['properties']
         self._refresh_bom()
         self._refresh_sheet_metal()
 
@@ -188,8 +210,8 @@ class Session(object):
         from sheet2d.drawingfile import model_fingerprint
         recorded = (self.source or {}).get('model_sha256')
         if recorded and self.model_changed(bytes_only=True) and not self.model_changed():
-            self.source = {'step_name': os.path.basename(self.step), 'step_sha256': self._fingerprint['sha'],
-                           'model_sha256': model_fingerprint(self.step)}
+            self.source = dict(self.source, step_name=os.path.basename(self.step), step_sha256=self._fingerprint['sha'],
+                               model_sha256=model_fingerprint(self.step))
 
     # ---- Rebuild (ADR-298, fusion_link.py) ----
     def fusion_design(self):
@@ -229,7 +251,8 @@ class Session(object):
 
     def catch_up(self):
         """Rebuild without a new read from Fusion: what the last read still has to bring in. Returns what was done, or ''."""
-        if self.step is None or not (self.model_changed() or self.model_unknown() or self.left_behind() or self.views_old()):
+        if self.step is None or not (self.model_changed() or self.model_unknown() or self.left_behind() or self.views_old()
+                                     or self.outside() and self._heals()):
             return ''
         before, made_from = copy.deepcopy(self.doc), copy.deepcopy(self._made_from())
         self._follow_model()
@@ -244,7 +267,7 @@ class Session(object):
             self.join = True
             if not said:
                 said = ['The properties follow the model.']
-        if self.model_changed() or self.model_unknown() or self.views_old():
+        if self.model_changed() or self.model_unknown() or self.views_old() or self.outside():
             try:
                 self._update_views()
             except Exception:
@@ -257,7 +280,7 @@ class Session(object):
 
     @staticmethod
     def _same_drawing(one, other):
-        a, b = [dict(d, properties={k: v for k, v in d['properties'].items() if k != 'from_model'}) for d in (one, other)]
+        a, b = [dict(d, properties={k: v for k, v in d['properties'].items() if k != 'design'}) for d in (one, other)]
         return a == b
 
     def _keep(self, doc, lines, made_from):
@@ -383,13 +406,40 @@ class Session(object):
 
     def _own_read(self):
         """True when the Fusion read beside the editor is this drawing's: made in it, or the same part number."""
-        from generate_sheet import drawing_number
+        from generate_sheet import design_id, drawing_number
+        from srdp_lifecycle.existing import other_part
         read = self.model_read
+        if other_part(self.doc.get('properties'), drawing_number(read), design_id(read)):
+            return False            # in this design's folder, but another part's drawing (ADR-319)
         pn = ((self.doc.get('properties') or {}).get('pn') or '').strip()
         here = os.path.normcase(os.path.abspath(self.path)) if self.path else ''
         made_here = bool(here) and (os.path.dirname(here) == os.path.normcase(os.path.abspath(read)) or here ==
                                     os.path.normcase(os.path.abspath((self.read_work or {}).get('drawing') or read)))
         return made_here or bool(pn and pn == drawing_number(read))
+
+    def _in_place_of(self, path, doc):
+        """The part whose place the drawing file at `path` lies in, when it is another part's than the drawing's; else ''."""
+        from generate_sheet import design_id, drawing_number
+        from srdp_lifecycle import flow
+        from srdp_lifecycle.existing import other_part
+        props, here = doc.get('properties') or {}, os.path.dirname(os.path.abspath(path))
+        beside = flow.load_work(here)
+        if beside and other_part(props, flow.item_number(beside), design_id(here)):
+            return flow.item_number(beside) or 'another design'
+        read = self.model_read
+        kept = os.path.abspath((self.read_work or {}).get('drawing') or read or '')
+        if read and os.path.normcase(os.path.abspath(path)) == os.path.normcase(kept) and \
+                other_part(props, drawing_number(read), design_id(read)):
+            return drawing_number(read) or 'another design'
+        return ''
+
+    def outside(self):
+        """True when something other than this SR Drawing wrote the file, so a number in it may not be the model's (ADR-319)."""
+        return bool((self.source or {}).get('outside'))
+
+    def _heals(self):
+        """True when a Rebuild can write everything from the model again: Fusion's read of this design is here."""
+        return bool(self.model_read and self._own_read())
 
     def _refresh_bom(self):
         """Refresh every locked BOM cell from the model when this drawing belongs to the Fusion read beside it
@@ -1239,6 +1289,10 @@ class Session(object):
             if not path or not os.path.isfile(path):
                 raise ValueError('no drawing file at %r' % (path,))
             opened = docio.open_file(path)
+            owner = self._in_place_of(path, opened['document'])
+            if owner:
+                raise ValueError(OTHER_PART % (os.path.basename(path), (opened['document'].get('properties') or {}).get('pn') or
+                                               'another part', owner))
             self.path = path
             self.source = opened['source']
             self.doc = opened['document']
@@ -1470,6 +1524,8 @@ class Session(object):
         if self.model_unknown():
             raise ValueError('Not saved to the vault: this drawing does not say which model its views were drawn from. Click '
                              'Rebuild, look the drawing over, then save again.')
+        if self.outside():
+            raise ValueError('Not saved to the vault: %s. Look the drawing over, then save again.' % OUTSIDE % self._how())
         if self.rebuild.changed_since():
             raise ValueError('Not saved to the vault: the model in Fusion changed since this drawing read it. Click Rebuild, '
                              'look the drawing over, then save again.')
@@ -1655,7 +1711,13 @@ class Session(object):
             write_drawing_file(res['drawing'], build_drawing(res['work']), step_path=res['step'])
             res['message'] = res['message'].replace('Opened', 'Started the first drawing of', 1)
         opened = docio.open_file(res['drawing'])
-        self.work = vault_work = flow.load_work(res['work'])
+        opened['source'].pop('outside', None)       # its bytes are the ones sparkCAD holds: what SR Drawing saved
+        vault_work = flow.load_work(res['work'])
+        if self._in_place_of(res['drawing'], opened['document']):
+            raise ValueError('Not opened from the vault: the drawing sparkCAD holds for %s is the drawing of %s. Open the design of %s '
+                             'in Fusion, click SR Drawing and save it to the vault.' % (
+                                 flow.item_number(vault_work), opened['document']['properties'].get('pn'), flow.item_number(vault_work)))
+        self.work = vault_work
         self.path = res['drawing']
         self.out_dir = res['work']
         self.source = opened['source']
@@ -1855,11 +1917,18 @@ class Session(object):
                            % ((lost, '', 'es') if lost == 1 else (lost, 's', '')))
         if self.metal_unread:
             out.append(self.metal_unread)
+        if self.misplaced and not self._heals():
+            out.append(MISPLACED % (drawing.properties.get('pn') or 'another part', self.misplaced, self.misplaced))
         if self.model_changed() or self.left_behind() or self.rebuild.behind():
             out.append(MODEL_CHANGED)
+        elif self.outside():
+            out.append(OUTSIDE % self._how())
         elif self.views_old():
             out.append(OLD_VIEWS % (UPDATE_THEM if self.step else FROM_FUSION))
         return out
+
+    def _how(self):
+        return UPDATE_THEM if self._heals() else FROM_FUSION
 
     def views_old(self):
         """The views were drawn by a version whose sizes can be wrong (ADR-264)."""
@@ -1874,8 +1943,9 @@ class Session(object):
         from sheet2d.partdims import warnings as part_warnings
         from sheet2d.sheetmetal import warnings as metal_warnings
         drawing = DrawingDocument.from_dict(self.doc)
+        from sheet2d.modelrule import rounded
         said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + metal_warnings(drawing.properties, drawing) +
-                part_warnings(drawing, faces=False))
+                part_warnings(drawing, faces=False) + rounded(drawing))
         said += [t for t in [self.rev_problem()] if t]
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
 
@@ -1896,16 +1966,32 @@ class Session(object):
         def change(doc):
             out = execute(doc, 'update_views', {'step': self.step, 'features': self.model_features(wait=True)})
             return out['document'], out['result']
+        was = self._texts(self.doc)
         result = self._edit(change)
+        result['sizes'] = self._new_sizes(was, self._texts(self.doc))
         self._views_in(old, result)
         return result
 
+    @staticmethod
+    def _texts(doc):
+        """{id: what it prints} of every dimension and hole callout, with the view lines registered now."""
+        from sheet2d.smartdim import _text_of
+        d = DrawingDocument.from_dict(doc)
+        return {el['id']: ' / '.join(_text_of(d, sheet, el).split('\n')) for sheet in d.sheets for el in sheet['elements']
+                if el.get('type') in ('dim', 'hole')}
+
+    @staticmethod
+    def _new_sizes(was, now):
+        """[[what a size said, what it says now]] of the ones the model changed, for the line after a Rebuild (ADR-319)."""
+        return [[was[k], now[k]] for k in was if k in now and was[k] != now[k]]
+
     def views_updated(self, doc, result, lines):
         """Every view is drawn again in the background (ADR-176): one undo step, the old lines included."""
-        old = view_jobs.lines_of(self.doc)
+        old, was = view_jobs.lines_of(self.doc), self._texts(self.doc)
         for key, geom in lines.items():
             register_view_geometry(key, geom)
         self._edit(lambda _doc: (doc, result))
+        result['sizes'] = self._new_sizes(was, self._texts(self.doc))
         self._views_in(old, result)
 
     def _views_in(self, old, result):
@@ -1918,14 +2004,19 @@ class Session(object):
 
     def _drawn_from_model(self, result):
         from sheet2d.drawingfile import model_fingerprint
-        self.source = {'step_name': os.path.basename(self.step), 'step_sha256': result['step_sha256'],
-                       'model_sha256': model_fingerprint(self.step)}
+        still = {'outside': True} if self.outside() and not self._heals() else {}       # its title, BOM and threads are not read again
+        self.source = dict({'step_name': os.path.basename(self.step), 'step_sha256': result['step_sha256'],
+                            'model_sha256': model_fingerprint(self.step)}, **still)
 
     def _engine_args(self, name, a):
+        if name in SAID:
+            a = {k: v for k, v in a.items() if k in SAID[name]}
+        if name == 'part_dimensions' and not a.get('id'):
+            raise ValueError('id is required')
         if name in ('smart_dimension', 'snap_at', 'smart_preview'):
-            a = dict(a)
+            a = {k: v for k, v in a.items() if k not in ('features', 'step')}
             a.setdefault('sheet', self.sheet_id)
-            if self.step is not None and 'features' not in a:
+            if self.step is not None:
                 a['features'] = self.model_features(wait=(name == 'smart_dimension'))
         if name == 'weldment' and a.get('on') and self.step is not None:
             a = dict(a, step=self.step)

@@ -184,13 +184,14 @@ def test_a_draft_is_found_again_after_it_got_its_number_and_a_new_name(tmp_path)
     assert _click(tmp_path, 'three', number='PRT-0001')[0]['drawing'] == saved['path']
 
 
-def test_a_title_the_engineer_typed_stays(tmp_path):
+def test_the_title_is_always_the_models(tmp_path):
+    """ADR-319: a title an older version let the engineer type goes back to the model's description."""
     first, work = _click(tmp_path, 'one')
     ses = _editor(first, work)
     ses.doc['properties']['title'] = 'MY OWN WORDS'
     ses.command('save')
     second, work2 = _click(tmp_path, 'two', name='Other')
-    assert _editor(second, work2).doc['properties']['title'] == 'MY OWN WORDS'
+    assert _editor(second, work2).doc['properties']['title'] == 'OTHER'
 
 
 def test_another_design_and_an_unsaved_one_get_their_own_drawing(tmp_path):
