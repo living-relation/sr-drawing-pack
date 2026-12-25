@@ -244,7 +244,7 @@ def _move_cut_words(doc, st):
 def _move_words(doc, st, el):
     from . import flatsheet
     from .annotate import TEXT_FIELDS
-    typed = {k: el[k] for k in TEXT_FIELDS + ('tol', 'tols') if el.get(k)}
+    typed = {k: el[k] for k in TEXT_FIELDS + ('tol', 'tols', 'decimals', 'places') if el.get(k)}
     item = _flat_item(doc, st)
     if not typed or item is None:
         return

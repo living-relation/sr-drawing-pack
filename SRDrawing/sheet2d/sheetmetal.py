@@ -12,6 +12,7 @@ The drawing keeps this in properties['sheet_metal']:
     bend_ends a slanted bend line has both its ends placed; absent: a drawing from before ADR-266, as it was issued
     bend_names the flat pattern sheet as handbuilt-cad 8fd1bf9a4fb3 draws it (ADR-273, ADR-274); absent: a drawing from before, as it was issued
     cut_words  slots and cut-outs are called out and placed as handbuilt-cad's rule 81a says (ADR-308); absent: a drawing from before
+    bend_places a size that depends on a bend prints the normal decimals (ADR-326); absent: a drawing from before
     unfolded the blank worked out from the bent model itself (vieweng.unfold, ADR-268): {'flat', 'radii', 'warnings'} or
              {'error'}; it is drawn when Fusion has no flat pattern, and compared with Fusion's when it has one
     accepted the shape limits the engineer accepted by name (rule 99): [{'check', 'where', 'by', 'date', 'reason'}]
@@ -28,7 +29,7 @@ import hashlib
 import json
 import math
 
-from . import cutouts
+from . import bendplaces, cutouts
 from . import gauges as G
 from .features import num
 from .units import bent, degrees_text, shown_units, tight
@@ -70,7 +71,8 @@ def state(props):
     if key not in _CACHE:
         if len(_CACHE) > 16:
             _CACHE.clear()
-        _CACHE[key] = dict(_resolve(d, units, taps), key=key, bend_ends=bool(d.get('bend_ends')), named=bool(d.get('bend_names')), cuts=bool(d.get('cut_words')))
+        _CACHE[key] = dict(_resolve(d, units, taps), key=key, bend_ends=bool(d.get('bend_ends')), named=bool(d.get('bend_names')), cuts=bool(d.get('cut_words')),
+                           bend_places=bool(d.get('bend_places')))
     return _CACHE[key]
 
 
@@ -577,7 +579,7 @@ def _generated(st, where, doc=None):
         off = origin_off(st) if st['named'] and st['blank'] else None
         if off:
             out.append(('origin', '0,0 IS OFF THE PART, WHERE ITS LEFTMOST AND BOTTOM EDGES WOULD MEET.' + (
-                ' TO ZERO ON METAL USE THE CORNER AT X %s, Y %s.' % tuple(num(v, st['units']) for v in off['corner']) if off['corner'] else '')))
+                ' TO ZERO ON METAL USE THE CORNER AT X %s, Y %s.' % tuple(num(v, bendplaces.units_at(st, off['corner'], k)) for k, v in enumerate(off['corner'])) if off['corner'] else '')))
     elif st['bends']:
         out.append(('bends', bend_note(st) + ' FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.'))
         out.append(('k', '%sFLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET.%s' % (

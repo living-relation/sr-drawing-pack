@@ -5684,3 +5684,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   https://www.javelin-tech.com/blog/2017/11/solidworks-extension-lines/, as cited by handbuilt-cad.
 - Tests: `tests/test_ordinate_lines.py`, `tests/test_flat_cutouts.py`, `tests/test_unfold.py`.
 - Reopen if: the lines over a crowded part make it harder to read, or a rev log date can be typed by hand.
+
+## ADR-326: The engineer can add zeros to any one size, and only zeros (2026-12-24, Daniel in words; handbuilt-cad 5cf09db34bc2, rules 50a point 4 and 50c, its PR 246; changes ADR-135, ADR-146, ADR-295)
+- Context, the owner's words: "An engineer can choose any dimension to add additional decimals to in the drawing to give it a tighter tolerance based on the block tolerance", and "you can't add numbers
+  that aren't there so they could only add zeros".
+- Decision:
+  - Any size takes zeros in the editor, in Decimals beside its tolerance: a placed dimension, an overall size, a location, a hole callout's numbers, a table cell, a slot, a radius, a chamfer, an angle. 20.0 prints
+    20.00 and falls in the next row of the tolerance block; the part does not change. A callout with more than one number: the engineer picks which.
+  - The number is always the model's. Fewer decimals than the model has are refused, with the model's size in the message. A size with no exact number shows its own next decimal, never a false zero:
+    143.04698 prints 143.0, then 143.05, then 143.047. At most 5 decimals, as fine as a length is kept.
+  - An angle's zeros change no tolerance. A thread's name, a bend's allowance and its deduction take none.
+  - The engineer's own tolerance and words still print. More decimals than the block has rows: no tolerance from the block, and Checks says so, as before.
+  - Kept as `decimals`, or `places` {part: decimals}, beside the tolerance of that size (`ownsize.py`). They stay when the model changes. A program or an agent adds them only when the engineer asks.
+  - A place on a flat pattern that depends on a bend is worked out from the K factor, not modeled: it prints 1 place in mm, 2 in inches, even when the math lands on a round number (`bendplaces.py`). Flat patterns
+    from Fusion too (coordinator, 2026-12-24). A size with no bend between its two ends keeps the model's number.
+  - After release a zero more or less is a tighter or looser tolerance, so it needs a new full letter (ADR-318, ADR-319).
+- Changed with it, because a drawing could round the model's number: a dimension once set to fewer decimals prints the model's own again; an overall size nobody typed prints 2.125, not 2.13, and 143.0, not
+  143.05; a depth in an inch drawing prints .1875, not .19.
+- An older flat pattern keeps its numbers until its next issue (`bend_places`).
+- Not yet: the lengths in a weldment's cut list, which take no tolerance here either (BACKLOG).
+- Waits for the owner in handbuilt-cad: whether a plain 10 prints 10.0 (today) or 10 (`MM_PLACES`, `INCH_PLACES`), and whether a size with more decimals than the block has rows keeps no tolerance (`draftcheck._decimals`).
+- Read for this: https://www.thefabricator.com/thefabricator/article/cadcamsoftware/drafting-a-default-tolerancing-standard-for-cad-drawings, as cited by handbuilt-cad.
+- Tests: `tests/test_added_zeros.py`, `tests/test_bend_places.py`.
+- Reopen if: either of those two is answered.

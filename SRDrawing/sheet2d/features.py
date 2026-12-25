@@ -14,7 +14,7 @@ Plain Python.
 """
 import math
 
-from .units import at_hole, degrees_text, from_mm, inch_places, mm_places, model_decimals, places_text, units_of
+from .units import at_hole, degrees_text, from_mm, inch_places, mm_places, places_text, primary_decimals, units_of
 
 COUNTERBORE = '⌴'   # ⌴ drawn by sheet2d.symbols
 COUNTERSINK = '⌵'   # ⌵ drawn by sheet2d.symbols
@@ -27,14 +27,15 @@ SAME = 0.01         # model mm: two steps this alike print the same
 
 def num(value_mm, units, decimals=None, kind=None, where=None):
     """A length printed in the drawing's units with the decimals the model gives it (ADR-295), else the drawing's places, zeros kept
-    (units.shown_units, ADR-281). kind: 'dia', 'depth', 'rad' or 'cham', None for a distance. where: which feature it is (`units.at_hole`). A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
+    (units.shown_units, ADR-281). kind: 'dia', 'depth', 'rad' or 'cham', None for a distance. where: which feature it is (`units.at_hole`).
+    decimals: the ones the engineer asked for, which only add (ADR-326). A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
     trailing zeros dropped but never fewer than one (50.0; ADR-158)."""
-    v, own = from_mm(value_mm, units), model_decimals(value_mm, units, kind, decimals, where)
+    v, modeled = from_mm(value_mm, units), getattr(units, 'least', None) is not None
     if units_of(units) == 'in':
-        text = places_text(v, inch_places(units) if own is None else own)
+        text = places_text(v, primary_decimals(value_mm, units, decimals, kind, where) if modeled else inch_places(units))
         return text[1:] if text.startswith('0.') else text
-    if own is not None:
-        return places_text(v, own)
+    if modeled:
+        return places_text(v, primary_decimals(value_mm, units, decimals, kind, where))
     if decimals is None and mm_places(units) is not None:
         return places_text(v, mm_places(units))
     d = 2 if decimals is None else int(decimals)
@@ -61,7 +62,7 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
     from .ownsize import angled, phrased, sized
     lead = '%dX ' % count if count > 1 else ''
     lines, seen = [], [] if parts is None else parts
-    one = None if mm_places(units) is not None else 1       # a drawing's own places, else at most 1 for a depth
+    one = None if getattr(units, 'least', None) is not None or mm_places(units) is not None else 1       # a drawing's own places, else at most 1 for a depth
 
     def size(part, name, value, prefix='', decimals=None, kind=None):
         seen.append((part, name, False))
@@ -73,7 +74,7 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
         return 'THRU' if through else '%s %s' % (DEPTH, size(part, name, value or 0.0, decimals=one, kind='depth'))
     th = rec.get('thread')
     if th:
-        seen.append(('thread', 'Thread', False))
+        seen.append(('thread', 'Thread', False, False))
         name = th.get('designation')
         if name:        # as Fusion defines it (ADR-172): its own designation and class
             text = name + ((' - ' if name.startswith('M') else '-') + th['class'] if th.get('class') else '')
