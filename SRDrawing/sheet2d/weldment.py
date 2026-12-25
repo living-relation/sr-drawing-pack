@@ -107,7 +107,8 @@ def stock_text(cut, units):
 def cut_row(props, row):
     """{'stock', 'length' (mm or None), 'a1', 'a2' (degrees or None)} of one BOM row: all from the model (ADR-134)."""
     cuts = (data_of(props) or {}).get('cuts') or {}
-    cut = next((cuts[n] for n in list(row.get('names') or []) + [row.get('name')] if n in cuts), {})
+    found = [cuts[n] for n in list(row.get('names') or []) + [row.get('name')] if n in cuts]
+    cut = found[0] if found and (len(found) == 1 or not row.get('sub')) else {}     # a sub-assembly of several pieces has no one stock
     angles = cut.get('angles') or (None, None)
     units = shown_units(props)          # a stock size is a name, not a size to hold: .083 wall, never .08 (ADR-279)
     parts = [stock_text(cut, units if units_key(units) == 'mm' else 'in'), row_material(row)]

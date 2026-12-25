@@ -37,3 +37,6 @@ tools/explode_bundle/package.json
 
 # Fusion writes a .vscode folder into each add-in it links (debug launch settings)
 .vscode/
+
+# Answers and pictures of dev/srfastener/fusion_look.py
+/_look/

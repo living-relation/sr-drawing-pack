@@ -130,7 +130,7 @@ def test_the_second_click_opens_the_same_drawing_and_update_views_brings_the_new
     ses = _editor(second, work2)
     assert 'KEEP ME' in _texts(ses.doc)
     assert ses.model_changed() and _hole_x(ses) == 30.0           # asked, not done behind the engineer's back
-    with pytest.raises(ValueError, match='Update views'):
+    with pytest.raises(ValueError, match='Rebuild'):
         ses.command('save_to_vault', {})
     ses.command('update_views')
     assert not ses.model_changed() and _hole_x(ses) == 60.0 and 'KEEP ME' in _texts(ses.doc)
@@ -298,7 +298,7 @@ def test_open_from_vault_beside_the_open_design_uses_that_model(tmp_path, monkey
     monkeypatch.setattr(ses, '_start_model', lambda: None)
     ses.command('open_from_vault', {'part_number': 'PRT-0001'})
     assert ses.step == flow.load_work(work2)['step'] and ses.model_changed()
-    with pytest.raises(ValueError, match='Update views'):
+    with pytest.raises(ValueError, match='Rebuild'):
         ses.command('save_to_vault', {})
 
 
@@ -309,7 +309,7 @@ def test_a_drawing_of_another_design_never_goes_out_with_this_model(tmp_path, mo
     monkeypatch.setattr(ses, '_start_model', lambda: None)
     ses.command('open', {'path': other['drawing']})
     assert ses.step is None and ses.vault_panel() is None
-    with pytest.raises(ValueError, match='click SR Drawing'):
+    with pytest.raises(ValueError, match='click Rebuild'):
         ses.command('save_to_vault', {})
     ses.command('open', {'path': first['drawing']})
     assert ses.step == flow.load_work(work)['step']

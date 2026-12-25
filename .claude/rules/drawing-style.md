@@ -51,7 +51,7 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Lines are smooth and continuous and never look like a mesh, whatever the model is (ADR-039). A mesh body is drawn
   from its creases and silhouettes, never from its triangles.
 - A change that makes views come out with other sizes or lines raises `VIEW_RULES` in `SRDrawing/sheet2d/viewsheet.py`
-  in the same PR, so drawings made before it offer Update views (ADR-264).
+  in the same PR, so drawings made before it ask for Rebuild (ADR-264, ADR-298).
 - Quality per view (ADR-052, ADR-074): **high** (Exact Lines: exact B-rep edges, visibility from the GPU depth
   buffer, true arcs) or **draft** (Quick Look: a coarser depth picture, no arc fitting, for previews while editing).
   Released files use high quality. Any mode over 2 minutes from STEP to views on any model fails (ADR-051).
