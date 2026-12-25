@@ -1978,6 +1978,8 @@ class Session(object):
         except fusion_link.Closed:
             return {'model_problem': 'The model was not opened: Fusion is not open, or SR Tools is not running in it. Start '
                                      'Fusion, then open it from the vault again'}
+        except fusion_link.Held:            # a box in Fusion holds it up; the request is there and runs once that is answered
+            return {'model': this}
         if got.get('started'):
             return {'model': this}
         return {'model_problem': got.get('problem') or
@@ -1985,9 +1987,12 @@ class Session(object):
 
     @staticmethod
     def _model_opening(a):
-        """How opening the model goes: {'state': 'reading' | 'done' | 'failed' | '' (nobody knows), 'text'}."""
+        """How opening the model goes: {'state': 'reading' | 'held' (Fusion waits for an answer) | 'done' | 'failed' | ''
+        (nobody knows), 'text'}."""
         try:
             stands = fusion_link.ask('status', {'id': a.get('id')}, timeout=3.0)
+        except fusion_link.Held:
+            stands = {'state': 'held', 'text': fusion_link.HELD}
         except fusion_link.Closed:
             stands = {}
         return {'state': stands.get('state') or '', 'text': stands.get('text') or ''}

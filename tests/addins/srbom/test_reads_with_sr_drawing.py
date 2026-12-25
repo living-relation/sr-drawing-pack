@@ -171,6 +171,7 @@ def test_the_window_opens_writes_only_what_changed_and_exports(addin, tmp_path):
     report = (tmp_path / 'MACHINE_BOM_report.txt').read_text(encoding='utf-8')
     assert 'edit it in its own design' in report and 'Item 2, Plate: part number' in report
     assert 'Blocked: 1' in app.said[-1]
+    assert 'SGMXJ-08AWA6CA4 (every change): linked (external) component - edit it in its own design' in app.said[-1]
 
 
 def test_a_deleted_file_stops_the_list(addin):

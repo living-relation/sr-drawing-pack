@@ -5200,7 +5200,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
 - How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed. Another description leaves that id as it was (seen in work Fusion 2026-12-25), so every part number and description go into the stamp too.
   - A question in Fusion stops SR Tools too, so no answer comes. The editor then says to look in Fusion and goes on waiting; it says that
-    Fusion is not open only when nobody listens (2026-12-25).
+    Fusion is not open only when nobody listens (2026-12-25). One question then waits for the answer, for as long as the box is open. Asking anew every few
+    seconds filled the line, Windows refused the next one, and the editor gave up after 40 seconds (seen in work Fusion 2026-12-25).
 - Rejected: rebuilding by itself after a save (the drawing would change under the engineer's hands); reading the saved file from the hub (unsaved changes would be missing, and it is slow); a
   second reader for the editor (two paths for one result).
 - Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed.
@@ -5409,6 +5410,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision (the how is ours):
   - The same window asks what to open: drawing, Fusion model, or both. No new button. SR Drawing clicked with no model open, or on one that is view only, opens that window.
     So does an empty design never saved (2026-12-25): Fusion shows one whenever no model is open. One with a sketch, a mesh or a placed part in it still says there is nothing to draw yet.
+  - When Fusion shows a box of its own while the model opens, the window says to look there and goes on waiting, as Rebuild does (ADR-298). The model opens once the box is answered.
   - Change open and checked out to the engineer: the saved work opens to be changed, as before. Anything else opens view only: the released rev, or the saved work not released yet
     when both exist and the engineer picks it. A yellow bar says which rev, who has it, and what to do.
   - View only means changes stay on screen. The drawing: Save to vault and Rebuild are refused, Save as keeps a copy. The mark is part of the drawing, so its copies are refused too.
@@ -5575,7 +5577,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - Before SR Drawing or SR BOM writes a part number, description or material, it asks Fusion's cloud whose record the component uses.
   - A component that shares its record takes its new number first, through Autodesk's own call for that. This gives it a record of its own, and only then is the rest written.
-  - Right after a component got a record of its own, Fusion still writes to the old one. So the rest is written in a later step of the job, at least 3 s on. SR BOM says which cells are left, and a second Update writes them.
+  - Right after a component got a record of its own, Fusion still writes to the old one. So the rest is written in a later step of the job, at least 3 s on. SR BOM's message names each part and cell that is left, why, and that it has to be typed again in a minute; a number that was written is not named.
   - A new number that another file in the hub has is not written on a file with a record of its own either. It is no clash when a part of the same file has that number already, or when the part had it before it was split off. The text names the file that has it.
   - A number just taken from the vault that a file in the hub has already is passed over, and the next one is taken (60 at most in one click). The live vault starts at 0001 while 76 test numbers are still in the hub.
   - The same placeholder ("PRT-TBD") on two or more files is named in the drawing checks: it is a number to Fusion, so their parts-list rows can show one part's description for all of them.
