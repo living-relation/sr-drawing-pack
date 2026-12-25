@@ -2067,6 +2067,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Tested in the browser 2026-12-12: FH-200 10 balloons, AOI (1,087 parts, 166 rows, 1:8) 12 balloons, every number
     matched its BOM row, about 0.1 s a click on FH-200 and 0.3 to 0.5 s on AOI after a 10.6 s first read. States:
     hide, save, second view from the state, edit the state, both views redrawn, on FH-200 and AOI.
+- Since 2026-12-25 (found in work Fusion on ASY-0029 and ASY-0052: one block moved 25 mm, Rebuild, and its balloon's arrow stayed where the block had been): a balloon goes by its part, not by
+  a spot. Its record keeps the part's place in the file and a point on it, and both can change with the model. So each time a view gets new lines, in an exploded view when its new plan is
+  drawn, `partpick.rejoin` looks which part is under each arrow. One that is not on its own BOM item goes to that item's best spot. Its bubble, when the program placed it, goes
+  along to a free spot, and so does one that a part now covers; a bubble the engineer placed stays. All in the Rebuild's one undo step. A part that does not show in the view any more: a line in Checks, never a silent arrow.
+  Tests: `tests/test_balloons_follow_parts.py`.
 
 ## ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD (2026-12-12, Daniel; replaces ADR-130 and ADR-128's view-only mode)
 - Status: Accepted (built on `claude/project-thread-rdv8jw`, PR into `feat/claude/drawing-pack`).

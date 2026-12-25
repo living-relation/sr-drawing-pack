@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 84491f3
-Updated: 2026-12-25 -- Claude Code: on the integration branch for release 1: a sub-assembly stays whole, also with a fast new list (317), a loose solid stays away (214, 316), no false "changed" (298), hole copies keep decimals (295); on main: ADR-291, 292, 295, 296, 298 to 300, 310, 312, 314 to 317
+Updated: 2026-12-25 -- Claude Code: for release 1 on the integration branch: sub-assemblies stay whole (317), a loose solid stays away (214, 316), balloons follow their part (131), no false "changed" (298), hole copies (295); on main: ADR-291, 292, 295, 296, 298 to 300, 310, 312, 314 to 317
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),

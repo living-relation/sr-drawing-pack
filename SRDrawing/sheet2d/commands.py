@@ -716,6 +716,8 @@ def _cmd_place_balloon(doc, args):
     if existing is None and 'bom_key' not in fields:
         raise ValueError('bom_key is required')
     el = _upsert(doc, sheet_id, 'balloon', args.get('id'), fields, ('x', 'y', 'ax', 'ay', 'bom_key'))
+    if 'ax' in fields or 'link' in fields:
+        el.pop('off', None)             # its leader points somewhere else now (partpick.rejoin)
     owner, _el = find_element(doc, el['id'])
     _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
     return {'id': el['id'], 'bom_key': el.get('bom_key'), 'item': item_of(doc, el.get('bom_key'))}
