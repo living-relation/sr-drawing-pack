@@ -2,6 +2,7 @@
 and the views onto the open drawing in one undo step. Never another design, and never by itself."""
 import json
 import os
+import socket
 import threading
 import time
 import urllib.error
@@ -300,6 +301,62 @@ def test_a_question_that_waits_in_fusion_is_no_closed_fusion(tmp_path):
     assert ses.command('rebuild')['problem'].startswith(fusion_link.BUSY)
     with pytest.raises(ValueError, match='Fusion is busy or shows a window'):
         ses.rebuild.changed_since()
+
+
+def _held_door(tmp_path, monkeypatch):
+    """An address where somebody listens and nobody answers, as SR Tools while a Yes/No box is open in Fusion."""
+    line = socket.create_server(('127.0.0.1', 0), backlog=5)
+    (tmp_path / 'fusion.json').write_text(json.dumps({'port': line.getsockname()[1], 'token': 't'}))
+    monkeypatch.setattr(fusion_link, 'STATUS_S', 0.05)
+    monkeypatch.setattr(fusion_link, 'POLL_S', 0.01)
+    rebuild = fusion_link.Rebuild(None)
+    rebuild.ask = lambda what, body, timeout=None: (
+        {'started': True} if what == 'rebuild' else fusion_link.ask(what, body, timeout, folder=str(tmp_path)))
+    out = {}
+
+    def run():
+        try:
+            out['folder'] = rebuild._read({})
+        except Exception as e:      # noqa: BLE001 - looked at below
+            out['error'] = e
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    time.sleep(1.0)                 # 16 short questions would have come by now
+    return line, rebuild, thread, out
+
+
+def test_a_box_left_open_in_fusion_has_one_question_waiting_and_goes_on_after_the_answer(tmp_path, monkeypatch):
+    """Seen in work Fusion: after 40 seconds the line was full, Windows refused the next question, and the editor gave up."""
+    line, rebuild, thread, out = _held_door(tmp_path, monkeypatch)
+    assert thread.is_alive() and rebuild.now == fusion_link.HELD
+    line.settimeout(0.3)
+    calls = []
+    with pytest.raises(TimeoutError):
+        while len(calls) < 5:
+            calls.append(line.accept()[0])
+    assert len(calls) == 2          # the one that found out, and the one that waits
+    body = b'{"state": "done", "folder": "x"}'
+    calls[1].recv(65536)
+    calls[1].sendall(b'HTTP/1.0 200 OK\r\nContent-Length: %d\r\n\r\n' % len(body) + body)
+    thread.join(10)
+    assert out == {'folder': 'x'}
+    for call in calls + [line]:
+        call.close()
+
+
+def test_fusion_closed_while_its_box_was_open_ends_the_wait(tmp_path, monkeypatch):
+    line, _rebuild, thread, out = _held_door(tmp_path, monkeypatch)
+    line.close()
+    thread.join(10)
+    assert isinstance(out.get('error'), Closed)
+
+
+def test_other_open_editors_do_not_fill_the_line(tmp_path):
+    door = _door(tmp_path, lambda what, body: ({}, None))
+    try:
+        assert door.httpd.request_queue_size >= 100
+    finally:
+        door.close()
 
 
 def test_no_answer_in_time_is_not_the_same_as_nobody_there(tmp_path):
