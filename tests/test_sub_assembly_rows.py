@@ -297,6 +297,38 @@ def test_the_exploded_view_of_an_older_drawing_keeps_the_frame_whole_once_the_li
     assert json.dumps(ses.doc, sort_keys=True) == before and _exploded(ses)[0]['explode']['variant'] == 'parts'
 
 
+@pytest.mark.parametrize('rebuilt', [False, True])
+def test_the_new_list_taken_before_the_page_has_planned_still_changes_the_exploded_view(tree_step, tmp_path, monkeypatch, rebuilt):
+    # tried live 2026-12-25: "Use the new list" clicked within 2 seconds left the frame's screw pulled out, without a word
+    planner = tmp_path / 'explode-planner.js'
+    planner.write_text('// test stand-in\n')
+    monkeypatch.setenv('SRDP_EXPLODE_PLANNER', str(planner))
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    ses = _older(tree_step, tmp_path, monkeypatch)
+    ses.doc['properties']['first_explode'] = True
+    ses.explode.start(wait=True)
+    ses.command('explode_plan', _parts_plan(ses))
+    view, = _exploded(ses)
+    view['explode'].update(variant='all', blocks=[], moves={str(i): [0, 0, 40.0 * i] for i in range(8)})
+    before, steps = json.dumps(ses.doc, sort_keys=True), len(ses.undo_stack)
+    ses.explode.start(wait=True)                                    # the Rebuild: the page has to plan again
+    assert not ses.explode.planned() and ses.scene()['explode']['stale'] == []
+    ses.command('take_bom')
+    assert _exploded(ses)[0]['explode']['blocks'] == []             # no plan yet
+    if rebuilt:                                                     # a drawing left like this: the next Rebuild puts it right
+        ses.rebuild_from = None
+        ses.explode.start(wait=True)
+    ses.command('explode_plan', _parts_plan(ses))
+    assert ses.scene()['explode']['stale'] == [view['id']]          # the page asks for the new plan by itself
+    ses.command('replan_exploded')
+    now, = _exploded(ses)
+    assert [now['explode']['moves'][str(i)] for i in range(5)] == [[0, 0, 0]] * 4 + [[0, 0, 160.0]]
+    assert ses.scene()['explode']['stale'] == [] and len(ses.undo_stack) == steps + (2 if rebuilt else 1)
+    for _ in range(len(ses.undo_stack) - steps):
+        ses.command('undo')
+    assert json.dumps(ses.doc, sort_keys=True) == before and ses.scene()['explode']['stale'] == []
+
+
 def test_steps_the_engineer_changed_stay_when_the_list_is_taken(tree_step, tmp_path, monkeypatch):
     planner = tmp_path / 'explode-planner.js'
     planner.write_text('// test stand-in\n')
@@ -311,4 +343,4 @@ def test_steps_the_engineer_changed_stay_when_the_list_is_taken(tree_step, tmp_p
     _exploded(ses)[0]['explode']['edited'] = {'1': 'Leg'}
     was = json.dumps(_exploded(ses)[0]['explode'], sort_keys=True)
     ses.command('take_bom')
-    assert json.dumps(_exploded(ses)[0]['explode'], sort_keys=True) == was
+    assert json.dumps(_exploded(ses)[0]['explode'], sort_keys=True) == was and ses.scene()['explode']['stale'] == []

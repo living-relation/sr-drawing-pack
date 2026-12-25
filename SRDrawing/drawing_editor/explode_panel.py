@@ -205,6 +205,7 @@ class ExplodeViews(object):
         on_states = set()
         stale = []
         relines = []
+        taken = not self.session._list_waits()
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
                 if el.get('kind') == 'exploded':
@@ -212,7 +213,7 @@ class ExplodeViews(object):
                     placed.add(ex.get('variant'))
                     if ex.get('state'):
                         on_states.add(ex['state'])
-                    if self._behind(ex):
+                    if self._behind(ex) or taken and self._apart(el):
                         stale.append(el['id'])
                     elif ex.get('lines_stale'):
                         relines.append(el['id'])
@@ -297,20 +298,25 @@ class ExplodeViews(object):
         whose steps or parts the engineer changed stays as it is."""
         if not self.planned():
             return doc
-        done = False
-        for sheet in doc.get('sheets') or []:
-            for el in links.views(sheet):
-                ex = el.get('explode') or {}
-                if el.get('kind') != 'exploded' or el.get('label') != LABEL or self._behind(ex) or \
-                        any(ex.get(k) for k in ('state', 'edited', 'hidden', 'picks')):
-                    continue
-                new = dict(self._explode('all'), label=ex.get('label'))
-                if new['blocks'] and new['blocks'] != ex.get('blocks'):
-                    el['explode'] = new
-                    done = True
-        if done:
+        views = [el for sheet in doc.get('sheets') or [] for el in links.views(sheet) if self._apart(el)]
+        for el in views:
+            el['explode'] = dict(self._explode('all'), label=el['explode'].get('label'))
+        if views:
             self.session.views.linked(doc)
         return doc
+
+    def _apart(self, el):
+        """True for the view the drawing got by itself when it does not keep the list's sub-assemblies in one piece as the plan
+        does: "Use the new list" was clicked before the page had planned again."""
+        ex = el.get('explode') or {}
+        if el.get('kind') != 'exploded' or el.get('label') != LABEL or ex.get('variant') not in ('all', 'parts') or \
+                not self.whole() or not self.planned() or self._behind(ex) or \
+                any(ex.get(k) for k in ('state', 'edited', 'hidden', 'picks')):
+            return False
+        def pieces(blocks):
+            return [(str(b['id']), [str(p) for p in b.get('partIds') or []]) for b in blocks or []]
+        want = pieces(self.variant('all').get('blocks'))
+        return bool(want) and want != pieces(ex.get('blocks'))
 
     def _again(self, old, label=None):
         """The new plan for a view planned before. A sub-assembly's view is found by its id, then its name, then the most parts
@@ -336,14 +342,14 @@ class ExplodeViews(object):
 
     def replan(self, doc):
         """Exploded views planned for another version of the model or by another planner version take this plan's
-        moves and lines for the same variant and are drawn again; hand-drawn sketch lines stay, and so do the steps
+        moves and lines for the same variant and are drawn again, and so does one that no longer fits the parts list (`_apart`); hand-drawn sketch lines stay, and so do the steps
         and line picks the engineer made in the 3D explode window (ADR-108, ADR-129: matched by part name; edited
         parts that are gone are listed for review). Returns (drawing, {'updated', 'missing', 'gone': {view id:
         [part names]}})."""
         from sheet2d.exploded import carry_edits
         updated, missing, gone = [], [], {}
         names = (self.copy or {}).get('names') or []
-        redo = set()
+        redo, taken = set(), not self.session._list_waits()
         for st in states_of(doc):
             if not self._behind(st['explode']):
                 continue
@@ -362,7 +368,7 @@ class ExplodeViews(object):
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
                 ex = el.get('explode') or {}
-                if el.get('kind') != 'exploded' or not self._behind(ex) or ex.get('state') in redo:
+                if el.get('kind') != 'exploded' or not (self._behind(ex) or taken and self._apart(el)) or ex.get('state') in redo:
                     continue
                 try:
                     new = self._again(ex, el.get('label'))

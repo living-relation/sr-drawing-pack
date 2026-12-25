@@ -106,7 +106,7 @@ class Session(object):
         self.to_place = {}       # view id -> its centre while it waits for its lines, then it goes where it fits (ADR-192)
         self.rebuild = fusion_link.Rebuild(self)     # the Rebuild button (ADR-298)
         self.join = False        # a Rebuild put the model's data in; its views belong to the same undo step
-        self.rebuild_from = None        # the drawing the last Rebuild started from, as the undo stack holds it
+        self.rebuild_from = None        # the drawing the last Rebuild (or new list) started from, as the undo stack holds it
         self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
@@ -1317,6 +1317,8 @@ class Session(object):
                 doc, said = bom_change.take(doc, self.new_list, self.step, self._bubble_spot)
                 return self.explode.by_list(doc), said
             got = self._edit(swap)
+            if not self.explode.planned():
+                self.rebuild_from = self.undo_stack[-1]     # the exploded view follows in a moment, in this same step
             if self.sheet_id not in [s['id'] for s in self.doc['sheets']]:
                 self.sheet_id = self.doc['sheets'][0]['id']     # a BOM sheet left empty is gone
             return got
