@@ -57,6 +57,15 @@ def test_report_names_what_is_blocked_empty_and_wrong():
     assert 'Checks (1):\n  These look like the same part' in rep
 
 
+def test_the_message_box_names_each_part_and_why_once():
+    shared = 'It shares its part number with another file. Give it its own part number first.'
+    assert bom_core.not_written([]) == []
+    assert bom_core.not_written([('Leg', 'description', shared), ('Leg', 'material', shared), ('Foot', 'part_number', 'no')]) == [
+        'Leg (description, material): ' + shared, 'Foot (part number): no']
+    many = bom_core.not_written([('Leg %d' % i, 'material', 'no') for i in range(8)])
+    assert len(many) == 6 and many[-1] == '3 more in the report file.'
+
+
 def test_csv_and_xlsx(tmp_path):
     rows = [{'name': 'A & <B>', 'qty': 3, 'part_number': 'P1'}]
     rows[0]['description'] = 'A & <B>'
