@@ -270,7 +270,7 @@ def test_seat_edge_at_the_root_is_unchanged(monkeypatch):
 def test_join_makes_a_joint_in_a_rotated_subcomponent(monkeypatch):
     design, occ, seat, world_m, local_m = _nested_case(monkeypatch)
     parent = types.SimpleNamespace(joints=_Joints(occ, [local_m]))
-    hole = types.SimpleNamespace(radius=0.15, edge='hole edge')
+    hole = fp.Hole('hole edge', None, None, 0.15, None)
     notes = []
     joint = fp.join(design, parent, occ, hole, world_m, local_m, notes)
     assert joint is not None
@@ -283,7 +283,7 @@ def test_join_flips_when_the_first_direction_lands_head_down(monkeypatch):
     wrong = _trans(2, 0, 2)  # local +z is -z in world: head down
     parent = types.SimpleNamespace(joints=_Joints(occ, [wrong, local_m]))
     notes = []
-    joint = fp.join(design, parent, occ, types.SimpleNamespace(radius=0.15, edge='e'), world_m, local_m, notes)
+    joint = fp.join(design, parent, occ, fp.Hole('e', None, None, 0.15, None), world_m, local_m, notes)
     assert joint is not None and parent.joints.n == 2 and notes == []
 
 
@@ -327,7 +327,7 @@ def test_join_frees_a_grounded_first_part_before_the_joint(monkeypatch):
     design, occ, seat, world_m, local_m = _grounded_case(monkeypatch)
     parent = types.SimpleNamespace(joints=_GroundCheckJoints(occ, [local_m]))
     notes = []
-    joint = fp.join(design, parent, occ, types.SimpleNamespace(radius=0.15, edge='e'), world_m, local_m, notes)
+    joint = fp.join(design, parent, occ, fp.Hole('e', None, None, 0.15, None), world_m, local_m, notes)
     assert joint is not None and notes == []
     assert parent.joints.grounded_at_add is False  # a grounded part makes the joint 'Compute Failed'
     assert occ.isGroundToParent is False  # and it stays free, held by the joint
@@ -338,7 +338,7 @@ def test_join_grounds_the_part_again_when_no_joint_is_made(monkeypatch):
     occ.bRepBodies = [_Body([])]  # no seat edge: join() gives up
     parent = types.SimpleNamespace(joints=_GroundCheckJoints(occ, [local_m]))
     notes = []
-    assert fp.join(design, parent, occ, types.SimpleNamespace(radius=0.15, edge='e'), world_m, local_m, notes) is None
+    assert fp.join(design, parent, occ, fp.Hole('e', None, None, 0.15, None), world_m, local_m, notes) is None
     assert notes == ['no joint: seat edge not found']
     assert occ.isGroundToParent is True  # left as Fusion had it
 
@@ -346,7 +346,7 @@ def test_join_grounds_the_part_again_when_no_joint_is_made(monkeypatch):
 def test_join_leaves_a_free_part_free(monkeypatch):
     design, occ, seat, world_m, local_m = _grounded_case(monkeypatch, grounded=False)
     parent = types.SimpleNamespace(joints=_GroundCheckJoints(occ, [local_m]))
-    assert fp.join(design, parent, occ, types.SimpleNamespace(radius=0.15, edge='e'), world_m, local_m, []) is not None
+    assert fp.join(design, parent, occ, fp.Hole('e', None, None, 0.15, None), world_m, local_m, []) is not None
     assert parent.joints.grounded_at_add is False and occ.isGroundToParent is False
 
 
