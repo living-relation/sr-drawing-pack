@@ -1,13 +1,15 @@
 """Sizes print as the engineer typed them in Fusion (ADR-295): the decimals, from the Fusion read to the sheet and Checks."""
 import json
+from pathlib import Path
 
 import pytest
 
 import generate_sheet
 from drawing_editor.sheetchecks import drafting
 from sheet2d.annotate import hole_callout_lines
+from sheet2d.features import num
 from sheet2d.model import DrawingDocument
-from sheet2d.units import typed_rows
+from sheet2d.units import shown_units, typed_rows
 from test_drafting_practice import H, W, _dim, _doc
 from test_tapped_and_hidden import _plate_step
 
@@ -37,6 +39,18 @@ def test_a_new_part_drawing_prints_the_decimals_typed_in_fusion(tmp_path, monkey
     notes = [line for sh in doc['sheets'] for e in sh['elements'] if e.get('type') == 'hole'
              for line in hole_callout_lines(e, doc['properties'])]
     assert want in notes
+
+
+def test_a_depth_fusion_filled_in_itself_prints_the_normal_decimals(monkeypatch):
+    """M6 made with Fusion's Hole command in an inch design, 10 mm deep, printed .3937008000 in work Fusion (2026-12-24)."""
+    monkeypatch.syspath_prepend(str(Path(generate_sheet.__file__).parents[1] / 'SRExport'))
+    import sidecar_core as core
+    read = [core.typed_size('r', kind, text, size, 'in', {}) for kind, text, size in (
+        ('depth', '0.3937007874 in', 10.0), ('diameter', '0.1968503937 in', 5.0), ('distance', '0.4724409449 in', 12.0),
+        ('depth', '0.50 in', 12.7))]
+    assert read[:3] == [None] * 3
+    units = shown_units({'units': 'in', 'typed_sizes': typed_rows([r for r in read if r])})
+    assert [num(v, units) for v in (10.0, 12.0, 12.7)] == ['.39', '.47', '.50'] and num(5.0, units, kind='dia') == '.20'
 
 
 def _checks(doc):
