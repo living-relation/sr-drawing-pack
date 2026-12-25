@@ -19,7 +19,7 @@ Updated: 2026-12-25 -- Claude Code: for release 2: no guesses (301), view only (
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Release 2 (vault and shop files), in the same hour as the vault update it needs, after one look in work Fusion (what to see: BACKLOG; after a Rebuild, views that grew stand apart and new parts have a balloon; a new assembly's first save goes through, ADR-298; a released rev is no draft, ADR-306).
+- [NEXT] Release 2 (vault and shop files), in the same hour as the vault update it needs, after one look in work Fusion (what to see: BACKLOG; after a Rebuild, views stand apart and new parts have a balloon; a new assembly's first save goes through, ADR-298; a released rev is no draft, ADR-306).
 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
