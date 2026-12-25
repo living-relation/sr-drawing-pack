@@ -5216,6 +5216,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     2026-12-24 an extrude typed "10.00 mm" lent its decimals to every 10 mm hole depth, thread depth and countersink. A distance no typed one matches prints its exact number, as a flat pattern's does.
   - A pattern's or mirror's copies are found by Fusion's own place for each copy, so they keep the decimals of the hole they repeat, also beside an untyped hole of that size. A slot's width counts
     as typed when the diameter of its round end was. A cut typed downward is a negative number in Fusion ("-( 10.00 mm )"); its size has no sign.
+  - Fusion gives one copy of a circular pattern, and every mirrored copy, a move that moves nothing (work Fusion, 2026-12-25). A mirrored
+    copy goes by the mirror plane, the one circular copy by the moves of the others, and only for a hole all the other copies repeat.
+    A copy that still can't be tied to its hole gets a line in Checks when holes of that size were typed in different ways.
   - What the engineer typed on a bend's angle, radius, allowance or deduction goes along with the bend when the part changes and has as many bends as before. When a bend came or went and its place moved, nothing is guessed: Checks and the status line say it.
   - Left, because Fusion does not say which feature it is: a fillet, a chamfer and a bend radius. They take the decimals of the others of their kind and size, only when each
     of those was typed; if they were typed two ways, the fewer decimals print and Checks says so. A sheet's thickness from its rule has no place either and prints its exact number.

@@ -387,32 +387,79 @@ def _moved(place, m):
                 for r in range(3)] for k, v in place.items()}
 
 
+def _times(a, b):
+    """The move b, then the move a."""
+    return [sum(a[4 * r + k] * b[4 * k + c] for k in range(4)) for r in range(4) for c in range(4)]
+
+
+def _back(m):
+    """The move the other way (a turn, a shift or a mirroring)."""
+    turn = [[m[4 * c + r] for c in range(3)] for r in range(3)]
+    return [v for row in turn for v in row + [-sum(row[k] * m[4 * k + 3] for k in range(3))]] + [0.0, 0.0, 0.0, 1.0]
+
+
+def _still(m):
+    return all(abs(v - (i % 5 == 0)) < 1e-9 for i, v in enumerate(m))
+
+
+def _across_plane(plane):
+    """The mirroring at a plane (a planar face or a construction plane) as a Fusion matrix, shift in cm."""
+    g = plane.geometry
+    n, o = _unit([g.normal.x, g.normal.y, g.normal.z]), (g.origin.x, g.origin.y, g.origin.z)
+    off = 2.0 * sum(a * b for a, b in zip(n, o))
+    return [v for r in range(3) for v in [(r == c) - 2.0 * n[r] * n[c] for c in range(3)] + [off * n[r]]] + [0.0, 0.0, 0.0, 1.0]
+
+
+def _turns(known):
+    """Every move a pattern can have made, from the ones Fusion gives: there, back and one after the other."""
+    out = []
+    for m in known + [_back(m) for m in known] + [_times(a, b) for a in known for b in known]:
+        if not _still(m) and not any(max(abs(x - y) for x, y in zip(m, o)) < 1e-6 for o in out):
+            out.append(m)
+    return out
+
+
 def _copies(comp):
     """What the patterns and mirrors of a component repeat, in the order they were made: for each a list of (matrix, the hole axes
-    there) of its copies. Fusion says what was repeated only with the timeline rolled back, so `_repeated` goes by where a copy stands."""
+    there) of its copies, and a list of (matrices that may be it, the hole axes there) of the copies Fusion gives no move for: one copy of
+    a circular pattern, and every mirrored one (work Fusion, 2026-12-25). `_repeated` finds what was repeated by where a copy stands."""
     made, features = [], _safe(lambda: comp.features)
     for name in ('rectangularPatternFeatures', 'circularPatternFeatures', 'pathPatternFeatures', 'mirrorFeatures'):
         group = _safe(lambda: getattr(features, name))
         for i in range(_safe(lambda: group.count, 0) if group else 0):
             pattern = _safe(lambda: group.item(i))
-            items, rows = _safe(lambda: pattern.patternElements), []
+            items, rows, bare = _safe(lambda: pattern.patternElements), [], []
             for k in range(_safe(lambda: items.count, 0) if items else 0):
                 m = None if _safe(lambda: items.item(k).isSuppressed, False) else _safe(lambda: items.item(k).transform.asArray())
                 axes = _safe(lambda: _axes_of(items.item(k).faces)) if m else None
-                if axes:
+                if axes and _still(m):
+                    bare.append(axes)
+                elif axes:
                     rows.append((m, axes))
+            plane = _safe(lambda: _across_plane(pattern.mirrorPlane)) if name == 'mirrorFeatures' else None
+            if plane:
+                rows, bare = rows + [(plane, axes) for axes in bare], []
             if rows:
-                made.append((_safe(lambda: pattern.timelineObject.index, 0), len(made), rows))
-    return [rows for _at, _n, rows in sorted(made, key=lambda r: r[:2])]
+                moves = _turns([m for m, _axes in rows]) if bare else []
+                made.append((_safe(lambda: pattern.timelineObject.index, 0), len(made), rows, [(moves, axes) for axes in bare]))
+    return [(rows, bare) for _at, _n, rows, bare in sorted(made, key=lambda r: r[:2])]
 
 
 def _repeated(places, copies):
-    """A hole's places with its copies: the place moved with a copy counts when a hole of that copy stands there."""
+    """A hole's places with its copies: the place moved with a copy counts when a hole of that copy stands there. A copy with no move
+    of its own counts only for a hole that all the other copies repeat."""
+    def stands(p, axes):
+        return any(_one_axis(p, a) for a in axes)
     out = list(places)
-    for rows in copies:
+    for rows, bare in copies:
         for place in [p for p in out if p.get('at')]:
             moved = [(_moved(place, m), axes) for m, axes in rows]
-            out += [p for p, axes in moved if not _one_axis(p, place) and any(_one_axis(p, a) for a in axes)]
+            new = [p for p, axes in moved if not _one_axis(p, place) and stands(p, axes)]
+            if len(new) == len(rows):
+                for moves, axes in bare:
+                    spots = [p for p in (_moved(place, m) for m in moves) if stands(p, axes) and not any(_one_axis(p, q) for q in new + [place])]
+                    new += spots[:1]
+            out += new
     return out
 
 

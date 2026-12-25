@@ -487,3 +487,47 @@ def test_the_copies_of_a_hole_stand_where_its_pattern_put_them(monkeypatch):
     rows = ops.typed_sizes(design, [part], untyped=True)
     assert [(r['decimals'], r['at'][:2]) for r in rows] == [
         (2, [10, 10]), (2, [30, 10]), (2, [50, 10]), (2, [10, -10]), (2, [50, -10]), (2, [10, 30]), (None, [90, 10])]
+
+
+def _spun(x, y, turn, about=(0.0, 0.0)):
+    c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][turn % 4]
+    dx, dy = x - about[0], y - about[1]
+    return about[0] + c * dx - s * dy, about[1] + s * dx + c * dy
+
+
+def test_a_copy_fusion_gives_no_move_for_is_still_its_holes_copy(monkeypatch):
+    """Work Fusion, 2026-12-25: of a circular pattern of four one copy, and every mirrored copy, has a move that moves nothing. They
+    printed with the decimals of another hole of that size."""
+    ops = _install_fake_adsk(monkeypatch)
+    none, still = Coll([]), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+    def bore(x, y):
+        return Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=_pt(x, y, 0), axis=_pt(0, 0, 1)))
+
+    def copy(faces, m=still):
+        return Obj(isSuppressed=False, faces=faces, transform=Obj(asArray=lambda: m))
+
+    def turned(turn):       # round (10, 10)
+        c, s = _spun(1, 0, turn)
+        return [c, -s, 0, 10 - 10 * c + 10 * s, s, c, 0, 10 - 10 * s - 10 * c, 0, 0, 1, 0, 0, 0, 0, 1]
+
+    def rows(circular=none, mirror=none):
+        at = {'d1': ('5.00 mm', 12, 10), 'd2': ('5.0 mm', 1, 3), 'd3': ('5.00 mm', 3, 2)}
+        design, part = _made(*(Obj(name=n, expression=t, value=.5, unit='mm', role='HoleDiameter', createdBy=Obj(
+            objectType='adsk::fusion::HoleFeature', sideFaces=Coll([bore(x, y)]))) for n, (t, x, y) in at.items()),
+            features=Obj(rectangularPatternFeatures=none, circularPatternFeatures=circular, pathPatternFeatures=none, mirrorFeatures=mirror))
+        return [(r['decimals'], [round(v, 3) for v in r['at'][:2]]) for r in ops.typed_sizes(design, [part], untyped=True)]
+
+    alone = [(2, [120, 100]), (1, [10, 30]), (2, [30, 20])]
+    for lost in (1, 2, 3):
+        spun = [copy([bore(*_spun(12, 10, k, (10, 10)))], still if k == lost else turned(k)) for k in (1, 2, 3)]
+        for first in ([], [copy([bore(12, 10)])]):          # with and without the hole itself among the places
+            got = rows(circular=Coll([Obj(timelineObject=Obj(index=4), patternElements=Coll(first + spun))]))
+            assert sorted(got) == sorted(alone + [(2, [100, 120]), (2, [80, 100]), (2, [100, 80])]), lost
+
+    # the plane x = 5 cm; the untouched hole d2 has no hole at its mirrored place
+    plane = Obj(geometry=Obj(origin=_pt(5, 0, 0), normal=_pt(1, 0, 0)))
+    flip = Obj(timelineObject=Obj(index=5), mirrorPlane=plane, patternElements=Coll([copy([bore(7, 2)])]))
+    assert sorted(rows(mirror=Coll([flip]))) == sorted(alone + [(2, [70, 20])])
+    flip = Obj(timelineObject=Obj(index=5), patternElements=Coll([copy([bore(7, 2)])]))         # no plane: said in Checks
+    assert rows(mirror=Coll([flip])) == alone
