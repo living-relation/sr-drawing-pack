@@ -81,7 +81,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - First draft (ADR-121, handbuilt-cad `part.make_part`): a part drawing gets overall width and height on the front
   view and depth on the right view (real sizes), no BOM and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
 - Dimension style (ADR-218): the value level, in the middle of its line, the line broken 1 mm each side of it; extension lines
-  start 1 mm from the measured edge and end 1 mm past the arrow; an overall size takes the side where they cross the fewest lines.
+  start 1 mm from the measured edge and end 1 mm past the arrow; an overall size takes the side where they cross
+  the fewest lines. Two extension lines may cross; one over the part or a dimension line on both sides is listed in Checks (ADR-323).
 - One automatic balloon per item once the exploded views have theirs: sheet 1's assembled 3D view and its front, top
   and right views lose the balloons an exploded view has; an item no other view shows goes on the front, top or right
   view, and on the assembled 3D view only when none of them shows it (ADR-218, ADR-227).
