@@ -343,7 +343,9 @@ def step(state, work, side, render_mode='Exact Lines'):
         rows = materials.ask_rows(records, naming.proposals(records)) if hasattr(side, 'rename_part') and not locked else []
         if rows:
             return {'phase': 'approve', 'rows': rows, 'numbers': numbers}
-        return {'phase': 'number' if numbers else 'split', 'start': 0, 'numbers': numbers}
+        # a copy that got its number in SR BOM is settled as its own model in that step too, with nothing left to write
+        own = not locked and any(r.get('numbered_here') for r in read[:1])
+        return {'phase': 'number' if numbers or own else 'split', 'start': 0, 'numbers': numbers}
     if phase == 'rename':
         approved, at = state['approved'], state['start']
         problems = list(state.get('problems') or [])

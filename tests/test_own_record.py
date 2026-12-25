@@ -240,3 +240,77 @@ def test_a_linked_part_is_found_through_its_placement(pair):
     assert lf.shared_by(pin, pin.rootComponent, 'PRT-0032')
     lf.stamp(pin, 'PRT-0032')
     assert lf.shared_by(pin, pin.rootComponent, 'PRT-0032') == ''
+
+
+def test_a_copy_of_a_vault_part_gets_the_description_too(pair):
+    """Seen live 2026-12-25: what was read before the new number came made the second try stop without a word."""
+    cloud, _first, _copy = pair
+    ours = cloud.file('P', 'PRT-0034 COVER', 'PRT-0034', 'COVER')
+    lf.stamp(ours, 'PRT-0034')
+    copy = cloud.file('Q', 'PRT-0034 COVER', '', of='P')
+    copy.rootComponent.attributes = Attrs({'vault_file': 'urn:P', 'vault_number': 'PRT-0034'})
+    known = {}
+    assert lf.component_records(copy, known)[0]['copy_of'] == 'PRT-0034' and known['root'] == ['PRT-0034', 'COVER']
+    new = {'name': 'PRT-0050 LID', 'number': 'PRT-0050', 'description': 'LID'}
+    assert own.WAIT in lf.rename_part(copy, 'root', new, known)[0][1]
+    assert own.WAIT in lf.rename_part(copy, 'root', new, known)[0][1]        # a moment later the cloud is still busy
+    assert twice(cloud, lambda: lf.rename_part(copy, 'root', new, known)) == []
+    assert told(copy) == ('PRT-0050', 'LID') and told(ours) == ('PRT-0034', 'COVER') and known['root'] == ['PRT-0050', 'LID']
+    lf.settle(copy, known)
+    assert lf.component_records(copy, known)[0]['part_number'] == 'PRT-0050' and not lf.is_copy(copy)
+
+
+def test_a_description_that_cannot_be_written_is_said(pair):
+    cloud, _first, _copy = pair
+    cloud.file('P', 'OTHER', 'PRT-0050', 'OTHER')
+    mine = cloud.file('Q', 'PLATE', '', of='P')
+    cloud.file('R', 'THIRD', 'PRT-0034', 'THIRD')
+    lf.stamp(mine, 'PRT-0034')                  # its own note says PRT-0034, Fusion shows the number it shares
+    new = {'name': 'PLATE', 'number': 'PRT-0034', 'description': 'OTHER'}
+    assert lf.rename_part(mine, 'root', new) == []
+    (_name, text), = lf.rename_part(mine, 'root', dict(new, description='PLATE'))
+    assert 'was not written' in text and 'the file "OTHER"' in text and told(mine)[1] == 'OTHER'
+
+
+def _copied_assembly(cloud):
+    """A hub copy of ASY-0001 with PRT-0002 inside; both files still use the first one's records."""
+    cloud.file('A1', 'ASY-0001 FRAME', 'ASY-0001', 'FRAME')
+    cloud.file('I1', 'PRT-0002 BLOCK', 'PRT-0002', 'BLOCK')
+    copy, inside = cloud.file('A2', 'ASY-0001 FRAME', '', of='A1'), cloud.file('I2', 'PRT-0002 BLOCK', '', of='I1').rootComponent
+    inside.id, inside.parentDesign = 'in', copy
+    occ = NS(component=inside, isReferencedComponent=False, assemblyContext=None, name='BLOCK:1', fullPathName='BLOCK:1')
+    copy.rootComponent.allOccurrences = copy.rootComponent.occurrences = NS(count=1, item=lambda _i: occ)
+    copy.rootComponent.attributes = Attrs({'vault_file': 'urn:A1', 'vault_number': 'ASY-0001'})
+    return copy, inside
+
+
+def test_a_number_given_in_a_copy_is_not_taken_for_the_first_models(pair):
+    """Seen live 2026-12-25: SR BOM gave a part in a copy its number, and the next SR Drawing click gave it another one."""
+    cloud, _first, _copy = pair
+    copy, inside = _copied_assembly(cloud)
+
+    def numbers(design=copy):
+        return [(r['name'], r['part_number']) for r in lf.component_records(design)]
+    assert numbers() == [('FRAME', ''), ('BLOCK', '')]
+    assert own.WAIT in lf.shared_by(copy, inside, 'PRT-0005')                   # the number is there from now on
+    assert numbers() == [('FRAME', ''), ('BLOCK', 'PRT-0005')]
+    copy.parentDocument.dataFile.id = 'urn:A3'                                  # a copy of the copy asks again
+    assert numbers() == [('FRAME', ''), ('BLOCK', '')]
+
+
+def test_a_copy_numbered_in_sr_bom_is_settled_by_the_next_click(pair, monkeypatch, tmp_path):
+    import drawing_job
+    from fake_vault import FakeVault
+    from test_drawing_job import Side
+    cloud, _first, _copy = pair
+    copy, _inside = _copied_assembly(cloud)
+    copy.rootComponent.partNumber = 'ASY-0007'
+    lf.note_numbered(copy, copy.rootComponent, 'ASY-0007')
+    top = lf.component_records(copy)[0]
+    assert top['part_number'] == 'ASY-0007' and top['numbered_here'] and lf.is_copy(copy)
+    lf.settle(copy)
+    assert not lf.is_copy(copy) and lf.file_note(copy)['number'] == 'ASY-0007'
+    side = Side(tmp_path, client=FakeVault(str(tmp_path / 'v')))
+    side.pn, records = {'r': 'ASY-0007', 'b': 'PRT-0005'}, side.records
+    side.records = lambda: [dict(r, numbered_here=True) for r in records()]
+    assert drawing_job.step(drawing_job.fresh_state(), str(tmp_path / 'w'), side)['phase'] == 'number'     # settle runs there

@@ -5405,6 +5405,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - With no new number to give, a number that is in use, or no answer from the cloud, nothing is written. The text names the file that would have changed too.
   - A number that another file has is not kept in the design's own note either (ADR-210), or two files would both call it theirs. When only the cloud's answer is missing, the note keeps the number as before.
   - The part that has one of our numbers can still be changed after someone copied it: the number is its own, and the copy gets another one. The same goes for a part that was split off an assembly, once the file notes the number as its own.
+  - In a copy, a part that got a number there (typed in SR BOM, for example) keeps it: the part notes the file and the number. Every other
+    number in a copy still counts as the first model's. A part whose number is new is read again before the rest is written (both seen live 2026-12-25).
   - A press of SR Drawing that is answered Not now, or made without a sign-in, writes a number that stands in the part's name. That write has the same check.
   - SR Fastener writes only to a part that it has just made, and SR Export writes nothing to a design, so they have no check.
 - Limits: a design that was never saved has no record, so a number typed in SR BOM there is not checked. A number or description that an engineer changes by hand in Fusion is not seen. The stop for one number on two parts (ADR-310) catches a copy that kept its number.
