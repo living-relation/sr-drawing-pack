@@ -354,16 +354,8 @@ None open.
 - 2026-12-24 (Next, ADR-305): the held branch living-relation/slant-views-1224 is replaced by ADR-305, but for one thing still to bring over: the "model changed" line that comes back after Undo of Update views.
 - 2026-12-24 (Later, ADR-309): sections along holes that lie in one plane could share a sheet; the place of such a hole could be dimensioned by itself.
 - 2026-12-24 (Later, ADR-299, 300, 312): SR Fastener's hole reading, order note and closest PEM size passed in work Fusion (`dev/srfastener/fusion_hole_smoke.py`, `fusion_look.py`). Two faults found there are fixed: blind holes with a drill tip, and the far nut between stacked plates. Not tried: picks with the real mouse (the PC was locked). Kept: starting another Fusion command while the dialog has a pick inserts the part, as Fusion's own commands do.
-- 2026-12-24 (Next, ADR-311): to look at in work Fusion, with new scratch designs.
-  1. A flat plate cut square through, saved in Fusion, process note LASER CUT: the DXF goes along, and after the click Fusion does not mark the just saved design as changed. (Passed in work Fusion
-     2026-12-24 with `dev/shop_files_trial.py`, in an unsaved design: right size, single lines, and the temporary sketch left the design, the timeline and Undo as they were.)
-  2. A sheet metal part with a flat pattern: the DXF is the flat pattern. Without one: the window says to make it.
-  3. A plate with a countersink or a pocket: Save to vault stops and says to draw a sketch named "Cut file". With that sketch, after Rebuild: its DXF goes along. Try one with an engraved text too.
-  4. A printed part (MJF): the 3MF opens, is not sliced and holds the one body. Several bodies with one hidden: the reason shows.
-  5. Not needed on a cut part, and an empty process note (which also stops the save, ADR-301): the red line shows. A milled part: "None: this part is made from the STEP".
-  6. Save to vault to the test server: the DXF or 3MF arrives, with the STEP it was made from.
-  7. Change the DXF in the work folder by hand before Save to vault: the save is refused and says the file was changed after Fusion wrote it.
-  8. Several steps (ADR-314): a plate ticked LASER CUT and CNC MILLED gets its DXF, a print that is also milled its 3MF, and a bent part with CNC MILLED added keeps its flat pattern.
+- 2026-12-25 (Next, ADR-311): the shop files passed in work Fusion with real saves to the test server, the unmarked design and the lines in Checks and Rebuild too. Left to look at, once the vault update with the shop file step is on the test server: a part that had a cut file is saved as "Not needed", once with the same model and once with a changed one. The new revision must not show the old file (without that step it did).
+- 2026-12-25 (Next, ADR-311): in the DXF Fusion writes of a flat pattern, round holes can carry mirrored X values plus a direction code (extrusion 0, 0, -1). That is correct DXF, but a cutting program that ignores the code puts the holes off the part. Open one (with holes) in the laser's and the router's own software before the first real cut. We don't rewrite Fusion's file (ADR-127).
 - 2026-12-24 (Next, ADR-298): material, finish, a BOM part number or a quantity that differs from the last released version needs a new full letter: New rev allowed though the shape is the same, a decimal refused, Checks says what changed (a made part's finish stays a note on the drawing, so New rev asks the engineer about it), and New rev offers the vault's next letter. The vault side is built and switched off.
 - 2026-12-24 (ADR-298): a part added in the middle of the assembly gets the next free item number and stands in the middle of the BOM table (1, 6, 2, 3). Look whether it should stand last.
 - 2026-12-24 (Next, ADR-291): the pieces of a bought part made of several components move apart in an exploded view that takes every part off. Keep them together: one move for all solids under the bought part's node in the assembly tree (`explode_panel.whole` does this for sub-assemblies since ADR-317: add these rows, and let the first exploded view use it).
@@ -376,16 +368,12 @@ None open.
 - 2026-12-24 (Later, ADR-295): a tolerance on a weldment's cut list length, and the basic box round a hole's or an angle's number.
 - 2026-12-24 (Later, ADR-295): read tolerances from Fusion's Model-Based Definition notes. Needs a paid extension, its API is a preview, and the sign of its lower tolerance is unknown.
 - 2026-12-24 (Next, ADR-304, handbuilt-cad rule 81): a hole the engineer says is made after bending: a tick on it in the editor, then it leaves the flat pattern and is sized on the formed part with `AFTER BENDING`.
-- 2026-12-24 (Next, ADR-303): to see in work Fusion before Open from vault goes out, with new designs saved to the vault by that build; 1 to 5 and 8 need sparkCAD step 0297 on the test server:
-  1. Released, not checked out, From vault, Both: yellow bar on the drawing, the model at the released version, the status bar says view only.
-  2. The same after a newer save in Fusion: does the older version open by script, also beside the open newest one, and is its file ID the same?
-  3. In that model: Save is refused with the reason, the prompt on closing never saves over the file, Save As makes a file that is not view only.
-  4. In that drawing: Save to vault, Ctrl+S and Rebuild are refused, Save as works.
-  5. Checked out in sparkCAD while it is open: it stays view only until it is opened from the vault again.
-  6. Checked out first, then Both: save, change, save again at once (does Fusion's newest-version number lag and refuse the second save?), Rebuild, Save to vault.
-  7. SR Drawing with no model open, and on a view-only model: the From vault window opens.
-  8. A change with saved work: the choice between the released rev and the saved work, both ways.
-  9. Looking leaves the item's check-out and History in sparkCAD as they were. (The drawing half passed on the work PC with a stand-in vault, 2026-12-24; no real vault item yet.)
+- 2026-12-25 (Next, ADR-303): Open from vault was seen in work Fusion on real vault items; view only, the save stops, two quick saves, both choices of rev and the untouched check-out all passed. To see once more, after the three fixes:
+  1. No model open (Fusion shows an empty Untitled), SR Drawing: the From vault window opens. The same on a view-only model.
+  2. A view-only model with changes on screen, From vault for the same part: the message says Save As or close, not save.
+  3. A model opened with From vault: the window can open the next part without closing it.
+- 2026-12-25 (Later, ADR-303): a released rev opened view only still shows `DRAFT 1, NOT RELEASED` on the sheet, under the bar that says it is released. The released PDF in sparkCAD is right. The mark also keeps a
+  copy printed from the editor from passing for the released one, so another mark (such as a copy mark with the rev) has to take its place.
 - 2026-12-24 (Next, BOM thread, Daniel): one BOM maker: SR BOM's reader and writer become the shared one and SR Drawing uses them by itself, after a compare on real assemblies (`dev/srbom/compare_bom_makers.py`).
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.
   Two parts that share one number by mistake (a copied file that kept its number) stay one row, and Checks gets a line with the number and both descriptions, also when only spelling or spacing differs.
@@ -399,3 +387,5 @@ None open.
 - 2026-12-25 (Next, seen in work Fusion on ASY-0041): Checks said "No problems found" and Save to vault then stopped, because the design is a Hybrid that holds components (ADR-213). Checks should list what stops the save.
 - 2026-12-25 (Later, seen in work Fusion): a double-click on "Exploded, every part" puts that view over the title block and the first view when the sheet has no free place that large. Checks names both. Offer a new sheet for it.
 - 2026-12-25 (Later, ADR-298, seen in work Fusion): the Rebuild button turns yellow by itself only after a save in Fusion or a newer read. A change not saved yet shows only at Save to vault, which asks Fusion and stops. Look whether the open page can ask Fusion now and then without slowing the engineer down.
+- 2026-12-25 (go-live's look for release 2): a bent sheet metal part with milling added prints only "PROCESS: CNC MILLED"; its cut and bend are not named in the note. Do it together with handbuilt-cad's two tolerance columns (DRAWING-RULES 58b, CUT + BENT beside MACHINED), which name the first steps.
+- 2026-12-25 (look 19): on a plate with engraved text the automatic sizes on the Dimensions sheet size the letters (EDGE 41.746 and the like) and Checks lists them. Letters should get no sizes.
