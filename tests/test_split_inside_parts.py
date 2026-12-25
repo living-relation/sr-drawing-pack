@@ -525,8 +525,8 @@ def test_a_file_that_lands_somewhere_else_is_taken_out_and_the_part_stays():
     root.occurrences.addByInsert = elsewhere
     problems = lf.split_swap(design, 'f', 'file-f', around=['F'])
     assert len(problems) == 1 and 'did not land in the same place' in problems[0]
-    assert [o.component.id for o in root.occurrences].count('F') == 1       # the one with no box was swapped
-    assert root.occurrences[0].component.id == 'F'
+    # the one with no box could have been swapped: one part is never half linked, half inside
+    assert [o.component.id for o in root.occurrences] == ['F', 'F', 'CC', 'u']
 
 
 def test_a_box_fusion_has_not_worked_out_yet_is_no_reading():
@@ -557,3 +557,84 @@ def test_a_makers_number_typed_only_on_the_outer_component_goes_into_the_new_fil
         'name': 'PRT-0036 FLANGE', 'part_number': 'PLE60-10', 'description': 'GEARBOX, PLANETARY'}
     assert lf.split_swap(design, 'f', 'file-f', known, ['F']) == []
     assert known['new-file-f'] == ['PLE60-10', 'GEARBOX, PLANETARY']
+
+
+# --- a design with history: Delete takes back the step that made the part (seen live 2026-12-25) ---
+
+class Step(object):
+    def __init__(self, comp, body):
+        self.comp, self.body = comp, body
+        comp.bRepBodies.remove(body)
+
+    def deleteMe(self):
+        self.comp.bRepBodies.append(self.body)
+
+
+class Made(Occ):
+    """A part made from a solid of `home`: gone with Delete, the solid is back there."""
+    home, solids = None, ()
+
+    def deleteMe(self):
+        self.home.bRepBodies.extend(self.solids)
+        return Occ.deleteMe(self)
+
+
+def _with_history(remove=Step):
+    """The frame has its own plate drawn in it; a tube was drawn there too and put in a part of its own, two solids in it."""
+    design, root, arm, _pin, _bracket = _design()
+    tube = Comp('t', 'PRT-0379 TUBE')
+    root.bRepBodies, tube.bRepBodies = Items(['plate']), Items(['tube', 'plug'])
+    occ = Made(tube, root, 'tube at 1')
+    occ.home, occ.solids = root, ['tube', 'plug']
+    root.occurrences.append(occ)
+    for comp in (root, arm):
+        comp.features = type('Features', (), {'removeFeatures': type('Removes', (), {
+            'add': staticmethod(lambda body, comp=comp: remove(comp, body))})})
+    return design, root
+
+
+def test_a_solid_that_comes_back_when_its_part_goes_is_removed():
+    # Go-live look: PRT-0379 was linked at the right place, and its solid was in the assembly again
+    design, root = _with_history()
+    known = {}
+    assert lf.split_swap(design, 't', 'file-t', known) == []
+    assert root.bRepBodies == ['plate'] and [o.component.id for o in root.occurrences] == ['u', 'b', 'b', 'new-file-t']
+    assert 'new-file-t' in known
+
+
+def _refuses(_comp, _body):
+    raise RuntimeError('no')
+
+
+def _half(comp, body):
+    return Step(comp, body) if body == 'tube' else None
+
+
+@pytest.mark.parametrize('remove', [_refuses, _half])
+def test_a_solid_that_will_not_go_is_there_once_and_the_engineer_reads_what_to_do(remove):
+    design, root = _with_history(remove)
+    known = {}
+    line, = lf.split_swap(design, 't', 'file-t', known)
+    assert sorted(root.bRepBodies) == ['plate', 'plug', 'tube'] and [o.component.id for o in root.occurrences] == ['u', 'b', 'b']
+    assert 'went back to where it was drawn' in line and 'choose Remove (not Delete)' in line and 'new-file-t' not in known
+
+
+def test_a_part_whose_other_placement_went_with_it_is_still_linked_in_both_places():
+    design, root = _with_history()
+    second = root.occurrences[-1].component
+    copy = root.place(second, 'tube at 2')
+    first = root.occurrences[-2]
+    was = Occ.deleteMe
+
+    def both():
+        copy.isValid = False
+        root.occurrences.remove(copy)
+        root.bRepBodies.extend(first.solids)
+        return was(first)
+    first.deleteMe = both
+    del copy.owner                      # deleting it by itself would fail
+    copy.deleteMe = lambda: False
+    lines = lf.split_swap(design, 't', 'file-t')
+    assert [(o.component.id, o.transform2) for o in root.occurrences if o.component.id == 'new-file-t'] == [
+        ('new-file-t', 'tube at 1'), ('new-file-t', 'tube at 2')]
+    assert root.bRepBodies == ['plate'] and len(lines) == 1        # said, though it went in the end
