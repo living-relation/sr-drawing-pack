@@ -90,10 +90,15 @@ def own_number(design):
 
 
 def _by_note(rec, design):
-    """The record with the number the design notes for itself; 'fusion_number' keeps what Fusion shows instead."""
+    """The record with the number the design notes for itself; 'fusion_number' keeps what Fusion shows instead. 'number_typed': no
+    other file uses this one's record, so somebody typed that number over."""
+    from srdp_lifecycle.own_record import look
     own = _safe(lambda: own_number(design), '')
     if own and rec['part_number'] != own:
         rec.update(fusion_number=rec['part_number'], part_number=own)
+        state, model_id = (_safe(lambda: look(design.rootComponent, design)) or ('', ''))[:2]
+        if state == 'own' and model_id:
+            rec['number_typed'] = True
     return rec
 
 

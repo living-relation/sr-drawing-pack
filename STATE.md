@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 32c96e8
+Last_Verified_SHA: 9f5862f
 Updated: 2026-12-25 -- Claude Code: for release 2: no guesses (301), view only (303), HB (304, 305, 308, 309, 320, 323, 324, 326 to 329), shop files (311), welds (313), steps (314), shared numbers, BOM too (322), Rebuild, balloons (131, 205, 292, 298), one rev (318, 319); after it: saved words (330)
 
 ## Current Goal
@@ -19,7 +19,7 @@ Updated: 2026-12-25 -- Claude Code: for release 2: no guesses (301), view only (
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Release 2 (vault and shop files), in the same hour as the vault update it needs, after one look in work Fusion (what to see: BACKLOG, and one-rev list 2.8: a save after a changed description stops). ADR-325 only once the vault can say which numbers it gave out.
+- [NEXT] Release 2 (vault and shop files), in the same hour as the vault update it needs, after one look in work Fusion (what to see: BACKLOG; after a Rebuild, views that grew stand apart and new parts have a balloon, ADR-298). ADR-325 only once the vault can say which numbers it gave out.
 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)

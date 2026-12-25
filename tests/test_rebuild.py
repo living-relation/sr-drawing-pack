@@ -214,6 +214,21 @@ def test_nothing_changed_makes_no_step_to_undo(tmp_path):
     assert not ses.scene()['model_changed']
 
 
+def test_a_rebuild_never_says_nothing_changed_right_after_the_save_said_it_did(tmp_path):
+    """Work Fusion, 2026-12-25: a part number typed over in Fusion. The part keeps its own, so the drawing stays as it was."""
+    ses, fusion = _open(tmp_path)
+    fusion.stamp = 's2'                         # such as the description of a part that is on no list
+    assert ses.command('rebuild') == {'said': 'The model changed, but nothing that this drawing shows.'}
+    assert ses.command('rebuild') == {'said': 'Nothing changed in the model.'}
+    records = Side.records
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Side, 'records', lambda self: [dict(r, fusion_number='PRT-9001', number_typed=True) for r in records(self)])
+        fusion.stamp = 's3'
+        said = ses.command('rebuild')['said']
+    assert said.startswith('Fusion shows part number PRT-9001, but this part is PRT-0001 and stays PRT-0001. It was changed by hand')
+    assert ses.doc['properties']['pn'] == 'PRT-0001'
+
+
 def test_a_hole_that_moved_far_is_the_engineers_to_say_and_stops_the_save(tmp_path):
     ses, fusion = _open(tmp_path)
     _change(fusion, 's2', hole_x=80)            # filled here and drilled there, or moved: the model does not say
