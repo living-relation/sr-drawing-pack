@@ -2,11 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: d963d02
-<<<<<<< HEAD
-Updated: 2026-12-25 -- Claude Code: release 1 is on main since 4:09 AM ET. For release 2: a process prints once picked (301); sheet metal and weld lines only from model or engineer (313); HB's view and hole rules (304); Undo of a Rebuild brings the exploded view back, balloons off parts (131)
-=======
-Updated: 2026-12-25 -- Claude Code: release 1 is on main since 4:09 AM ET. For release 2: nothing assumed (301), view only from the vault (303), HB's view and hole rules (304), sheet metal and weld lines from the model or engineer (313), no writing to a part number another file shares (322)
->>>>>>> origin/feat/claude/drawing-pack
+Updated: 2026-12-25 -- Claude Code: release 1 is on main since 4:09 AM ET. For release 2: nothing assumed (301), view only from the vault (303), HB's view and hole rules (304), shop files (311), metal and weld lines (313), shared part numbers (322), Undo of a Rebuild, balloons (131)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
