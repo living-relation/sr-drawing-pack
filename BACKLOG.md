@@ -342,7 +342,6 @@ None open.
 - [built 2026-12-23, ADR-247] 2026-12-23 (Next, ADR-244): the bottom view on the Dimensions sheet measures from the back edge (38.0) while the top view measures the same hole from the front edge (12.0); a machinist can misread it. Measure both from the same edge.
 - 2026-12-23 (ADR-260, Next): try in work Fusion with sparkCAD step 0293 live: a card change offered and written, Not now then a save that replaces the card, a blank that wipes nothing, and whether the F3D of an assembly with linked parts is written (if always, require it too).
 - 2026-12-23 (Next, ADR-263): draw the FH-200 and AOI parts with the new drafting checks and read every line in Checks; only made-up parts were drawn so far.
-- 2026-12-23 (Later, ADR-266): press-in parts are metric only (inch PEM sizes are not in SR Fastener's catalog), and one part number per hole size.
 - 2026-12-23 (Later, sweep of the AOI parts): the network jack (RJ45, a bought part with a broken face in its file) stops the drawing with an error when it is drawn alone; 139 other parts of the AOI and the fuel hanger draw. Found before ADR-266, in the view engine's hidden-line step.
 - 2026-12-23 (Next, ADR-268): in work Fusion, a bent part with no flat pattern gets its flat pattern sheet, and one with a flat pattern gets no "is not what the bent model gives" warning.
 - 2026-12-24 (ADR-269, seen in work Fusion on a made-up bent part and block): a bend line cut by a notch is drawn straight across the notch opening; end it at the metal. "ASTM B209" sits almost on the bottom line of the MATERIAL box.
@@ -369,7 +368,7 @@ None open.
 - 2026-12-24 (ADR-310, Next): SR BOM still joins files that show one component id (Save As copies), and it drops a part that has a solid and a child part (2 of 4 legs on a real frame). The shared reader takes its ids from `part_ids.py`.
 - 2026-12-24 (Next, own pull request after PR 369): a file made with Save As or copied in the hub shares one record with the first file until it has its own number. A description written on the copy then changes the first file's too, with no new version (tried on made-up files). Every SR tool that writes to a design gives such a file its own number first, or stops and names the file that shares it.
 - 2026-12-24 (Next, ADR-295): in work Fusion, type 2.150 and 5.0 by hand in the dimension box and look at the finished drawing (set through the API, both keep their zeros).
-- 2026-12-24 (Next, ADR-295): the editor's tolerance box for every number of a callout and for sizes in tables, ordinates and the flat pattern (the drawing side is built, `sheet2d/ownsize.py`).
+- 2026-12-24 (Later, ADR-295): a tolerance on a weldment's cut list length, and the basic box round a hole's or an angle's number.
 - 2026-12-24 (Later, ADR-295): read tolerances from Fusion's Model-Based Definition notes. Needs a paid extension, its API is a preview, and the sign of its lower tolerance is unknown.
 - 2026-12-24 (Next, BOM thread, Daniel): one BOM maker: SR BOM's reader and writer become the shared one and SR Drawing uses them by itself, after a compare on real assemblies (`dev/srbom/compare_bom_makers.py`).
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.

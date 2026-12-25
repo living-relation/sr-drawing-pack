@@ -283,6 +283,13 @@ def process_text(doc):
     return '', False
 
 
+def process_steps(doc):
+    """Every step the part is made in, one text each (ADR-314): as ticked, else read from the note's words."""
+    from .processes import split
+    note = process_note(doc)
+    return list((note or {}).get('processes') or split(process_text(doc)[0]))
+
+
 def props_with_process(doc):
     """The title fields plus the process note's words and the part's thinnest size: the tolerance block follows them
     (ADR-166, ADR-168). An assembly mixes part types, so it gets the general block whatever its note says, unless it is a

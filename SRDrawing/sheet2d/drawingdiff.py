@@ -3,7 +3,7 @@
 Daniel 2026-12-24: a drawing and its model never have different rev letters; "the only exception" is a clerical rev. So only
 layout and spelling go out as a decimal (A.01). Everything that changes what the shop makes takes the next letter, on the drawing
 and on the model: a tolerance, a note's meaning, the finish, how the part is made, a thread or the flat pattern in Fusion, a weld
-symbol, a press-in part. When in doubt it is a letter.
+symbol. When in doubt it is a letter.
 
 `compare` finds the certain ones itself. Where only the words of a note changed, nobody but the engineer knows what they mean: it
 gives the old and the new words, and the answer is kept with the drawing (`answer`), for exactly these words. Plain Python.
@@ -13,11 +13,11 @@ import hashlib
 import json
 from collections import Counter
 
-ORDER = ('finish', 'tolerance', 'note', 'process', 'thread', 'flat', 'weld', 'hardware')
+ORDER = ('finish', 'tolerance', 'note', 'process', 'thread', 'flat', 'weld')
 CLERICAL, UNKNOWN = 'clerical', 'unknown'
 MEANINGS = ('finish', 'note', CLERICAL)
 SAID = {'finish': 'the finish', 'tolerance': 'a tolerance', 'note': 'a note', 'process': 'how the part is made', 'thread': 'a thread',
-        'flat': 'the flat pattern', 'weld': 'a weld', 'hardware': 'a press-in part'}
+        'flat': 'the flat pattern', 'weld': 'a weld'}
 KEY = 'words_mean'
 _LOOSE = ('ref', None)          # a size with only the general tolerance, or none at all: adding or removing it is layout
 
@@ -217,10 +217,6 @@ def _welds(doc):
     return sorted(out) + [bool(doc.properties.get('weldment'))]
 
 
-def _hardware(doc):
-    return _saved(sorted((_saved(h) for h in (doc.properties.get('sheet_metal') or {}).get('hardware') or [])))
-
-
 def _words(text):
     return ' '.join(str(text or '').split()).upper()
 
@@ -270,7 +266,7 @@ def _pairs(then, now):
 def compare(then, now, same_model=True):
     """{'reasons': [what certainly changed], 'words': [{'was', 'now'}] whose meaning only the engineer knows}. `then`: the
     released drawing (modelrule.settle done)."""
-    out = [name for name, of in (('process', _process), ('weld', _welds), ('hardware', _hardware)) if of(then) != of(now)]
+    out = [name for name, of in (('process', _process), ('weld', _welds)) if of(then) != of(now)]
     out += [name for name, changed in (('thread', _thread_changed), ('flat', _flat_changed)) if changed(then, now)]
     if same_model:      # on another model every place moved, and that is a new letter already
         out += ['thread'] * (_called_threads(then) != _called_threads(now)) + ['note'] * _pointer_moved(then, now)

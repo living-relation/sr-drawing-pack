@@ -65,6 +65,7 @@
   .vframe.ghost { stroke-opacity: 1; stroke-dasharray: 6px 4px; }
   /* Smart dimensions (ADR-135) */
   .dimhit { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.4; cursor: move; }
+  .dimhit.fixed { cursor: pointer; }
   .dimhit:hover { stroke-opacity: 0.5; }
   .dimhit.sel { stroke-opacity: 1; stroke-width: 0.6; }
   .dimhit.lost { stroke: #c98400; stroke-opacity: 1; stroke-width: 0.7; stroke-dasharray: 1.2 0.8; fill: #c98400; fill-opacity: 0.12; }
@@ -231,6 +232,7 @@
   #bom-dialog details { margin-top: 10px; }
   body.proc-first #sheet { visibility: hidden; }
   #sm-dialog label { display: block; margin: 6px 0; }
+  .step-other input { width: 70%; }
   #sheet-metal label { display: block; margin: 4px 0; }
   #sheet-metal select { max-width: 100%; }
   #sm-why { width: 100%; box-sizing: border-box; }
@@ -580,6 +582,7 @@
         </details>
         <details class="sec" id="dim-tol-row" open>
           <summary title="General uses the title block's tolerance">Tolerance</summary>
+          <label id="dim-tol-part-l" class="row" hidden><span>Number</span><select id="dim-tol-part" title="Which number the tolerance is for"></select></label>
           <label class="row"><span>Type</span><select id="dim-tol-kind">
             <option value="">General</option><option value="basic">Basic</option><option value="dev">Bilateral</option>
             <option value="limits">Limit</option><option value="pm">Symmetric</option><option value="ref">Reference</option>
@@ -647,7 +650,7 @@
       <details class="sec process-row" hidden open>
         <summary title="How the part is made, any process. It prints as a note on sheet 1">Process note</summary>
         <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made">
-        <div class="actions"><button data-suggest type="button"></button></div>
+        <div class="actions"><button data-steps type="button" title="Tick every step the part is made in">Pick steps…</button><button data-suggest type="button"></button></div>
         <p class="muted" data-why></p>
       </details>
       <details class="sec" id="s-notes" open>
@@ -670,7 +673,6 @@
       <details class="sec" id="sheet-metal" hidden open>
         <summary>Sheet metal</summary>
         <div id="sm-answers"></div>
-        <div id="sm-hardware"></div>
         <ul id="sm-problems" class="bad-list"></ul>
         <ul id="sm-accepted"></ul>
         <div class="actions"><button id="sm-ask" type="button" class="primary" hidden>Answer the open question</button></div>
@@ -807,6 +809,7 @@
     <label id="vault-type-row">Part type <select id="vault-part-type" title="Kept with the drawing"></select></label>
     <div class="process-row" title="How the part is made, any process. It prints as a note on sheet 1">
       <label>Process note <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made"></label>
+      <button data-steps type="button" title="Tick every step the part is made in">Pick steps…</button>
       <button data-suggest type="button"></button>
       <p class="muted" data-why></p>
     </div>

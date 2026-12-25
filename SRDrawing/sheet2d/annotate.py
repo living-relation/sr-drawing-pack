@@ -535,11 +535,7 @@ def hole_callout_lines(el, props=None, parts=None):
     if el.get('feature'):
         # Recognised from the model by the smart dimension tool (ADR-135): the ISO note of that hole.
         from .features import hole_note
-        from .pressin import callout
         lines = hole_note(el['feature'], shown_units(props), count, el, props, seen)
-        # a hole a press-in part goes in prints the maker's size and its tag (ADR-266), until the engineer types a tolerance
-        fixed = None if el.get('tol') or el.get('tols') else callout(props, el['feature'])
-        lines = [lead + fixed] if fixed else lines
     elif thread:
         from .ownsize import phrased, tol_of
         seen.append(('thread', 'Thread', False))

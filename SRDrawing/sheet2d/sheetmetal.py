@@ -11,10 +11,8 @@ The drawing keeps this in properties['sheet_metal']:
     notes    what the engineer typed over or added to the generated notes
     bend_ends a slanted bend line has both its ends placed; absent: a drawing from before ADR-266, as it was issued
     bend_names the flat pattern sheet as handbuilt-cad 8fd1bf9a4fb3 draws it (ADR-273, ADR-274); absent: a drawing from before, as it was issued
-    hardware the press-in parts the engineer picked, with the maker's numbers (sheet2d.pressin, rule 86b)
     unfolded the blank worked out from the bent model itself (vieweng.unfold, ADR-268): {'flat', 'radii', 'warnings'} or
              {'error'}; it is drawn when Fusion has no flat pattern, and compared with Fusion's when it has one
-    shown    with a press-in part: the flat pattern as the sheet last showed it and which face that is (sheet2d.flatface)
     accepted the shape limits the engineer accepted by name (rule 99): [{'check', 'where', 'by', 'date', 'reason'}]
 
 Everything printed (MATERIAL, the tolerance block, notes, the bend table, the numbered problems) is worked out from
@@ -30,7 +28,6 @@ import json
 import math
 
 from . import gauges as G
-from . import pressin as P
 from .features import num
 from .modelrule import same_numbers
 from .units import bent, degrees_text, shown_units, tight
@@ -76,7 +73,7 @@ def state(props):
 
 def _resolve(d, units):
     facts, answers, own = d['facts'], d.get('answers') or {}, d.get('unfolded') or {}
-    accepted, hardware = d.get('accepted') or [], d.get('hardware') or []
+    accepted = d.get('accepted') or []
     t_mm = float(facts['thickness'])
     material = G.material_from_name(facts.get('material'), facts.get('rule'))        # the model's own, never picked here (ADR-319)
     questions = [_material_question(facts)] if material is None else []
@@ -113,9 +110,9 @@ def _resolve(d, units):
     st = {'facts': facts, 'answers': answers, 'material': material, 'row': row, 't_mm': t_mm, 'cut': cut, 'k': k,
           'radius': radius if radius is not None else (row and row['ri_mm'] or 0.0), 'bends': bends, 'blank': blank,
           'questions': questions, 'mode': None, 'units': units, 'flat': flat, 'unfolded': own,
-          'from_model': bool(own.get('flat')) and not facts.get('flat'), 'hardware': P.rows(hardware, blank)}
+          'from_model': bool(own.get('flat')) and not facts.get('flat')}
     st['problems'], st['accepted'], st['lost'] = _split_accepted(
-        model_problems(st, units) + P.problems(st, _edge_dist) if row and blank else model_problems(st, units) if row else [], accepted)
+        model_problems(st, units) if row else [], accepted)
     st['face'] = _face(st) if blank else None
     if d.get('bend_names') and blank and st['face'] is None:
         side = _side_question(st, answers.get('flat_side'))
@@ -191,8 +188,8 @@ def _side_question(st, said):
     choices = [['same', 'The same side as the top view'], ['opposite', 'The opposite side'],
                ['unknown', 'Neither, or I cannot tell: print it as not confirmed']]
     return {'key': 'flat_side', 'answer': said if said in dict(choices) else None, 'suggest': None, 'choices': choices,
-            'text': 'Which side of the part does the flat pattern sheet show? Compare it with the top view. The bend directions%s '
-                    'are read from that side.' % (' and the press-in side' if st['hardware'] else '')}
+            'text': 'Which side of the part does the flat pattern sheet show? Compare it with the top view. The bend directions '
+                    'are read from that side.'}
 
 
 def answer(doc, key, value):
@@ -252,34 +249,6 @@ def set_facts(doc, facts):
     return True
 
 
-def set_hardware(doc, args):
-    """The engineer's press-in part for one hole size (rule 86b): see `pressin.pick`."""
-    d = data_of(doc.properties)
-    if d is None:
-        raise ValueError('this drawing is not a sheet metal part')
-    doc.properties[KEY] = dict(d, hardware=P.pick(state(doc.properties), d.get('hardware'), args))
-    follow_face(doc)
-
-
-def follow_face(doc):
-    """NEAR and FAR turn over when the flat pattern sheet now shows the other face of the part (ADR-270): Fusion's flat pattern
-    may look at the other face than the blank worked out from the model. A side nobody can tell is asked for again."""
-    from . import flatface
-    d = data_of(doc.properties)
-    if d is None or not (d.get('hardware') or d.get('shown')):
-        return
-    d = dict(d)
-    now, was = flatface.shown(d['facts'], d.get('unfolded')), d.pop('shown', None)
-    if not d.get('hardware'):
-        doc.properties[KEY] = d
-        return
-    if now and was and now != was:
-        over = flatface.turned(was, now)
-        if over is not False:
-            d['hardware'] = [dict(p, side=P.OTHER.get(p['side']) if over else None) for p in d['hardware']]
-    doc.properties[KEY] = dict(d, shown=now or was)
-
-
 def set_unfolded(doc, got):
     """Keep what `vieweng.unfold.unfold_step` made of the bent model. Laid flat again and different: new problems are asked
     about again, as in `set_facts`."""
@@ -330,8 +299,8 @@ def _check(p):
 
 
 def _acceptable(p):
-    """Only a shape limit at a place: never a bad angle, the sheet size, or a press-in part maker's own limit (rule 99)."""
-    return bool(p.get('where')) and not p.get('maker')
+    """Only a shape limit at a place: never a bad angle or the sheet size (rule 99)."""
+    return bool(p.get('where'))
 
 
 def _near(a, b):
@@ -372,10 +341,6 @@ def release_problems(props):
         why = st['unfolded'].get('error')
         return ['%s; in Fusion use Create Flat Pattern, then click Rebuild' % (
             'the bent model cannot be laid flat (%s)' % why if why else 'the model has no flat pattern')]
-    unsaid = [r for r in st['hardware'] if r['pts'] and not r['side']]
-    if unsaid:
-        return ['say which face %s is pressed into, as the flat pattern shows it: on the Sheet tab, pick Pressed into (asked again when a changed flat pattern may show the other face)' %
-                ', '.join(r['pn'] for r in unsaid)]
     if st['problems']:
         return ['the model fails %d sheet metal check(s) and this is %s; fix the model and click Rebuild, or accept each one as designed' % (
             len(st['problems']), 'an as-modeled drawing' if st['mode'] == 'override' else 'a draft')]
@@ -394,7 +359,7 @@ def summary(props, doc=None):
             'accepted': [{'text': accepted_text(p, st['units']), 'reason': p['reason'], 'check': _check(p),
                           'where': list(p['where']), 'lost': False} for p in st['accepted']] +
                         [dict(a, text='%s. ACCEPTED %s %s' % (a['check'], a['by'], a['date']), lost=True) for a in st['lost']],
-            'flat': bool(st['blank']), 'no_flat': st['unfolded'].get('error') or '', 'hardware': P.choices(st),
+            'flat': bool(st['blank']), 'no_flat': st['unfolded'].get('error') or '',
             'release': release_problems(props), 'notes': {w: note_rows(props, w, doc) for w in ('part', 'flat')}}
 
 
@@ -404,8 +369,6 @@ def warnings(props, doc=None):
         return []
     out = ['sheet metal: ' + p for p in release_problems(props)]
     lines = [problem_text(p, st['units']).lower() for p in st['problems']]
-    for r in st['hardware']:
-        lines = [t.replace(r['pn'].lower(), r['pn']) for t in lines]        # a part number is read as it is written
     out += ['sheet metal: ' + t for t in lines]
     out += ['sheet metal: the model changed, so this acceptance no longer counts: %s' % a['check'].lower() for a in st['lost']]
     row = st['row']
@@ -422,10 +385,8 @@ def warnings(props, doc=None):
             for w in ('part', 'flat') for r in note_rows(props, w, doc) if r.get('dropped')]
     if any(b['skew'] for b in st['bends']) and not st['bend_ends']:
         out.append('sheet metal: a bend line is not square to the blank; dimension it by hand')
-    out += ['sheet metal: %s is made for sheet no harder than HRB %g, and stainless 304 may be harder: check the sheet' % (r['pn'], r['max_hrb'])
-            for r in P.too_hard(st)]
     if side_unknown(st):
-        out.append('sheet metal: which side the flat pattern shows is not known, so its sheet names no side, no bend directions and no press-in sides; '
+        out.append('sheet metal: which side the flat pattern shows is not known, so its sheet names no side and no bend directions; '
                    'compare it with the top view and answer it on the Sheet tab')
     no_dir = [b['id'] for b in st['bends'] if not b['dir']]
     if st['named'] and no_dir:
@@ -500,7 +461,7 @@ def bend_note(st):
 
 
 def side_unknown(st):
-    """True when nothing on the sheet may say which side it shows, or anything read from that side (rules 80, 83 and 86b)."""
+    """True when nothing on the sheet may say which side it shows, or anything read from that side (rules 80 and 83)."""
     return bool(st['named'] and st['blank'] and st['face'] is None)
 
 
@@ -553,7 +514,7 @@ def origin_off(st):
 
 def _generated(st, where, doc=None):
     """[(key, text)]: the notes the drawing starts with, on sheet 1 ('part') or the flat pattern sheet ('flat')."""
-    out, tags = [], ', '.join(r['tag'] for r in st['hardware'])
+    out = []
     if where == 'flat':
         # a drawing issued before ADR-273 or ADR-271 keeps its words
         out.append(('cutting', 'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON %s GOVERN.' % (
@@ -569,11 +530,8 @@ def _generated(st, where, doc=None):
                 ' TO ZERO ON METAL USE THE CORNER AT X %s, Y %s.' % tuple(num(v, st['units']) for v in off['corner']) if off['corner'] else '')))
     elif st['bends']:
         out.append(('bends', bend_note(st) + ' FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.'))
-        out.append(('k', '%s ON THE FLAT PATTERN SHEET. K = %s; SHOP MAY USE ITS OWN BEND DEDUCTION.' % (
-            'FLAT PATTERN, BEND TABLE AND CLINCH HARDWARE (%s)' % tags if tags else 'FLAT PATTERN AND BEND TABLE',
-            ('%.2f' % st['k']).lstrip('0'))))
-    elif tags:
-        out.append(('hardware', 'CLINCH HARDWARE (%s) PER THE FLAT PATTERN SHEET.' % tags))
+        out.append(('k', 'FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = %s; SHOP MAY USE ITS OWN BEND DEDUCTION.' %
+                    ('%.2f' % st['k']).lstrip('0')))
     return out
 
 
