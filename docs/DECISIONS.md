@@ -2267,7 +2267,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-135's "one pick ... on an edge its length" and "Shift+click puts the text on a line"; BACKLOG
   2026-12-12 "angle dimensions".
 
-
 ## ADR-138: One SR Tools package: SR Export, SR BOM and SR Fastener join this repo; one install switches on all four (2026-12-14, Daniel)
 - Status: Accepted
 - Context: Daniel 2026-12-14: "Everything we use needs to be included in a single package so that my other engineers
@@ -2579,7 +2578,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     (Engineers only, like every command; not a drawing edit, so no undo).
 - Not built: the vault serving the logo to every PC (with the formats); a logo scanner for the font.
 - Tests: `tests/test_company_logo.py`.
-
 
 ## ADR-150: Block tolerance is one industry standard: ISO 2768-1 on metric drawings, the common inch rows on inch drawings (2026-12-17, Daniel)
 - Context: handbuilt-cad changed its drawing template on 2026-12-16 (its DECISIONS 2026-12-16, `drawing/dwg.py`
@@ -4133,7 +4131,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   winget, and the Python set-up; the first second-PC install must watch those three.
 - Reopen if: Fusion changes its add-in list file, or the setup file needs more than one run on a normal PC.
 
-
 ## ADR-227: No BOM row without a number; one automatic balloon per item; Checks lists a rounded corner no view draws (2026-12-23, Daniel in words; handbuilt-cad DRAWING-RULES 26, 54; amends ADR-134, ADR-182, ADR-218)
 - Status: accepted. The first is Daniel's rule of 2026-12-23; the other two were the BACKLOG items marked Next under ADR-218.
 - Context: Daniel, 2026-12-23: "Every part must have a part number and must be listed on bom. No exceptions. So a part number
@@ -5487,6 +5484,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: Fusion's own "Remove from shared part number" by script, which can act on the first file instead of the copy.
 - Tests: `tests/test_own_record.py`.
 - Reopen if: Autodesk gives every copied file a record of its own.
+
+## ADR-311: A shop file is made from the model in the same save; nothing sliced or nested goes to the vault (2026-12-24, Daniel; replaces the shop file parts of ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-166, ADR-261; follows ADR-127, ADR-151)
+- Context: engineers attached cut and print files by hand, any kind, also after the save, so nothing proved a file was of this model. Daniel: "A shop file is generated from the model
+  at the same time. It has to be. We won't save sliced files or nested files in the vault because those can change every run. We can't control files that change per batch".
+- Decision:
+  - Fusion writes the part's shop file in the same read as the STEP and the F3D: the DXF of a sheet metal flat pattern, the DXF of a plate cut square through, or the unsliced 3MF of a
+    printed part. Our engine still writes no DXF (ADR-127).
+  - The process note picks which one, once the engineer has filled it in or accepted the suggestion. Save to vault shows "Made with this save" or "Not needed"; the engineer can always change it. "Coming later" and "Add file" are gone.
+  - A part that is bent, cut or printed never goes without its file silently: the window says so in red, and so it does when the process note is empty.
+  - A needed file that is missing stops the save with the reason and what to do. So does a file changed after Fusion wrote it, or one from another model than the STEP.
+  - A plate with a countersink, a pocket or an engraving has no single outline. The engineer draws a sketch named "Cut file" in the model and Fusion writes that one. It goes before
+    every other source, also a flat pattern. A sketch that lost its link to the model is refused.
+  - A plate's outline needs a sketch, which Fusion takes back at once inside a transaction (tried in work Fusion 2026-12-24: design, timeline and Undo unchanged). It is always the side seen from
+    the top, the front or the right. DXF and 3MF are in the design's own units, and say so.
+  - G-code, sliced 3MF, nests, laser jobs and NC programs stay at the machine (ADR-151).
+  - The vault keeps a shop file as long as the shape stays the same, but goes by the exact STEP file for the rev letter: a part swapped for another number of the same shape changes what is
+    built, not what is cut. SR Drawing sends the released STEP again when shape and names are the same (ADR-191), so a drawing-only change keeps its letter.
+  - An apostrophe in a comment of a STEP file no longer hides the geometry behind it from the fingerprint. sparkCAD reads it the same way.
+  - The hand-over record keeps its words (`attached`, `none`), so today's sparkCAD reads it.
+- Rejected: attaching by hand with a check (a DXF does not say which model it came from); guessing an outline for a plate with a pocket (it would leave something out); a window to
+  pick a sketch (a name does it without a new button, ADR-072).
+- Tests: `tests/test_shop_files.py`, `tests/test_same_model_keeps_letter.py`.
+- Reopen if: a machine needs another file Fusion can write from the model.
 
 ## ADR-316: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
 - Context: Daniel, on the welded frame of a real machine: "Parts of each tube leg and member need own part files". A leg there had a
