@@ -484,6 +484,14 @@ def bend_radii(props):
     return [v for r in inside if r for v in (float(r), float(r) + st['t_mm'])]
 
 
+def own_callouts(props):
+    """The inside radii that get a callout on the formed views: none when the bend note gives every bend the one radius, else each
+    of them. The outside one follows from the thickness, so it never gets one (handbuilt-cad DRAWING-RULES 78, ADR-327)."""
+    inside = sorted(set(bend_radii(props)[::2]))
+    u = bent(state(props)['units']) if inside else None
+    return inside if len({num(r, u, kind='rad') for r in inside}) > 1 else []
+
+
 def bend_note(st):
     u = bent(st['units'])     # the radius as modeled (rule 83, ADR-295)
     angs = sorted({degrees_text(b['angle']) for b in st['bends']})
