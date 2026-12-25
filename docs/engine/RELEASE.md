@@ -46,8 +46,8 @@ made and what the server installs. Every tag waits for Daniel's yes to that vers
 | `version` | `{"command": "version"}` | `version`, `tag` (null for -dev), `dev`, `handover_schema_version`, `commands`, `ocp` |
 | `reexport` | `{"command": "reexport", "drawing": "<x>.srdrawing", "out_folder": "<dir>", "title": {"rev": "B", "approved": "DG", "approved_date": "2026-12-09"}, "draft": false}` | `drawing`, `pdf`, `pages`, `missing_glyphs`, `engine_version` |
 
-`reexport` fills only the title fields the vault stamps (`rev`, `approved`, `approved_date`, `date`, `drawn`,
-`drawn_date`), then writes the drawing file and the PDF. The engine writes no DXF (ADR-127): a request with `"dxf"` set is refused. Release stamping does not use it (ADR-126).
+`reexport` fills only the title fields the vault stamps (`rev`, `approved`, `approved_date`, `drawn`; DATE prints
+`approved_date`, ADR-306), then writes the drawing file and the PDF. The engine writes no DXF (ADR-127): a request with `"dxf"` set is refused. Release stamping does not use it (ADR-126).
 Later commands: `apply` (ADR-094 chat edits), `redraw` (a changed model).
 
 ## Hardware name rule

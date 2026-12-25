@@ -211,7 +211,7 @@ def run_exports(folder, doc_name, rows, blocked, csv=True, xlsx=True, columns=No
     base = os.path.join(folder, safe_name(doc_name) + '_BOM')
     out = []
     if csv:
-        with open(base + '.csv', 'w', encoding='utf-8-sig', newline='') as f:
+        with open(base + '.csv', 'w', encoding='utf-8', newline='') as f:
             f.write(core.to_csv(rows, columns))
         out.append(base + '.csv')
     if xlsx:

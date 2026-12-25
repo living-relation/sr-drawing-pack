@@ -119,7 +119,7 @@ def test_two_holes_tapped_toward_each_other_keep_their_own_thread(tmp_path, heig
     step = str(tmp_path / 'tapped.step')
     tp.write_step(step, [(BRepAlgoAPI_Fuse(half, turned(half, (1, 0, 0), 180)).Shape(), 'tapped')])
     got = model_features(step)
-    want = ['M6x1 - 6H ↧ %.1f / ⌀4.92 ↧ 12.0' % h['thread']['length'] for h in got['holes']]
+    want = ['THREAD ⌀6.0 X 1 PITCH ↧ %.1f / ⌀4.92 ↧ 12.0' % h['thread']['length'] for h in got['holes']]
     assert len(got['holes']) == 2 and not any(h['through'] or h['thread']['through'] for h in got['holes'])
     assert [seen(got, 'top'), seen(got, 'bottom')] == [[w] for w in want]
 

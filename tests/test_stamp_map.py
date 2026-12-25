@@ -33,11 +33,12 @@ def test_one_page_per_sheet_with_the_page_size_in_points():
 
 def test_sheet_one_has_rev_and_approved_and_the_continuation_sheet_only_rev():
     sm = stamp_map(_doc(2))
-    assert set(sm['pages'][0]['fields']) == {'rev', 'approved'}
+    assert set(sm['pages'][0]['fields']) == {'rev', 'approved', 'date', 'drawn'}
+    assert sm['pages'][0]['fields']['date']['format'] == 'yyyy-mm-dd'
     assert set(sm['pages'][1]['fields']) == {'rev'}
 
 
-def test_the_three_boxes_are_empty_in_the_pdf_content_before_release():
+def test_the_boxes_are_empty_in_the_pdf_content_before_release():
     doc = _doc(2)
     sm = stamp_map(doc)
     sheets = render_sheets(doc)
@@ -69,7 +70,10 @@ def test_a_field_already_filled_is_not_blank():
     doc.properties['approved'] = 'RB'
     doc.properties['approved_date'] = '2026-12-08'
     fields = stamp_map(doc)['pages'][0]['fields']
-    assert fields['rev']['blank'] is False and fields['approved']['blank'] is False
+    assert fields['rev']['blank'] is False and fields['approved']['blank'] is False and fields['date']['blank'] is False
+    assert fields['drawn']['blank'] is True
+    doc.properties['drawn'] = 'DG'
+    assert stamp_map(doc)['pages'][0]['fields']['drawn']['blank'] is False
 
 
 def test_a_company_format_with_moved_boxes_moves_the_map_and_a_format_without_them_gives_none():
@@ -81,6 +85,6 @@ def test_a_company_format_with_moved_boxes_moves_the_map_and_a_format_without_th
     sm = stamp_map(DrawingDocument.from_dict(attach_template(doc.to_dict(), tpl)))
     base = stamp_map(doc)['pages'][0]['fields']['rev']['box'][0]
     assert abs(sm['pages'][0]['fields']['rev']['box'][0] - base - 5 * MM) < 0.01
-    bare = dict(tpl, boxes=[b for b in tpl['boxes'] if b['field'] not in ('rev', 'approved')])
+    bare = dict(tpl, boxes=[b for b in tpl['boxes'] if b['field'] not in ('rev', 'approved', 'date', 'drawn')])
     none = stamp_map(DrawingDocument.from_dict(attach_template(doc.to_dict(), bare)))
     assert none['pages'][0]['fields'] == {}

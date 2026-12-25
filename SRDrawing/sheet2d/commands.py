@@ -42,7 +42,7 @@ from .revs import (
     write_revlog,
 )
 from .settings import check_initials
-from .annotate import VIEW_KINDS, hole_callout_lines, hole_note_text, normalize_hole_tol, normalize_tol
+from .annotate import VIEW_KINDS, hole_callout_lines, normalize_tol
 from .annotate import view_caption as caption_lines
 from .annotate import block_text, block_tiers, normalize_tiers, scale_value
 from .detail import next_letter, normalize_detail
@@ -123,11 +123,10 @@ COMMAND_DOCS = {
     'split_table': 'Split a BOM piece above or below a row. The new piece keeps its header and can be moved.',
     'merge_tables': 'Merge a split piece back into the piece before it.',
     'select_bom_row': 'A BOM row\'s thumbnail and the balloons and views to highlight for it.',
-    'set_hole_tolerance': 'Set the size and position tolerance for every hole in the file, and where it is called out.',
     'place_dimension': 'Place or move a linear dimension. Optional tol (pm, dev, limits, basic, ref); none uses the general tolerance.',
     'move_dimension': 'Move a dimension or change its tolerance. id is required.',
     'delete_dimension': 'Delete a dimension. Missing id is a no-op.',
-    'place_hole_callout': 'Place or move a hole callout (count, dia or thread, tap drill, depth). Uses the hole tolerance.',
+    'place_hole_callout': 'Place or move a hole callout (count, dia or thread, tap drill, depth).',
     'move_hole_callout': 'Move or change a hole callout. id is required.',
     'delete_hole_callout': 'Delete a hole callout. Missing id is a no-op.',
     'sheet_marks': 'Balloons and note flags on one sheet, with the numbers they show now.',
@@ -138,7 +137,7 @@ COMMAND_DOCS = {
     'set_arc_condition': 'Where a distance dimension meets a circle or arc (ADR-137, SOLIDWORKS arc condition): id, end p1 or p2, cond center, min (near side) or max (far side).',
     'snap_at': 'What a smart-dimension click at x, y would pick (sheet mm), what it is recognised as and whether one pick is enough (alone). Changes nothing.',
     'place_center_mark': 'Put a center mark (a small cross) on the circle or arc at x, y of a view.',
-    'set_dimension_tol': 'A dimension\'s or plain hole callout\'s own tolerance (ADR-146, ADR-190): tol null for the general tolerance, or {kind: pm (value), dev (plus, minus), limits (plus, minus or upper, lower), basic, ref, fit (cls like H7, g6 or H7/g6; show fit, fit_tol or tol_only; upper and lower signed deviations, typed)}; optional decimals.',
+    'set_dimension_tol': 'The engineer\'s own tolerance on a dimension or a hole callout (ADR-146, ADR-295), part for one number of a callout: tol null for the general tolerance, or {kind: pm (value), dev (plus, minus), limits (plus, minus or upper, lower), basic, ref, fit (cls like H7, g6 or H7/g6; show fit, fit_tol or tol_only; upper and lower signed deviations, typed)}; optional decimals.',
     'place_bolt_circle': 'Bolt circle centerline (ADR-145): picks, 3 or more sheet points [{x, y}] on holes of one view; a chain circle through their centres, a centre cross and a radial chain line through each hole. Follows the view.',
     'delete_bolt_circle': 'Delete a bolt circle centerline. Args: id.',
     'delete_center_mark': 'Delete a center mark. Missing id is a no-op.',
@@ -356,9 +355,7 @@ def _cmd_title_block(doc, args):
         'size_label': info.get('size_label') or '',
         'tol_block': info.get('tol') or '',
         'sheet': '%d OF %d' % (index + 1, len(doc.sheets)),
-        'date': info.get('date') or '',
         'drawn': info.get('drawn') or '',
-        'drawn_date': info.get('drawn_date') or '',
         'approved': info.get('approved') or '',
         'approved_date': info.get('approved_date') or '',
         'source': info.get('source') or '',
@@ -1438,14 +1435,6 @@ def _cmd_set_view_preset(doc, args):
             'scale': doc.properties.get('new_view_scale') or '', 'engine': engine.name, 'mode': mode, 'note': note}
 
 
-def _cmd_set_hole_tolerance(doc, args):
-    if args.get('clear'):
-        doc.hole_tol = None
-    else:
-        doc.hole_tol = normalize_hole_tol(args, doc.hole_tol)
-    return {'hole_tol': doc.hole_tol, 'note': hole_note_text(doc.hole_tol, doc.properties)}
-
-
 def _owner_sheet(doc, args):
     existing_sheet, existing = find_element(doc, args.get('id')) if args.get('id') else (None, None)
     sheet_id = args.get('sheet') or (existing_sheet.get('id') if existing_sheet else None)
@@ -1454,8 +1443,27 @@ def _owner_sheet(doc, args):
     return sheet_id, existing
 
 
+def _no_size_on_3d(doc, sheet_id, args, existing, *points):
+    """A new size, or one given new points, is refused on a view that looks along no model axis (ADR-302). The text of a
+    size an older drawing has there can still be moved."""
+    from .anchors import NO_SIZE, is_pictorial, view_at, view_place, views_of
+    if args.get('free') or (existing is not None and 'view' not in args and not any(f in args for p in points for f in p)):
+        return
+    views = views_of(doc)
+    hits = [views[args['view']]] if args.get('view') in views else []
+    if not hits:
+        _i, sheet = sheet_by_id(doc, sheet_id)
+        at = [[float(args[f] if args.get(f) is not None else (existing or {}).get(f, 1e9)) for f in p] for p in points]
+        hits = [(sheet, el) for el in (view_at(doc, sheet, x, y, margin=0.5) for x, y in at) if el is not None]
+    for sheet, el in hits:
+        place = view_place(doc, sheet, el)
+        if place is not None and is_pictorial(place):
+            raise ValueError(NO_SIZE)
+
+
 def _cmd_place_dimension(doc, args):
     sheet_id, existing = _owner_sheet(doc, args)
+    _no_size_on_3d(doc, sheet_id, args, existing, ('x1', 'y1'), ('x2', 'y2'))
     fields = _num_fields(args, ('x1', 'y1', 'x2', 'y2', 'offset', 'tx', 'ty'))
     if 'orient' in args and args['orient'] is not None:
         if args['orient'] not in ('h', 'v', 'aligned'):
@@ -1466,10 +1474,6 @@ def _cmd_place_dimension(doc, args):
             fields[key] = args[key]
     if 'decimals' in args:
         fields['decimals'] = None if args['decimals'] is None else int(args['decimals'])
-    if 'role' in args:
-        if args['role'] not in (None, 'hole_position', 'hole_size'):
-            raise ValueError("role must be null, 'hole_position' or 'hole_size'")
-        fields['role'] = args['role']
     if 'tol' in args:
         fields['tol'] = normalize_tol(args['tol'])
     if args.get('alt_units') is not None:
@@ -1515,6 +1519,7 @@ def _cmd_delete_dimension(doc, args):
 
 def _cmd_place_hole(doc, args):
     sheet_id, existing = _owner_sheet(doc, args)
+    _no_size_on_3d(doc, sheet_id, args, existing, ('ax', 'ay'))
     fields = _num_fields(args, ('x', 'y', 'ax', 'ay'))
     for key in ('dia', 'thread', 'tap_drill', 'depth', 'thread_depth', 'drill_depth', 'extra', 'view'):
         if key in args:
@@ -1523,14 +1528,12 @@ def _cmd_place_hole(doc, args):
         fields['count'] = int(args['count'] or 1)
     if 'tol' in args:
         fields['tol'] = normalize_tol(args['tol'])
-    if 'position_tol_off' in args:
-        fields['position_tol_off'] = bool(args['position_tol_off'])
     if existing is None and not (fields.get('dia') not in (None, '') or fields.get('thread')):
         raise ValueError('dia or thread is required')
     el = _upsert(doc, sheet_id, 'hole', args.get('id'), fields, ('x', 'y', 'ax', 'ay'))
     owner, _el = find_element(doc, el['id'])
     _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
-    return {'id': el['id'], 'lines': hole_callout_lines(el, doc.hole_tol, doc.properties)}
+    return {'id': el['id'], 'lines': hole_callout_lines(el, doc.properties)}
 
 
 def _cmd_move_hole(doc, args):
@@ -2056,7 +2059,6 @@ COMMANDS = {
     'split_table': _cmd_split_table,
     'merge_tables': _cmd_merge_tables,
     'select_bom_row': _cmd_select_row,
-    'set_hole_tolerance': _cmd_set_hole_tolerance,
     'place_dimension': _cmd_place_dimension,
     'move_dimension': _cmd_move_dimension,
     'delete_dimension': _cmd_delete_dimension,
@@ -2163,7 +2165,6 @@ set_tolerance_tiers = _bind('set_tolerance_tiers')
 split_table = _bind('split_table')
 merge_tables = _bind('merge_tables')
 select_bom_row = _bind('select_bom_row')
-set_hole_tolerance = _bind('set_hole_tolerance')
 place_dimension = _bind('place_dimension')
 move_dimension = _bind('move_dimension')
 delete_dimension = _bind('delete_dimension')

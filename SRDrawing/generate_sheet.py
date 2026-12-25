@@ -185,6 +185,9 @@ def build_drawing(out_dir, wait=None):
         if holes:
             from sheet2d.tapsymbol import mark_open
             mark_open(doc['properties'], holes())       # which end a thread starts from, and what stands in front (ADR-245)
+    if part and occurrences.get('typed_sizes'):
+        from sheet2d.units import typed_rows
+        doc.setdefault('properties', {})['typed_sizes'] = typed_rows(occurrences['typed_sizes'])     # ADR-295
     # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
@@ -236,6 +239,9 @@ def build_drawing(out_dir, wait=None):
     if occurrences.get('tapped_error'):
         note_problem(out_dir, 'The threads of tapped holes could not be read from Fusion (%s): check every hole callout.'
                      % occurrences['tapped_error'])
+    if part and occurrences.get('typed_error'):
+        note_problem(out_dir, 'The decimals typed in Fusion could not be read (%s): check the decimals of every size.'
+                     % occurrences['typed_error'])
     lost = (occurrences.get('tapped') or {}).get('missed')
     if part and lost:
         note_problem(out_dir, '%d tapped hole feature%s in Fusion could not be found on the part: check the hole callouts.'
@@ -269,18 +275,13 @@ def is_part_drawing(rows, records=None):
     return len(rows) == 1 and float(rows[0].get('qty') or 1) <= 1
 
 
-def sign_drawn(doc, today=None, initials=None):
-    """DRAWN is filled when the drawing is made: the engineer's initials and today's date (Daniel 2026-12-12: the
-    whole title block is filled at save except REV, APPROVED BY and its date, which the vault stamps at release;
-    ADR-121). The initials come from the engineer's drawing-initials setting (ADR-082's offline fallback until the
-    add-in reads them from the IAP login); none set leaves DRAWN blank and the drawing check says so. The date is
-    today's either way (the DATE box, ADR-209)."""
-    import datetime
+def sign_drawn(doc, initials=None):
+    """DRAWN BY is filled when the drawing is made: the engineer's initials (Daniel 2026-12-12: the whole title block is
+    filled at save except REV, APPROVED BY and DATE, which the vault stamps at approval; ADR-121, ADR-306). The initials
+    come from the engineer's drawing-initials setting (ADR-082's offline fallback until the add-in reads them from the
+    IAP login); none set leaves DRAWN BY blank, and Save to vault asks for them."""
     from sheet2d.settings import bad_initials, read_initials
     who = (initials if initials is not None else read_initials()).strip().upper()
-    if not (doc.get('properties') or {}).get('drawn_date'):
-        when = today or datetime.date.today().isoformat()
-        doc = execute(doc, 'set_title', {'field': 'drawn_date', 'value': when})['document']
     if not who or bad_initials(who):
         return doc
     return execute(doc, 'set_title', {'field': 'drawn', 'value': who})['document']
