@@ -100,5 +100,5 @@ def material_warning(record, printed):
     material = ((record or {}).get('material') or '').strip()
     if printed and METAL.search(material):
         return ('The model\'s material is %s, and the title block prints it. If the part is printed, set the material '
-                'in Fusion and click SR Drawing again.' % material)
+                'in Fusion and click Rebuild.' % material)
     return ''

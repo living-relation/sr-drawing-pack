@@ -134,7 +134,7 @@ def lift_parts(recs, around):
     hold: 'Lid (1):1+Lid:1' becomes 'Lid:1', so the part counts at the level the outer one stood."""
     outer = sorted((p for cid in around for p in recs.pop(cid, {}).get('occurrences') or []), key=len, reverse=True)
     for path in outer:
-        above = path.rpartition('+')[0]
+        above = (re.match(r'(.*:\d+)\+', path) or ('', ''))[1]        # a '+' inside a name is part of the name
         for rec in recs.values():
             rec['occurrences'] = [(above + '+' if above else '') + p[len(path) + 1:] if p.startswith(path + '+') else p
                                   for p in rec['occurrences']]

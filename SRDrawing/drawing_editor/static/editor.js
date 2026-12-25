@@ -31,6 +31,7 @@ function post(command, args) {
 }
 
 function run(command, args, after, failed) {
+  if (command !== 'explode_plan' && command !== 'replan_exploded') rb.keep = null;    // not the engineer's doing
   queue = queue.then(function () {
     return post(command, args).then(function (next) {
       load(next);
@@ -91,6 +92,8 @@ function load(next) {
   if (signin()) return;
   toolsLetGo(moved);
   draw();
+  rebuildState();
+  if (vw.report) { var report = vw.report; vw.report = null; viewsUpdated(report); }
 }
 
 // A tool ends when the sheet its clicks were made on is no longer shown, or its view is gone (undo, delete).
@@ -315,8 +318,7 @@ function drawingBadge(g, f, H) {
 function viewsWaiting() {
   clearTimeout(vw.timer);
   var d = scene.drawing;
-  $('update-views').disabled = !!(d && d.updating);
-  if (vw.updating && d && !d.updating) viewsUpdated(d.report);
+  if (vw.updating && d && !d.updating) vw.report = d.report || {};
   vw.updating = !!(d && d.updating);
   if (!d || !(d.waiting.length || d.now || d.updating)) return;
   vw.version = d.version;
@@ -575,7 +577,7 @@ function badge(name, n) {
   b.textContent = n > 99 ? '99+' : n;
 }
 
-// Update views is offered: the model changed, or an older version drew the views (ADR-264).
+// Rebuild is due: the model changed, or an older version drew the views (ADR-264, ADR-298).
 function toUpdate() { return !!(scene.model_changed || scene.views_old); }
 
 function sidebar() {
@@ -776,7 +778,12 @@ function exPlan(box) {
   worker.onmessage = function (m) {
     worker.terminate();
     URL.revokeObjectURL(url);
+    planned(m);
+  };
+  function planned(m) {
+    if (scene.drawing && scene.drawing.updating) { setTimeout(function () { planned(m); }, 700); return; }     // a Rebuild draws the views
     ex.planning = false;
+    ex.replanned = false;
     if (m.data.error) { ex.error = m.data.error; run('explode_plan', {error: m.data.error}); return; }
     run('explode_plan', {plan: m.data.plan}, function (made) {
       if (made && made.added) say('Exploded view added on ' + made.added + '.');
@@ -791,7 +798,7 @@ function exPlan(box) {
         });
       }
     });
-  };
+  }
   worker.postMessage({planner: location.origin + '/explode-planner.js', copy: location.origin + '/api/explode/copy.glb',
                       hardware: box.hardware || []});
   explodedViews();
@@ -1819,7 +1826,7 @@ function openVault() {
     vaultShop();
     vaultBought();
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
-      'Fix it in Fusion, save the design, then click SR Drawing again.') + '\n' + v.blocked.slice(0, 5).join('\n') +
+      v.fix_in_fusion ? 'Fix it in Fusion, save the design, then click Rebuild.' : '') + '\n' + v.blocked.slice(0, 5).join('\n') +
       (v.blocked.length > 5 ? '\nThe rest is in the Checks tab' : '') : '', true);
     vaultBusy(false);
     vaultOpen(v.checkout.url);
@@ -1896,7 +1903,7 @@ function sheetMetal() {
   }).join('');
   $('sm-problems').innerHTML = smProblems(s.problems) +
     (s.flat ? '' : '<li>' + (s.no_flat ? 'The bent model cannot be laid flat: ' + esc(s.no_flat) + '.' : 'No flat pattern in the model.') +
-      ' In Fusion choose Create Flat Pattern, save, and click SR Drawing again.</li>');
+      ' In Fusion choose Create Flat Pattern, then click Rebuild.</li>');
   $('sm-ask').hidden = !s.open;
   if (!$('sm-notes').contains(document.activeElement)) smNotes(s.notes);
   var mark = scene.file.path + '|' + s.open + '|' + s.problems.join('|');
@@ -2017,7 +2024,7 @@ function smAnswer(key, value) {
   }
   run('sheet_metal', {key: key, value: value || null}, function () {
     if (vaultNext) { smAskOrSave(); return; }
-    if (key === 'mode' && value === 'fix') say('Fix the model in Fusion, save, then click SR Drawing again.');
+    if (key === 'mode' && value === 'fix') say('Fix the model in Fusion, then click Rebuild.');
   });
 }
 
@@ -2115,6 +2122,7 @@ function status() {
   vaultPanel();
   if (sd || bc || sec || det || noteTool || exDraw || balMode || revTool || rtState) return;   // keep the tool's prompt
   if (scene.result && (scene.result.path || scene.result.paths || scene.result.vault)) return;   // keep the message
+  if (rb.keep) { rebuildTells(rb.keep.html, rb.keep.bad); return; }
   say(bar.indicator ? bar.open + (bar.open === 1 ? ' suggestion open' : ' suggestions open') : 'Ready.');
 }
 
@@ -2300,6 +2308,7 @@ document.addEventListener('keydown', function (e) {
   if (scene && scene.locked) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); run('undo'); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !typing && !(e.target && e.target.isContentEditable)) { e.preventDefault(); rebuild(); return; }     // as in SOLIDWORKS
   if (typing || !scene || scene.locked) return;
   if (e.key === 'Escape' && sd) { sdEscape(); return; }
   if (bc && e.key === 'Escape') { if (bc.picks.length) { bc.picks.pop(); bcDraw(); bcSay(); } else { bcStop(); say(''); } return; }
@@ -2720,20 +2729,71 @@ function dimArcEnds(dim) {
 }
 
 $('smart-dim').addEventListener('click', function () { if (sd) { sdStop(); say(''); } else sdStart(); });
-$('update-views').addEventListener('click', function () {
-  say('Drawing the views again from the model…');
-  run('update_views', {}, function (r) {
-    if (r && r.started) { say('Drawing every view again from the model. You can look around meanwhile.'); return; }
-    viewsUpdated(r);
-  });
-});
+
+// ---- Rebuild (ADR-298): SR Tools in Fusion reads the model again, then the drawing takes it. The page stays free.
+var rb = {timer: null, count: null, said: '', keep: null};     // keep: what it said last, until the next command
+
+function rebuild() {
+  if ($('rebuild').disabled) return;
+  $('rebuild').disabled = true;
+  rb.said = '';
+  say('Rebuild: asking Fusion…');
+  run('rebuild', {}, null, rebuildState);
+}
+$('rebuild').addEventListener('click', rebuild);
+
+function rebuildState() {
+  clearTimeout(rb.timer);
+  var r = scene.rebuild;
+  if (!r) return;
+  var drawing = !!(scene.drawing && scene.drawing.updating), b = $('rebuild');
+  b.disabled = !!r.now || drawing;
+  b.classList.toggle('busy', b.disabled);
+  b.classList.toggle('due', !b.disabled && toUpdate());
+  if (rb.count !== null && r.count !== rb.count) rebuildEnded(r.report || {}, drawing);
+  rb.count = r.count;
+  if (r.now) { rebuildSays(r.now); rb.timer = setTimeout(rebuildAsk, 700); }
+}
+
+function rebuildSays(text) {
+  if (!$('status').classList.contains('bad')) say('Rebuild: ' + esc(text) + '…');
+}
+
+function rebuildAsk() {
+  fetch('/api/drawing').then(function (r) { return r.json(); }).then(function (got) {
+    var r = got.rebuild;
+    if (r.count === rb.count && r.now) {
+      rebuildSays(r.now);
+      rb.timer = setTimeout(rebuildAsk, 700);
+      return;
+    }
+    if (drag || exDraw) { rb.timer = setTimeout(rebuildAsk, 700); return; }
+    queue = queue.then(function () {
+      return fetch('/api/scene').then(function (r) { return r.json(); }).then(load);
+    }).catch(function () { rb.timer = setTimeout(rebuildAsk, 2000); });
+  }).catch(function () { rb.timer = setTimeout(rebuildAsk, 2000); });
+}
+
+function rebuildTells(html, bad) {
+  rb.keep = {html: html, bad: bad};
+  say(html);
+  if (bad) $('status').className = 'bad';
+}
+
+function rebuildEnded(report, drawing) {
+  if (report.problem) rebuildTells(esc(report.problem), true);
+  else if (drawing) { rb.said = report.said ? esc(report.said) + ' ' : ''; rebuildTells(rb.said + 'Drawing the views again…'); }
+  else rebuildTells(esc(report.said || 'The views are drawn again.'));      // never empty: say('') asks for the kept words again
+}
 
 function viewsUpdated(r) {
-  if (r && r.error) { showError(new Error('The views were not updated: ' + r.error)); return; }
-    var lost = (scene.dimensions || []).concat(scene.callouts || []).filter(function (d) { return d.lost; });
-    say('Views updated: ' + ((r && r.redrawn) || []).length + ' drawn again. ' +
-        (lost.length ? lost.length + ' note(s) lost their model edge and are marked in orange.' : 'Every note found its edge again.') +
-        (((r && r.waiting) || []).length ? ' Exploded views are planned again from the model.' : ''));
+  var said = rb.said;
+  rb.said = '';
+  if (r.error) { rebuildTells('The views were not updated: ' + esc(r.error), true); return; }
+  var lost = r.lost || [];
+  rebuildTells(said + 'Views drawn again: ' + (r.redrawn || []).length + '. ' +
+      (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note found its edge again.') +
+      ((r.waiting || []).length ? ' Exploded views are planned again from the model.' : ''));
 }
 $('dim-alt').addEventListener('change', function () { dimUnits('alt_units', $('dim-alt').value); });
 $('dim-dec').addEventListener('change', function () { dimUnits('decimals', $('dim-dec').value); });
@@ -2865,7 +2925,7 @@ function secStart(mode, parentId, editId) {
   if (exDraw) exStopDraw();
   if (balMode) balStop();
   if (det) detStop();
-  if (!scene.model) { showError(new Error('A section is cut from the model: open the design in Fusion and click SR Drawing to edit it with the model.')); return; }
+  if (!scene.model) { showError(new Error('A section is cut from the model: open the design in Fusion, then click Rebuild.')); return; }
   sec = {mode: mode, parent: parentId, pts: [], hover: null, snap: null, phase: 'cut', at: null, flip: false,
          edit: editId || null, ctrl: false};
   var svg = $('sheet').querySelector('svg');
