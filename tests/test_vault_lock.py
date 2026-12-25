@@ -296,7 +296,7 @@ def test_a_copy_is_its_own_model_once_it_has_its_number():
     assert lf.is_copy(copy)                             # no number was given yet
     copy.rootComponent.partNumber = 'PRT-0050'
     lf.settle(copy)
-    assert not lf.is_copy(copy) and lf.file_note(copy) == {'file': 'urn:two', 'number': 'PRT-0050', 'ok': False}
+    assert not lf.is_copy(copy) and lf.file_note(copy) == {'file': 'urn:two', 'number': 'PRT-0050', 'ok': False, 'replaces': ''}
 
 
 @pytest.mark.parametrize('yes', [True, False])
@@ -306,6 +306,19 @@ def test_the_engineer_says_whether_a_new_file_takes_the_items_place(yes):
     lock._yes = lambda _text: yes
     lock.sort_out_copy(design)
     assert lf.is_copy(design) is not yes and lf.file_note(design)['ok'] is yes
+    assert lf.file_note(design)['replaces'] == ('urn:one' if yes else '')      # sent with the save (ADR-325)
+
+
+@pytest.mark.parametrize('noted, asked', [('urn:one', 0), ('1', 1), ('urn:other', 1)])
+def test_a_yes_counts_only_for_the_file_it_was_said_about(noted, asked):
+    design = Design(file='urn:two', vault_file='urn:two', vault_number='PRT-0034', vault_file_ok=noted)
+    lock, said = make(design, {'PRT-0034': dict(MINE, fusion_file='urn:one')}), []
+    lock._yes = lambda text: said.append(text) or True
+    lock.sort_out_copy(design)
+    assert len(said) == asked and lf.file_note(design)['replaces'] == 'urn:one' and not lf.is_copy(design)
+    notmine = Design(file='urn:two', vault_file='urn:two', vault_number='PRT-0034', vault_file_ok='1')
+    make(notmine, {'PRT-0034': dict(RELEASED, fusion_file='urn:one')}).sort_out_copy(notmine)
+    assert not lf.is_copy(notmine)          # nobody could be asked, so it never becomes a copy with a new number
 
 
 class LockedSide(Side):

@@ -157,14 +157,17 @@ class Lock(object):
             return
         self.ask_now(number)
         state = self.states.get(number)[0] or {}
+        saved, here, note = state.get('fusion_file') or '', lifecycle_fusion.file_id(design), lifecycle_fusion.file_note(design)
         if not copy:
-            if not self._other_file(design, state) or lifecycle_fusion.file_note(design)['ok']:
+            if not (saved and here and saved != here):
                 return
-            lifecycle_fusion.stamp(design, number, file=state['fusion_file'])
+            if note['ok'] and (note['replaces'] == saved or not state.get('mine')):
+                return          # said before, for the file sparkCAD still has; else it is asked once more (ADR-325)
+            lifecycle_fusion.stamp(design, number, file=saved)
         if state.get('mine') and self._yes(
                 'This file is not the one %s was saved from.\n\nYes: this file takes its place and stays %s.\n'
                 'No: this is a different part and gets its own number.' % (number, number)):
-            lifecycle_fusion.stamp(design, number, replaces=True)
+            lifecycle_fusion.stamp(design, number, replaces=saved or True)
 
     # ---- Fusion's events ----
     def came_up(self):

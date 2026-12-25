@@ -9,6 +9,9 @@ from srdp_lifecycle import flow
 from test_drawing_job import Side
 
 
+GIVEN = 'ASY-0001', 'PRT-0001', 'SUB-0001', 'PRT-0002'
+
+
 class SplitSide(Side):
     """The bracket lives inside the frame's file until it is split; the arm holds a pin."""
     slow = 0            # how many times Fusion says "still saving"
@@ -48,7 +51,7 @@ class SplitSide(Side):
 
 
 def _to_question(tmp_path, side=None):
-    side = side or SplitSide(tmp_path, client=FakeVault(str(tmp_path / 'vault')))
+    side = side or SplitSide(tmp_path, client=FakeVault(str(tmp_path / 'vault'), GIVEN))
     work, state = str(tmp_path / 'work'), drawing_job.fresh_state()
     while state['phase'] not in ('split_ask', 'done'):
         state = drawing_job.step(state, work, side)
@@ -142,10 +145,10 @@ def test_a_swap_that_breaks_is_said_and_stops_the_split(tmp_path):
 
 
 def test_nothing_is_asked_on_a_model_that_is_not_checked_out_or_never_saved(tmp_path):
-    side = SplitSide(tmp_path, client=FakeVault(str(tmp_path / 'vault')))
+    side = SplitSide(tmp_path, client=FakeVault(str(tmp_path / 'vault'), GIVEN))
     side.is_locked = 'PRT-0001 is not checked out to you.'
     assert _to_question(tmp_path, side)[2]['phase'] == 'done'
-    side = SplitSide(tmp_path, client=FakeVault(str(tmp_path / 'vault2')))
+    side = SplitSide(tmp_path, client=FakeVault(str(tmp_path / 'vault2'), GIVEN))
     side.saved_as = ''
     assert _to_question(tmp_path / 'b', side)[2]['phase'] == 'done'
 
@@ -331,7 +334,7 @@ class KeepSide(SplitSide):
 
 
 def _kept(tmp_path, monkeypatch, **k):
-    side, work, state = _to_question(tmp_path, KeepSide(tmp_path, client=FakeVault(str(tmp_path / 'vault'))))
+    side, work, state = _to_question(tmp_path, KeepSide(tmp_path, client=FakeVault(str(tmp_path / 'vault'), GIVEN)))
     vars(side).update(k)
     now = [0.0]
 
