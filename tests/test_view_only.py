@@ -204,6 +204,26 @@ def test_the_model_and_the_drawing_open_together_or_alone(editor, monkeypatch):
     assert got['opened'] and 'Fusion is not open' in got['model_problem']
 
 
+def test_a_box_open_in_fusion_is_said_and_the_window_goes_on_waiting(editor, monkeypatch):
+    from drawing_editor import fusion_link
+    ses, _fv = editor
+    monkeypatch.setattr(flow, 'model_wanted', lambda a: {'number': a['number'], 'view_only': 'x'})
+    asked, answers = [], [fusion_link.Held(), fusion_link.Held(), {'state': 'done', 'text': 'ASY-0001 is open in Fusion'}]
+
+    def ask(what, body, **_k):
+        asked.append((what, body['id']))
+        got = answers.pop(0)
+        if isinstance(got, Exception):
+            raise got
+        return got
+    monkeypatch.setattr(fusion_link, 'ask', ask)
+    this = ses.command('open_from_vault', {'part_number': 'ASY-0001', 'what': 'model'})['vault']['model']
+    held = ses.command('model_opening', {'id': this})
+    assert held['state'] == 'held' and 'it may wait for your answer' in held['text']
+    assert ses.command('model_opening', {'id': this})['state'] == 'done'
+    assert asked == [('open_model', this), ('status', this), ('status', this)]
+
+
 def test_an_item_saved_before_the_file_was_kept_says_why_its_model_does_not_open():
     answer = {'number': 'PRT-1', 'handover': {}, 'view_only': {}}
     with pytest.raises(vc.VaultError, match='does not know which Fusion file'):

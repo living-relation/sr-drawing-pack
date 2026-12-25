@@ -2189,6 +2189,7 @@ function ovModel(id, missed) {
         ovSay('Fusion no longer answers. Look there: the model may be open.', true);
         return;
       }
+      if (r.state) ovSay(r.state === 'held' ? r.text + '.' : 'Fusion is opening the model of ' + ov.pick + '\u2026');
       ovModel(id, r.state ? 0 : missed + 1);
     }).catch(function (err) { if (mine === ov.ask) { ovBusy(false, true); ovSay(err.message || String(err), true); } });
   }, 700);
