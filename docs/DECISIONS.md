@@ -5219,8 +5219,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Two features of one size typed with different decimals each print their own. Fusion says where each typed size belongs: the axis of a circle, bore or counterbore, and the two ends
     of a distance. Hole callouts, depths, tables, ordinates, slots and dimensions match on that, and such holes do not share a callout. A size typed on one feature never counts for another: in work Fusion on
     2026-12-24 an extrude typed "10.00 mm" lent its decimals to every 10 mm hole depth, thread depth and countersink. A distance no typed one matches prints its exact number, as a flat pattern's does.
-  - A pattern's or mirror's copies are found by Fusion's own place for each copy, so they keep the decimals of the hole they repeat, also beside an untyped hole of that size. A slot's width counts
+  - A pattern's or mirror's copies are found by Fusion's own faces for each copy, so they keep the decimals of the hole they repeat, also beside an untyped hole of that size. A slot's width counts
     as typed when the diameter of its round end was. A cut typed downward is a negative number in Fusion ("-( 10.00 mm )"); its size has no sign.
+  - The move Fusion gives with a copy can't be trusted (work Fusion, 2026-12-25): a circular pattern mixes them up and leaves one out, and a
+    mirror gives none. The faces of each element are right. The element that holds the typed hole is the source, and the same hole
+    of every other element is its copy. Several holes repeated together are told apart by their radii, else by a move of the pattern (or the
+    mirror plane) that puts all of them in place. A copy that still can't be tied to its hole gets a line in Checks when holes of that size
+    were typed in different ways.
   - What the engineer typed on a bend's angle, radius, allowance or deduction goes along with the bend when the part changes and has as many bends as before. When a bend came or went and its place moved, nothing is guessed: Checks and the status line say it.
   - Left, because Fusion does not say which feature it is: a fillet, a chamfer and a bend radius. They take the decimals of the others of their kind and size, only when each
     of those was typed; if they were typed two ways, the fewer decimals print and Checks says so. A sheet's thickness from its rule has no place either and prints its exact number.
