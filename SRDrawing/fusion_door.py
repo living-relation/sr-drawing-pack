@@ -21,6 +21,12 @@ FILE = 'fusion'                 # <settings>/fusion.json
 WAIT_S = 6.0                    # how long the main thread may take to pick a request up
 SAVES_KEPT = 200
 STANDS_KEPT = 10
+LINE = 100                      # callers that may wait while a question in Fusion stops this add-in; Python's own 5 are soon full
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = LINE
 
 
 class _Ask(object):
@@ -103,8 +109,7 @@ class Door(object):
     # ---- the address ----
     def open(self):
         token = secrets.token_hex(16)
-        self.httpd = ThreadingHTTPServer(('127.0.0.1', 0), _handler(self, token))
-        self.httpd.daemon_threads = True
+        self.httpd = _Server(('127.0.0.1', 0), _handler(self, token))
         threading.Thread(target=self.httpd.serve_forever, name='sr-drawing-door', daemon=True).start()
         os.makedirs(self.folder, exist_ok=True)
         path = os.path.join(self.folder, FILE + '.json')

@@ -5200,7 +5200,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
 - How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed. Another description leaves that id as it was (seen in work Fusion 2026-12-25), so every part number and description go into the stamp too.
   - A question in Fusion stops SR Tools too, so no answer comes. The editor then says to look in Fusion and goes on waiting; it says that
-    Fusion is not open only when nobody listens (2026-12-25).
+    Fusion is not open only when nobody listens (2026-12-25). One question then waits for the answer, for as long as the box is open. Asking anew every few
+    seconds filled the line, Windows refused the next one, and the editor gave up after 40 seconds (seen in work Fusion 2026-12-25).
 - Rejected: rebuilding by itself after a save (the drawing would change under the engineer's hands); reading the saved file from the hub (unsaved changes would be missing, and it is slow); a
   second reader for the editor (two paths for one result).
 - Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed.

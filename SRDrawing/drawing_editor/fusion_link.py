@@ -17,6 +17,7 @@ POLL_S = 0.5
 WATCH_S = 4.0
 ANSWER_S = 15.0         # the add-in answers within 12 s, also when Fusion is busy
 STATUS_S = 4.0          # SR Tools says at once where a Rebuild stands, unless Fusion holds it up
+HELD_S = 3600.0         # then one question waits for the answer; many short ones fill the line, and Windows refuses the next
 LOST = 6                # answers missed in a row before the Rebuild is given up
 CLOSED = 'Fusion is not open, or SR Tools is not running in it. Open %s in Fusion, then click Rebuild.'
 BUSY = 'Fusion is busy or shows a window. Finish it there, then click Rebuild.'
@@ -144,16 +145,17 @@ class Rebuild(object):
             raise ValueError(BUSY)
         if not answer.get('started'):
             raise ValueError(answer.get('problem') or BUSY)
-        missed = 0
+        missed, wait = 0, STATUS_S
         while not self._stopped.is_set():
             try:
-                stands = self.ask('status', {'id': this}, timeout=STATUS_S)
+                stands = self.ask('status', {'id': this}, timeout=wait)
             except Held:                # the read goes on once the question in Fusion is answered (ADR-298)
-                missed, self.now = 0, HELD
+                missed, wait, self.now = 0, HELD_S, HELD
                 self.sleep(POLL_S)
                 continue
             except Closed:
                 stands = {}
+            wait = STATUS_S
             missed = 0 if stands else missed + 1
             if missed >= LOST:      # Fusion was closed, or SR Tools was started anew in it
                 raise Closed()
