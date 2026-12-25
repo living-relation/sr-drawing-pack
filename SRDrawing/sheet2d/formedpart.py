@@ -165,6 +165,7 @@ def follow(doc):
     st = flat_of(doc)
     if not st:
         return
+    _move_cut_words(doc, st)
     for sheet in partdims.dims_sheets(doc):
         by_id = {e.get('id'): e for e in sheet['elements']}
         for el in sheet['elements']:
@@ -184,12 +185,32 @@ def follow(doc):
         partdims.place_hole_callouts(doc, sheet)
 
 
+def _flat_item(doc, st):
+    from . import flatsheet
+    part = 'tables' if flatsheet.uses_hole_table(st) else 'marks'
+    return next((e for s in doc.sheets if s.get('id') == 'flat' for e in s['elements'] if e.get('part') == part), None)
+
+
+def _move_cut_words(doc, st):
+    """What the engineer typed on a slot's callout on a formed view goes to the same slots on the flat pattern sheet (rule 81a)."""
+    from . import flatsheet, partdims
+    item = _flat_item(doc, st)
+    for el in [e for s in partdims.dims_sheets(doc) for e in s['elements'] if e.get('type') == 'part_dims' and e.get('own')] if item and st['cuts'] else []:
+        for own in [o for o in el['own'] if o['k'] == 'slot']:
+            same = {key for (key, _parts, _note), _cs in flatsheet._cut_groups(st, None, doc.properties)
+                    if key and not key[0] and max(abs(a - b) for a, b in zip(key[1:3], own['p'])) < NEAR}
+            typed = {k: v for k, v in own.items() if k not in ('k', 'p')}
+            for key in same:
+                flatsheet.ownsize.put(item, {'k': 'cutout', 'p': list(key)}, lambda new: new.update(typed))
+            if same:
+                flatsheet.ownsize.put(el, own, lambda old: [old.pop(k) for k in typed])
+
+
 def _move_words(doc, st, el):
     from . import flatsheet
     from .annotate import TEXT_FIELDS
     typed = {k: el[k] for k in TEXT_FIELDS + ('tol', 'tols') if el.get(k)}
-    part = 'tables' if flatsheet.uses_hole_table(st) else 'marks'
-    item = next((e for s in doc.sheets if s.get('id') == 'flat' for e in s['elements'] if e.get('part') == part), None)
+    item = _flat_item(doc, st)
     if not typed or item is None:
         return
     d = el['feature']['dia']

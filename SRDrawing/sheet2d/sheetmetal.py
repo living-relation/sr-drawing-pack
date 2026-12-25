@@ -11,6 +11,7 @@ The drawing keeps this in properties['sheet_metal']:
     notes    what the engineer typed over or added to the generated notes
     bend_ends a slanted bend line has both its ends placed; absent: a drawing from before ADR-266, as it was issued
     bend_names the flat pattern sheet as handbuilt-cad 8fd1bf9a4fb3 draws it (ADR-273, ADR-274); absent: a drawing from before, as it was issued
+    cut_words  slots and cut-outs are called out and placed as handbuilt-cad's rule 81a says (ADR-308); absent: a drawing from before
     unfolded the blank worked out from the bent model itself (vieweng.unfold, ADR-268): {'flat', 'radii', 'warnings'} or
              {'error'}; it is drawn when Fusion has no flat pattern, and compared with Fusion's when it has one
     accepted the shape limits the engineer accepted by name (rule 99): [{'check', 'where', 'by', 'date', 'reason'}]
@@ -27,6 +28,7 @@ import hashlib
 import json
 import math
 
+from . import cutouts
 from . import gauges as G
 from .features import num
 from .units import bent, degrees_text, shown_units, tight
@@ -67,7 +69,7 @@ def state(props):
     if key not in _CACHE:
         if len(_CACHE) > 16:
             _CACHE.clear()
-        _CACHE[key] = dict(_resolve(d, units, taps), key=key, bend_ends=bool(d.get('bend_ends')), named=bool(d.get('bend_names')))
+        _CACHE[key] = dict(_resolve(d, units, taps), key=key, bend_ends=bool(d.get('bend_ends')), named=bool(d.get('bend_names')), cuts=bool(d.get('cut_words')))
     return _CACHE[key]
 
 
@@ -400,6 +402,10 @@ def warnings(props, doc=None):
         unclear = {num(h['d'], st['units'], kind='dia') for h, c in zip(st['blank']['holes'], st['holes']['calls']) if c and c['see']}
         out += ['sheet metal: nobody can tell which \u2300%s hole is which on the flat pattern, or which side it shows, so the formed part\'s sheet sizes '
                 'them; delete the flat pattern in Fusion to use the one from the model, or answer which side it shows' % d for d in sorted(unclear)]
+    for q in st['blank']['cuts'] if st.get('cuts') and st['blank'] else []:
+        if q['odd']:
+            out.append('sheet metal: the cutout at X %s, Y %s on the flat pattern has a curved side that is no arc, so its sizes do not fully give its shape; '
+                       'its note points to the 3D model' % tuple(num((min(p[k] for p in q['poly']) + max(p[k] for p in q['poly'])) / 2, st['units']) for k in (0, 1)))
     no_dir = [b['id'] for b in st['bends'] if not b['dir']]
     if st['named'] and no_dir:
         out.append('sheet metal: the flat pattern gives no direction for %s, so the bend table prints none' % ', '.join(no_dir))
@@ -527,12 +533,16 @@ def origin_off(st):
 def _generated(st, where, doc=None):
     """[(key, text)]: the notes the drawing starts with, on sheet 1 ('part') or the flat pattern sheet ('flat')."""
     out = []
-    holes = bool(st['holes'] and st['holes']['told'])           # an older drawing keeps its words (ADR-304)
+    holes = bool(st['holes'] and st['holes']['told'])           # an older drawing keeps its words (ADR-304, ADR-308)
+    cuts = st['blank']['cuts'] if st.get('cuts') and st['blank'] else []
+    said = lambda many: ' AND '.join(w + many for w, have in (('HOLE', holes), ('CUTOUT', cuts)) if have)
     if where == 'flat':
         # a drawing issued before ADR-273 or ADR-271 keeps its words
         out.append(('cutting', 'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON %s GOVERN.' % (
             _sheets_text(formed_sheets(doc)) if st['named'] and doc else 'THE OTHER SHEETS' if st['named'] or 'top' in st['unfolded'] or 'error' in st['unfolded'] else 'SHEET 1') + (
-            ' HOLES ARE SIZED AND PLACED HERE%s.' % (', BEFORE BENDING' if st['bends'] else '') if holes else '')))
+            ' %s ARE SIZED AND PLACED HERE%s.' % (said('S'), ', BEFORE BENDING' if st['bends'] else '') if holes or cuts else '') + (
+            ' SLOTS AND RECTANGULAR CUTOUTS ARE LOCATED BY THEIR CENTERS.' if any(q['c'] for q in cuts) else '') + (
+            ' ROUNDED CORNERS ARE LOCATED AS IF SHARP.' if any(q['sharp'] for q in cuts) else '')))
         if st['bends']:
             out.append(('lines', 'BEND LINES ARE BEND CENTER LINES (%s).' % (
                 'THIN CONTINUOUS, ISO 128' if st['units'] == 'mm' else 'THIN PHANTOM')))
@@ -545,9 +555,10 @@ def _generated(st, where, doc=None):
     elif st['bends']:
         out.append(('bends', bend_note(st) + ' FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.'))
         out.append(('k', '%sFLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = %s; SHOP MAY USE ITS OWN BEND DEDUCTION.' % (
-            'HOLE SIZES AND LOCATIONS, ' if holes else '', ('%.2f' % st['k']).lstrip('0'))))
-    if where == 'part' and holes and not st['bends']:
-        out.append(('holes', 'HOLE SIZES AND LOCATIONS ON THE FLAT PATTERN SHEET.'))
+            said('') + ' SIZES AND LOCATIONS, ' if holes or cuts else '',
+            ('%.2f' % st['k']).lstrip('0'))))
+    if where == 'part' and (holes or cuts) and not st['bends']:
+        out.append(('holes', said('') + ' SIZES AND LOCATIONS ON THE FLAT PATTERN SHEET.'))
     return out
 
 
@@ -686,15 +697,18 @@ def flat_placer(flat):
 
 def placed_flat(flat):
     """(bends, blank): the flat pattern with its bottom-left at 0,0 and its long side across the sheet.
-    blank = {'w', 'h', 'outer': [edges], 'cutouts': [[edges]], 'poly', 'holes': [{'c', 'd'}], 'slots', 'openings'}."""
+    blank = {'w', 'h', 'outer': [edges], 'cutouts': [[edges]], 'poly', 'holes': [{'c', 'd'}], 'slots', 'openings',
+    'cuts': `cutouts.read` of each slot and opening}."""
     f, w, h, outer = flat_placer(flat)
     loops = [[_turn(e, f) for e in lp['edges']] for lp in flat['loops'] if lp['edges'] is not outer]
     outer = [_turn(e, f) for e in outer]
-    holes, slots, openings = [], [], []
+    holes, slots, openings, cuts = [], [], [], []
     for lp in loops:
         c = _circle_of(lp)
         s = None if c else _slot_of(lp)
         (holes if c else slots if s else openings).append(c or s or lp)
+        if not c:
+            cuts.append(cutouts.read(lp))
     bends = []
     raw = [dict(b, p0=f(b['p0']), p1=f(b['p1'])) for b in flat.get('bends') or []]
     for i, b in enumerate(sorted(raw, key=lambda b: (_skew(b), not _upright(b), min(b['p0'][0], b['p1'][0]),
@@ -704,7 +718,7 @@ def placed_flat(flat):
                       'angle': float(b['angle']), 'length': math.hypot(q[0] - p[0], q[1] - p[1]), 'skew': _skew(b),
                       'upright': _upright(b), 'r': b.get('r')})
     return bends, {'w': w, 'h': h, 'outer': outer, 'cutouts': loops, 'poly': loop_points(outer), 'holes': holes,
-                   'slots': slots, 'openings': openings}
+                   'slots': slots, 'openings': openings, 'cuts': cuts}
 
 
 def _skew(b):

@@ -151,6 +151,8 @@ def _view_record(geom):
         record['faceted'] = list(geom['faceted'])
     if geom.get('threads'):
         record['threads'] = as_saved(list(geom['threads']))
+    if geom.get('marks'):
+        record['marks'] = as_saved(list(geom['marks']))
     if geom.get('small_pct') is not None:
         record['small_pct'] = as_saved(geom['small_pct'])
     for extra in ('hatch', 'section', 'cut_sig', 'explode_lines', 'explode_sig', 'basis',   # ADR-117, ADR-123
@@ -236,7 +238,7 @@ def read_drawing_file(path, register=True):
                                          'shade': from_record(view.get('shade')),
                                          'px_per_model_mm': view.get('px_per_model_mm'),
                                          'faceted': view.get('faceted') or [],
-                                         'threads': view.get('threads') or [],
+                                         'threads': view.get('threads') or [], 'marks': view.get('marks') or [],
                                          'small_pct': view.get('small_pct'),
                                          'rules': int(view.get('rules') or 0),
                                          'hatch': view.get('hatch') or [],
