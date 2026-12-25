@@ -8,8 +8,9 @@
   number   the numbers of parts that were not renamed and the picked materials go into Fusion; everything written is
            read back and checked
   list     visible bodies, placements and title fields (fusion_read.list_step, via sheet_job)
-  capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) + a part's shop files (ADR-311)
-           for Save to vault
+  capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) for Save to vault
+  shop     a part's shop files (ADR-311). The add-in makes them inside a command Fusion drops, so the design stays as it was,
+           and hands them over as state['made']
   done     nothing left to read
 
 The caller starts generate_sheet, which draws the views from the STEP, builds the sheet and opens the editor, as soon
@@ -26,10 +27,10 @@ import os
 import time
 
 import sheet_job
-from srdp_lifecycle import flow, materials, naming, part_numbers, preflight, vault_sync
+from srdp_lifecycle import flow, materials, naming, part_numbers, preflight, shopfiles, vault_sync
 from srdp_lifecycle.own_record import WAIT
 
-ORDER = ('prepare', 'approve', 'rename', 'number', 'split', 'split_ask', 'list', 'capture', 'done')
+ORDER = ('prepare', 'approve', 'rename', 'number', 'split', 'split_ask', 'list', 'capture', 'shop', 'done')
 
 
 CLOUD_WAIT_S = 45.0         # how long Fusion's cloud may take to know a new file, about 20 s after its first save (2026-12-24)
@@ -59,7 +60,7 @@ def progress(state):
     if phase == 'number' and state['numbers']:
         return 'SR Drawing: writing the part numbers, %d to go' % len(state['numbers'])
     return {'number': 'SR Drawing: checking part numbers and descriptions', 'list': 'SR Drawing: reading the model',
-            'capture': 'SR Drawing: saving the model for the drawing'}.get(phase, '')
+            'capture': 'SR Drawing: saving the model for the drawing', 'shop': 'SR Drawing: making the shop files'}.get(phase, '')
 
 
 def keep_stamp(work, stamp, moved):
@@ -68,6 +69,12 @@ def keep_stamp(work, stamp, moved):
     data = flow.load_work(work)
     data.pop('folder', None)
     flow.write_work(work, dict(data, model_stamp=stamp, model_moved=bool(moved)))
+
+
+def shop_place(work):
+    """(folder, name without an ending) of the shop files: beside the STEP they belong to."""
+    folder, name = os.path.split(flow.load_work(work)['step'])
+    return folder, os.path.splitext(name)[0]
 
 
 def sheet_ready(state):
@@ -401,12 +408,18 @@ def step(state, work, side, render_mode='Exact Lines'):
     if phase == 'capture':
         data = flow.load_work(work)
         cap = flow.capture_vault_inputs(work, data['records'], side.export_step, side.write_sidecar,
-                                        getattr(side, 'export_f3d', None), getattr(side, 'export_shop', None))
+                                        getattr(side, 'export_f3d', None))
         data.pop('folder', None)
         data.update(step=cap['step'], bom_json=cap['bom_json'], f3d=cap.get('f3d'), f3d_problem=cap.get('f3d_problem') or '',
-                    shop=cap.get('shop') or {},
-                    capture_problems=cap['problems'])
+                    shop={}, capture_problems=cap['problems'])
         flow.write_work(work, data)
+        a_part = cap['step'] and not data['records'][0].get('has_children')
+        return {'phase': 'shop' if a_part and hasattr(side, 'export_shop') else 'done', 'start': 0}
+    if phase == 'shop':
+        made = state['made'] if 'made' in state else side.export_shop(*shop_place(work))
+        data = flow.load_work(work)
+        data.pop('folder', None)
+        flow.write_work(work, dict(data, shop=shopfiles.note_made(made, data['step'])))
         return {'phase': 'done', 'start': 0}
     if phase == 'approve':
         raise ValueError('waiting for the engineer: call answered() first')

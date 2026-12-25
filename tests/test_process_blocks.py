@@ -8,18 +8,18 @@ from sheet2d.commands import execute
 from sheet2d.model import DrawingDocument, props_with_process
 
 
-@pytest.mark.parametrize('note, keys, kind, cut', [
-    ('PROCESS: MJF, PA12', ['mjf', 'printed'], 'printed', None), ('PROCESS: FFF, PLA', ['fdm'], 'printed', None),
-    ('printed circuit board', ['pcb'], 'pcb', None), ('CABLE ASSEMBLY', ['harness'], 'harness', None),
-    ('CNC ROUTED', ['router'], 'cut', 'router'), ('CO2 LASER CUT', ['co2_laser'], 'cut', 'co2_laser'),
-    ('CNC PLASMA CUT', ['plasma'], 'cut', 'plasma'), ('TUBE LASER CUT', ['laser'], 'machined', None),
-    ('LASER CUT, CNC MACHINED', ['laser', 'mill'], 'machined', None),
-    ('CNC MACHINED, LASER ENGRAVED', ['mill', 'laser_engrave'], 'machined', None),
-    ('LASER CUT, PRESS BRAKE', ['laser', 'press_brake'], 'bent', None),
-    ('PLASMA CUT, BENT, WELDED', ['plasma', 'press_brake', 'weldment'], 'welded', None),
-    ('LASER ENGRAVED', ['laser_engrave'], 'generic', None), ('INJECTION MOLDED', [], '', None), (None, [], '', None)])
-def test_the_note_names_its_processes(note, keys, kind, cut):
-    assert (P.keys(note), P.kind(note), P.cut_process(note)) == (keys, kind, cut)
+@pytest.mark.parametrize('note, keys, kind, plate', [
+    ('PROCESS: MJF, PA12', ['mjf', 'printed'], 'printed', False), ('PROCESS: FFF, PLA', ['fdm'], 'printed', False),
+    ('printed circuit board', ['pcb'], 'pcb', False), ('CABLE ASSEMBLY', ['harness'], 'harness', False),
+    ('CNC ROUTED', ['router'], 'cut', True), ('CO2 LASER CUT', ['co2_laser'], 'cut', True),
+    ('CNC PLASMA CUT', ['plasma'], 'cut', True), ('TUBE LASER CUT', ['laser'], 'machined', False),
+    ('LASER CUT, CNC MACHINED', ['laser', 'mill'], 'machined', True),
+    ('CNC MACHINED, LASER ENGRAVED', ['mill', 'laser_engrave'], 'machined', False),
+    ('LASER CUT, PRESS BRAKE', ['laser', 'press_brake'], 'bent', True),
+    ('PLASMA CUT, BENT, WELDED', ['plasma', 'press_brake', 'weldment'], 'welded', False),
+    ('LASER ENGRAVED', ['laser_engrave'], 'generic', False), ('INJECTION MOLDED', [], '', False), (None, [], '', False)])
+def test_the_note_names_its_processes(note, keys, kind, plate):
+    assert (P.keys(note), P.kind(note), P.is_plate_cut(note)) == (keys, kind, plate)
 
 
 M, C, V, W = (.1, .01, .008), (.2, .03, .020), (.3, .06, .039), (.2, .08, .039)    # ISO 2768-m, -c, -v, ISO 13920-B in inches
@@ -28,7 +28,8 @@ M, C, V, W = (.1, .01, .008), (.2, .03, .020), (.3, .06, .039), (.2, .08, .039) 
 @pytest.mark.parametrize('note, material, t_mm, rows', [
     (None, None, None, M), ('ASSEMBLY', None, None, M), ('CNC MILLED', '6061-T6', None, M), ('CNC MILLED', 'DELRIN', None, C),
     (None, 'BIRCH PLYWOOD', None, C), ('PCB', None, None, M), ('WATERJET', None, 2.0, C), ('LASER CUT', None, 2.0, M),
-    ('LASER CUT', None, 6.0, C), ('CNC ROUTED', None, 12.0, M), ('LASER CUT, PRESS BRAKE', None, 2.0, C),
+    ('LASER CUT', None, 6.0, C), ('CNC ROUTED', None, 12.0, M), ('LASER CUT, CNC MILLED', None, 10.0, C),
+    ('LASER CUT, CNC MILLED', None, 2.0, M), ('CNC MILLED', '6061-T6', 10.0, M), ('LASER CUT, PRESS BRAKE', None, 2.0, C),
     ('MJF, PA12', None, None, C), ('FDM', None, None, V), ('PLASMA CUT', None, 6.0, V), ('WELDED', None, None, W),
     ('PLASMA CUT, BENT, WELDED', None, None, (.3, .08, .039))])
 def test_each_process_has_its_row_values_and_several_take_the_loosest(note, material, t_mm, rows):
