@@ -105,6 +105,22 @@ def test_a_parts_first_drawing_asks_how_it_is_made_until_the_engineer_says(monke
     assert PROCESS_OPEN not in execute(ses.doc, 'check', {})['result']['warnings']
 
 
+def test_the_question_knows_the_shape_is_still_being_read(monkeypatch):
+    """ADR-314: the question can open before the model's shape is read; the page then asks again for its star."""
+    ses = _session(monkeypatch, dict(LID, name='PLATE', description='Base plate', material='Steel'))
+    ses.step = 'plate.step'
+    box = ses._features['plate.step'] = {'done': threading.Event(), 'value': None}
+    got = ses._process()
+    assert got['reading'] and not got['suggested'] and got['steps'] == []
+    box['value'] = {'flat': 3.0}
+    box['done'].set()
+    got = ses._process()
+    assert not got['reading'] and got['suggested'] == 'PROCESS: LASER CUT' and got['steps'] == ['LASER CUT']
+    ses._features['plate.step'] = {'done': threading.Event(), 'value': None}
+    ses.work['records'][0]['description'] = 'MILLED PLATE'       # the words are enough: nothing to wait for
+    assert not ses._process()['reading']
+
+
 def test_only_a_process_written_in_the_description_counts_as_chosen(monkeypatch):
     """ADR-301: any other clue is offered in the picker, prints nothing and sets no tolerance until the engineer picks it."""
     assert processnote.chosen(LID) == 'PROCESS: MJF, PA12' and processnote.chosen({'description': 'Bracket, laser cut'})
@@ -188,6 +204,9 @@ class _Gate(object):
     def __init__(self, client):
         self.client = client
 
+    def vault_client(self):
+        return self.client
+
     def check(self, name):
         pass
 
@@ -244,16 +263,15 @@ def test_tests_never_touch_the_real_settings_folder():
 
 # ---- browsing ----
 
-def test_a_shop_file_can_be_any_type(monkeypatch):
+def test_only_a_drawing_is_browsed_for(monkeypatch):
     asked = []
     monkeypatch.setattr(filedialog, 'ask', lambda title, filters, save=False, current=None:
                         asked.append((title, [p for _l, p in filters], save, current)) or 'C:\\x\\part')
-    assert filedialog.browse('shop_file') == 'C:\\x\\part'
-    filedialog.browse('open')
-    assert asked == [('Add a shop file', [], False, None), ('Open a drawing', ['*.srdrawing', '*.json'], False, None)]
+    assert filedialog.browse('open') == 'C:\\x\\part'
+    assert asked == [('Open a drawing', ['*.srdrawing', '*.json'], False, None)]
     assert filedialog.filter_text(()) == 'All files (*.*)\0*.*\0\0'
     with pytest.raises(ValueError):
-        filedialog.browse('drawing_pdf')
+        filedialog.browse('shop_file')          # Fusion makes them (ADR-311)
 
 
 def test_save_as_adds_the_extension_and_never_replaces_unasked():
@@ -282,15 +300,15 @@ def _post(url, body):
 
 def test_the_server_answers_the_path_and_only_to_a_signed_in_engineer(monkeypatch):
     ses = Session(build_sample())
-    monkeypatch.setattr(filedialog, 'ask', lambda *a, **k: 'C:\\jobs\\lid.3mf')
+    monkeypatch.setattr(filedialog, 'ask', lambda *a, **k: 'C:\\jobs\\lid.srdrawing')
     httpd = srv.make_server(ses, 0)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     url = 'http://127.0.0.1:%d' % httpd.server_address[1]
     try:
-        assert _post(url, {'for': 'shop_file'}) == (200, {'path': 'C:\\jobs\\lid.3mf'})
+        assert _post(url, {'for': 'open'}) == (200, {'path': 'C:\\jobs\\lid.srdrawing'})
         assert _post(url, {'for': 'nonsense'})[0] == 400
         monkeypatch.setattr(ses, 'can_view', lambda: False)
-        assert _post(url, {'for': 'shop_file'})[0] == 403
+        assert _post(url, {'for': 'open'})[0] == 403
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -300,7 +318,7 @@ def test_no_place_on_the_page_asks_for_a_typed_path():
     static = os.path.join(os.path.dirname(srv.__file__), 'static')
     text = ''.join(open(os.path.join(static, n), encoding='utf-8').read() for n in ('index.html', 'editor.js'))
     assert not re.search(r'full path[,)]|window\.prompt\([^)]*(path|file)', text, re.I)
-    assert "browse('open'" in text and "browse('save_as'" in text and "browse('shop_file'" in text
+    assert "browse('open'" in text and "browse('save_as'" in text and "browse('shop_file'" not in text
 
 
 # ---- the shape, from a STEP (needs OCP) ----

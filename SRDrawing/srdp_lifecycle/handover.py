@@ -89,10 +89,15 @@ def children_from_sidecar(sidecar, overrides=None):
     return out
 
 
-def use_typed_numbers(record, typed):
+def use_typed_numbers(record, typed, beside=None):
     """The maker's number an engineer typed over Fusion's on the drawing goes in the record too, so sparkCAD's purchased
     list says what the BOM says (ADR-307). `typed` is {Fusion's number: the typed one}. Fusion's stays beside it in
-    `fusion_number`, so a later save, also of a drawing opened from the vault, can put it back."""
+    `fusion_number`, so a later save, also of a drawing opened from the vault, can put it back.
+
+    `beside` is {part number: the maker's number typed for a part that has a number of its own}, a screw for example. Every
+    child says it in `mfr`, '' when nothing is typed, so sparkCAD sees one that was added, changed or taken off (ADR-318)."""
+    for child in record.get('children') or [] if beside is not None else []:
+        child['mfr'] = beside.get(child.get('part_number') or '', '')
     rows = [(k, 'part_number') for k in record.get('children') or [] if k.get('source') == 'bought']
     rows += [(p, 'number') for p in record.get('purchased') or []]
     for row, key in rows:
@@ -121,7 +126,7 @@ def _file_entry(role, path, made_from):
 
 
 def build(item, step_path, files=None, children=None, render_mode='', rev='', drawing_source=None, size=None,
-          purchased=None):
+          purchased=None, facts=None):
     """The hand-over record for one item. `item` is a component record (part_numbers module docstring); `files`
     maps role -> path for the files beside the STEP. A missing vault number makes the record a draft, which Save
     to vault refuses (ADR-058)."""
@@ -155,7 +160,8 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
         'files': entries,
         'children': kids,
         'drawing_source': drawing_source,
-        **{k: item[k] for k in ('fusion_file', 'fusion_file_confirmed') if item.get(k)},      # ADR-203: which Fusion file
+        **{k: item[k] for k in ('fusion_file', 'fusion_file_confirmed',      # ADR-203: which Fusion file
+                                 'fusion_version', 'fusion_unsaved') if item.get(k)},     # ADR-303: which version of it
     }
     if size:
         out['model_size'] = size
@@ -163,8 +169,30 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
         # ADR-232: the parts counted as purchased only because of their number, for the approver to see. An extra key.
         out['purchased'] = [{'name': p.get('name') or '', 'number': p.get('number') or ''} for p in purchased]
     material = '' if item.get('material_soft') else (item.get('material') or '').strip()
-    if material and c['kind'] == 'PRT' and c['source'] == 'made':
-        out['material'] = material      # ADR-224: extra key; sparkCAD's Data Card shows it and may change it
+    if c['kind'] == 'PRT' and c['source'] == 'made':
+        # ADR-224: extra key; sparkCAD's Data Card shows it and may change it. '' when nobody chose one: it wipes nothing
+        # there, and says that the material is known to be blank (ADR-318).
+        out['material'] = material
+        out.update(facts or {})
+    return out
+
+
+def model_facts(read):
+    """{'threads', 'flat'}: what Fusion says about a made part that its STEP cannot say (ADR-319). `read` is the design's
+    occurrences.json. A key is left out when it could not be read: that is unknown, never "none"."""
+    out, taps, metal = {}, read.get('tapped') or {}, read.get('sheet_metal')
+    if 'studs' in taps and not taps.get('missed') and not taps.get('studs_missed'):
+        found = {}
+        for inside, rows in ((True, taps['holes']), (False, taps['studs'])):
+            for t in rows:
+                size = t['designation'] + ('-' + t['class'] if t.get('class') else '') + (' LH' if t.get('left') else '')
+                depth = None if t.get('length') is None else round(float(t['length']), 3)
+                key = (size, round(float(t['dia']), 3), inside, depth)
+                found[key] = found.get(key, 0) + 1
+        out['threads'] = [{'size': s, 'dia_mm': d, 'internal': i, 'depth_mm': deep, 'qty': n}
+                          for (s, d, i, deep), n in sorted(found.items(), key=lambda kv: (kv[0][:3], kv[0][3] or 0.0))]
+    if metal:
+        out['flat'] = {'k': metal['k'], 'radius_mm': metal['radius'], 'thickness_mm': metal['thickness']}
     return out
 
 

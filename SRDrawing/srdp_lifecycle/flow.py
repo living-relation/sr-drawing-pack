@@ -11,8 +11,8 @@ One button, one fixed order (ADR-072). Inside Fusion, after one click on SR Draw
 Save to vault is a button inside the editor that the engineer presses when the drawing is ready: save_to_vault.
 None of these steps is a toolbar button, so none can be run alone or out of order.
 Open from vault (ADR-112, T4a) is the editor's other vault button: open_from_vault brings a saved drawing and its
-STEP back from sparkCAD into a work folder that Save to vault saves from.
-Neither starts a change nor checks an item out: the engineer does that in sparkCAD first (ADR-202).
+STEP back from sparkCAD into a work folder that Save to vault saves from. An item that is not checked out to the engineer
+opens view only (ADR-303). Neither starts a change nor checks an item out: the engineer does that in sparkCAD first (ADR-202).
 """
 import copy
 import datetime
@@ -20,9 +20,10 @@ import json
 import os
 import re
 import shutil
+import tempfile
 
 from . import handover as ho
-from . import existing, materials, naming, package, part_numbers, preflight, stepcopy, vault_client
+from . import checkout, existing, materials, naming, package, part_numbers, preflight, stepcopy, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 LINKED_PROBLEM = 'linked component: open its own design to number it'
@@ -105,9 +106,9 @@ def base_name(item):
 def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=None):
     """Step 5, hidden. The vault package needs the model as STEP (its fingerprint, ADR-060), sr-export's
     bom.json (the item's children) and Fusion's own archive (.f3d, the read-only copy kept with each version,
-    P10a, ADR-110). The editor runs outside Fusion, so all three are written here, after the read, into the work
-    folder, from the same design at the same moment. The views never use them. A failure is flagged and the drawing is
-    still made; Save to vault waits (f3d_blockers)."""
+    P10a, ADR-110). A part's shop files follow in a step of their own (drawing_job, ADR-311). The editor runs outside Fusion, so all are
+    written here, after the read, into the work folder, from the same design at the same moment. The views never use
+    them. A failure is flagged and the drawing is still made; Save to vault waits (f3d_blockers)."""
     name = base_name(records[0])
     folder = os.path.join(work, 'vault-inputs')
     os.makedirs(folder, exist_ok=True)
@@ -172,6 +173,46 @@ def released_model(work, client):
         return out
     except (VaultError, OSError):
         return None
+
+
+def released_drawing(work, client):
+    """The drawing sparkCAD released last (a DrawingDocument), or None when it holds no editable one of this item. Raises
+    VaultError when it cannot be read."""
+    from sheet2d.drawingfile import read_drawing_file
+    from sheet2d.model import DrawingDocument
+    from sheet2d.modelrule import settle
+    got = client.released_drawing(item_number(work)) if hasattr(client, 'released_drawing') else None
+    if not got:
+        return None
+    path = os.path.join(work['folder'], 'released', got['sha256'][:16], item_number(work) + '.srdrawing')
+    try:
+        if not os.path.isfile(path) or sha256_file(path) != got['sha256']:
+            client.download(got['path'], path)
+        doc = DrawingDocument.from_dict(read_drawing_file(path, register=False)['document'])
+        settle(doc)
+        return doc
+    except (OSError, ValueError) as e:
+        raise VaultError('the released drawing could not be read (%s)' % _first_line(e))
+
+
+def next_rev(work, client, was, typed_numbers=None, typed_beside=None):
+    """sparkCAD's word on the rev of this change (ADR-318; vault_client.next_rev), or None when it cannot be asked or does
+    not know the question yet. It compares the record a save would send now: model, material, the BOM's part numbers
+    and quantities. The question says that the drawing itself is as released, so the answer is about those only; the editor adds
+    what changed on the drawing (ADR-319). `was` is released_model's answer: an unchanged model goes with the released file, as in a save."""
+    if not item_number(work) or not hasattr(client, 'next_rev'):
+        return None
+    from sheet2d.drawingdiff import CLERICAL
+    if was and was['same']:
+        work = dict(work, step=was['step'])
+    try:
+        record = copy.deepcopy(handover_record(work, finished=False))
+        ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
+        record['letter_reason'] = CLERICAL
+        answer = client.next_rev(record)
+    except (VaultError, package.PackageError, OSError):
+        return None
+    return answer if (answer or {}).get('drawingLetter') else None
 
 
 def _first_line(e):
@@ -298,13 +339,15 @@ def _mixed_line(rec):
 def built_blockers(records):
     """What in the way the Fusion file is built stops Save to vault (ADR-213, Daniel 2026-12-22), one line each: every
     part and sub-assembly is a Fusion file of its own, linked in (SR Fastener hardware excepted); a Hybrid design holds
-    one part only; no configurations; no part with a solid of its own beside the parts in it (ADR-316); the Fusion
-    preferences sparkCAD needs are in place."""
+    one part only; no configurations; no part with a solid of its own beside the parts in it (ADR-316); the newest version of
+    its file (ADR-303); the Fusion preferences sparkCAD needs are in place."""
     if not records:
         return []
     root, out = records[0], []
     out += ['Fusion preference not in place: %s. Set it in Fusion, then click Rebuild' % line
             for line in root.get('settings_missing') or []]
+    if (root.get('fusion_newest') or 0) > (root.get('fusion_version') or 0):
+        out.append(checkout.older(root.get('name') or 'this design', root.get('fusion_version') or 0, root['fusion_newest']))
     if root.get('configured'):
         out.append('%s: this file has configurations. The vault takes one design per file: save each configuration '
                    'as a Fusion file of its own' % (root.get('name') or ''))
@@ -360,10 +403,11 @@ def fix_note(work):
         'approve the new file names' if any(r.get('misnamed') for r in rows) else 'approve the descriptions' if names else 'pick the material' if bare else 'approve sparkCAD\'s material')
 
 
-def handover_record(work):
+def handover_record(work, finished=True):
     """The hand-over record for the vault (docs/engine/handover-schema.md), built when Save to vault is pressed.
     A drawing opened from the vault (ADR-112) has no Fusion data: it reuses the record its last save left in
-    sparkCAD, for the same STEP, without that save's file list."""
+    sparkCAD, for the same STEP, without that save's file list. finished=False: a question about the rev, not a save, so
+    what still stops a save does not matter."""
     if work.get('handover'):
         step = work.get('step')
         if not step or not os.path.isfile(step):
@@ -374,7 +418,7 @@ def handover_record(work):
     records = work.get('records') or []
     if not records:
         raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion, then click Rebuild')
-    blockers = vault_blockers(work)
+    blockers = vault_blockers(work) if finished else []
     if blockers:
         raise package.PackageError('fix this in Fusion, then click SR Drawing again and approve the file names and '
                                    'materials if it asks (a linked part: in its own design). %s' % '; '.join(blockers))
@@ -393,29 +437,69 @@ def handover_record(work):
         kids = ho.children_from_sidecar(sidecar, overrides)
         size = ho.model_size(sidecar.get('totals'))
     return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids, size=size,
-                    render_mode=work.get('render_mode') or '', purchased=part_numbers.counted_as_bought(records))
+                    render_mode=work.get('render_mode') or '', purchased=part_numbers.counted_as_bought(records),
+                    facts=_model_facts(work))
 
 
-VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map')   # what each save writes again
+def _model_facts(work):
+    try:
+        with open(os.path.join(work['folder'], 'occurrences.json'), encoding='utf-8') as f:
+            return ho.model_facts(json.load(f))
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map', 'letter_reason', 'letter_words')   # what each save writes again
 OPEN_ROOT = 'vault-work'
+VIEW_ONLY = 'view_only'         # a drawing's property: opened without a check-out, so it never goes to the vault (ADR-303)
 
 
-def open_from_vault(client, part_number, root):
-    """Open from vault (ADR-112), for an item checked out to the engineer (ADR-202). sparkCAD answers its files and
-    newest hand-over record; the editable drawing (.srdrawing) and the STEP it was drawn from come down
-    into <root>/<part number>/, each checked against its SHA-256. A folder already there is kept, renamed with the
-    time. Writes the work record Save to vault uses. Returns {work, drawing, step,
-    message}."""
+def is_released(seen):
+    """True for a drawing opened view only that is a released rev, not saved work."""
+    return bool(seen) and seen.get('which') == 'released' and bool(seen.get('rev'))
+
+
+def ask_vault(client, part_number, which=''):
+    """Open from vault, first half: sparkCAD's answer for the item, with 'view_only' in it. {} when it is checked out to the
+    engineer: they get their saved work, to change (ADR-202). Else it can only be looked at (ADR-303): the released rev, or
+    with which = 'working' what was saved after it; view_only then says what is open and who has it. Checks nothing out."""
     number = (part_number or '').strip().upper()
     if not part_numbers.is_vault_number(number):
         raise package.PackageError('type a vault part number, like PRT-0017')
     if client is None or not hasattr(client, 'open_item'):
         raise VaultUnavailable('no vault is set up (SR Drawing settings, vault.json)')
     held = checkout_problem(client, number, 'open it again')
-    if held:
+    if not held:
+        return dict(client.open_item(number), number=number, view_only={})
+    answer = client.view_item(number, which) if hasattr(client, 'view_item') else None
+    if answer is None:                          # a sparkCAD that cannot show an item without a check-out yet
         raise vault_client.NotCheckedOut(held)
-    answer = client.open_item(number)
-    handover = answer['handover']
+    seen = {'number': number, 'which': answer.get('which') or 'released', 'rev': answer.get('rev') or '',
+            'held_by': answer.get('heldBy') or '', 'change_open': bool(answer.get('changeOpen'))}
+    return dict(answer, number=number, view_only=seen)
+
+
+def model_wanted(answer):
+    """What Fusion must open for this item: {'number', 'file': Fusion's file id, 'version', 'unsaved', 'view_only': '' or
+    why it is only for looking at}. The model is the engineers' own Fusion file, at the version the vault's copy was read
+    from; the vault's F3D of an assembly with linked parts cannot be opened again (ADR-303)."""
+    record, number = answer['handover'], answer['number']
+    if not record.get('fusion_file'):
+        raise VaultError('sparkCAD does not know which Fusion file %s was saved from, so the model cannot be opened from '
+                         'here. Open it from Fusion\'s own file panel' % number)
+    seen = answer['view_only']
+    return {'number': number, 'file': record['fusion_file'], 'version': record.get('fusion_version') or 0,
+            'unsaved': bool(record.get('fusion_unsaved')), 'view_only': checkout.look_only(seen) if seen else ''}
+
+
+def open_from_vault(client, part_number, root, which='', answer=None):
+    """Open from vault (ADR-112), the drawing. sparkCAD answers the item's files and hand-over record (ask_vault, or
+    `answer` when it was asked already); the editable drawing (.srdrawing) and the STEP it was drawn from come down, each
+    checked against its SHA-256: into <root>/<part number>/ to change (a folder already there is kept, renamed with the
+    time), into a temporary folder to look at. Writes the work record Save to vault uses. Returns {work, drawing, step,
+    message, view_only}."""
+    answer = answer or ask_vault(client, part_number, which)
+    number, handover, seen = answer['number'], answer['handover'], answer['view_only']
     stored = {f.get('file_name'): f for f in answer['files'] if f.get('stored', True)}
     source = handover.get('drawing_source') or next((n for n in stored if n.lower().endswith('.srdrawing')), '')
     step = next((e.get('name') for e in handover.get('files') or [] if e.get('role') == 'step'), '')
@@ -425,9 +509,12 @@ def open_from_vault(client, part_number, root):
     if missing:
         raise VaultError('%s in sparkCAD is missing %s; open its design in Fusion and click SR Drawing'
                          % (number, ' and '.join(missing)))
-    folder = os.path.join(root, number)
-    if os.path.isdir(folder):
-        os.replace(folder, '%s.old-%s' % (folder, datetime.datetime.now().strftime('%Y%m%d-%H%M%S')))
+    if seen:
+        folder = tempfile.mkdtemp(prefix='sr-drawing-view-')
+    else:
+        folder = os.path.join(root, number)
+        if os.path.isdir(folder):
+            os.replace(folder, '%s.old-%s' % (folder, datetime.datetime.now().strftime('%Y%m%d-%H%M%S')))
     paths = {source: os.path.join(folder, source), step: os.path.join(folder, 'vault-inputs', step)}
     for name, dest in paths.items():
         client.download(stored[name]['path'], dest)
@@ -444,19 +531,21 @@ def open_from_vault(client, part_number, root):
             json.dump(read['occurrences'], f)
     write_work(folder, {'records': (read or {}).get('records') or [], 'handover': handover, 'step': paths[step], 'bom_json': None, 'f3d': None,
                         'vault_item': item})
-    message = 'Opened %s from sparkCAD, checked out to you. When you are done, press Save to vault, then check it in in ' \
-              'sparkCAD.' % number
-    return {'work': folder, 'drawing': paths[source], 'step': paths[step], 'message': message}
+    message = checkout.look_only(seen) if seen else \
+        'Opened %s from sparkCAD, checked out to you. When you are done, press Save to vault, then check it in in ' \
+        'sparkCAD.' % number
+    return {'work': folder, 'drawing': paths[source], 'step': paths[step], 'message': message, 'view_only': seen}
 
 
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,
-                  shop_files=None, typed_numbers=None):
+                  shop_files=None, typed_numbers=None, typed_beside=None, letter=None):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
-    `attachments` the engineer's shop files by role (package.by_role); `part_type` the item's Part type key (sparkCAD's
-    list, ADR-109) and `shop_files` the engineer's answer about them (ADR-166), both sent in the hand-over record. Builds the package folder, then uploads it through the
+    `attachments` the part's shop file by role, as Fusion wrote it (shopfiles, ADR-311); `part_type` the item's Part type key
+    (sparkCAD's list, ADR-109) and `shop_files` whether one goes along, both sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = copy.deepcopy(handover_record(work))
-    ho.use_typed_numbers(record, typed_numbers or {})
+    ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
+    record.update(letter or {})
     if part_type:
         record['part_type'] = part_type
     record.pop('shop_files', None)

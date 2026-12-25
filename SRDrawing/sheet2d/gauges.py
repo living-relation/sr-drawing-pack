@@ -13,7 +13,7 @@ owner's template of 2026-12-21). Every number here is handbuilt-cad's; where eac
   placeholder, so every bent 6061 part is flagged); die V about 8t, only to
   look up that radius; minimum flange 4t. No limit tied to one shop's tooling (the owner, 2026-12-21).
 - What MATERIAL says (ADR-313, handbuilt-cad rules 75, 76, 78 and 83 of 2026-12-24): the model's own words. A standard only
-  when the words or the engineer's pick name its grade; a stock tolerance only when every table of that metal agrees; the
+  when the words name its grade; a stock tolerance only when every table of that metal agrees; the
   usual radius serves the checks and is never printed; the usual K prints as assumed.
 - Bend allowance = pi/180 A (R + K t); bend deduction = 2 tan(A/2)(R + t) - allowance.
 
@@ -59,23 +59,11 @@ MATERIALS = {
                                 '5052-H32'),
     'copper': dict(name='COPPER', k=None, ri_v=None, table=[]),
 }
-# What the engineer picks from when the model's material is not clear: metal, the words printed, the choice's label.
-PICKS = {
-    'steel_hr': ('steel_hr', 'HOT ROLLED STEEL', 'Mild steel, hot rolled, A1011 (16 GA and thicker)'),
-    'steel_cr': ('steel_cr', 'COLD ROLLED STEEL', 'Mild steel, cold rolled, A1008'),
-    'galv': ('galv', 'GALVANIZED STEEL', 'Galvanized steel, A653'),
-    'ss304': ('stainless', 'SS 304', 'Stainless steel 304'),
-    'al5052': ('aluminum', 'AL 5052-H32', 'Aluminum 5052-H32 (bends well)'),
-    'al6061': ('al6061', 'AL 6061-T6', 'Aluminum 6061-T6 (flat parts; bends may crack)'),
-    'c110': ('copper', 'COPPER C110', 'Copper C110, bar or sheet'),
-}
-OLD_PICKS = {'aluminum': 'al5052', 'copper': 'c110'}        # answers kept by drawings made before ADR-313
 # The standard of a grade: what names it, the metal, the sheet standard, the bar standard. A grade not here prints alone.
 GRADES = ((r'\bA1011\b', 'steel_hr', 'ASTM A1011', ''), (r'\bA1008\b', 'steel_cr', 'ASTM A1008', ''),
           (r'\bA653M?\b', 'galv', 'ASTM A653', ''), (r'\b(SS|AISI|TYPE)?304L?\b', 'stainless', 'ASTM A240', ''),
           (r'\b5052\b', 'aluminum', 'ASTM B209', ''), (r'\b6061\b', 'al6061', 'ASTM B209', ''),
           (r'\bC110(00)?\b', 'copper', 'UNS C11000, ASTM B152', 'UNS C11000, ASTM B187'))
-PICK_GRADE = {'steel_hr': 'A1011', 'steel_cr': 'A1008', 'galv': 'A653'}     # a pick whose words do not say its grade
 # The metal a model's words name, first match first, after the grades above.
 METALS = ((r'STAINLESS|INOX|\b(SS)?316L?\b|\bSS\b', 'stainless'), (r'ALUMINI?UM|\bAL\b', 'aluminum'),
           (r'GALV|\bG90\b', 'galv'), (r'HOT.?(OR|AND|/).*COLD.?ROLLED|COLD.?(OR|AND|/).*HOT.?ROLLED', 'steel'),
@@ -106,13 +94,10 @@ NO_TOL_TEXT = 'NO TOLERANCES OR STANDARDS APPLY.\nDRAWN AS MODELED (OVERRIDE).'
 def read_material(m):
     """What a material says (handbuilt-cad rule 76), or None when it names no metal with a table here: {'key': its metal in
     MATERIALS, 'words': what MATERIAL prints, 'spec', 'bar_spec': the standard of the grade it names ('' for none),
-    'stock_tol': whether its stock tolerance is known}. m: the model's own words, or a pick from PICKS."""
-    raw = ' '.join(str(m or '').split())
-    pick = OLD_PICKS.get(raw, raw)
-    pick = pick if pick in PICKS else None
-    words = PICKS[pick][1] if pick else SHORT.get(raw.upper(), raw.upper())
-    look = PICK_GRADE.get(pick, words)
-    grade = next((g for g in GRADES if re.search(g[0], look)), None)
+    'stock_tol': whether its stock tolerance is known}. m: the model's own words."""
+    raw = ' '.join(str(m or '').split()).upper()
+    words = SHORT.get(raw, raw)
+    grade = next((g for g in GRADES if re.search(g[0], words)), None)
     key = grade[1] if grade else next((k for rx, k in METALS if re.search(rx, words)), None)
     if key is None:
         return None
@@ -125,7 +110,7 @@ def read_material(m):
 
 def material_from_model(material, rule=None):
     """`read_material` of a Fusion model: its body's material, else its sheet metal rule's metal. None when neither says
-    enough, or when they name different metals: the engineer then picks."""
+    enough, or when they name different metals: Fusion then has to say it (ADR-319)."""
     body, by_rule = read_material(material), read_material(rule)
     if not str(material or '').strip():     # a rule's name is not a material's: only the metal it names prints
         return by_rule and dict(by_rule, words=MATERIALS[by_rule['key']]['name'], spec='', bar_spec='')

@@ -39,22 +39,29 @@ BUILTIN_SIZES = {
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'new_view_style', 'new_view_scale',
                 'projection', 'units_from')
 # Save to vault's part type and shop files answer, kept with the drawing (ADR-166; values in srdp_lifecycle.package).
-DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
+DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'view_only', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
                    'bom_by_file',                                        # the BOM has one row per sub-assembly file, ADR-317
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
+                   'studs',                                              # a part's threads on the outside of a shaft, ADR-319
+                   'cut_sketch',                                         # the lines of the engineer's own "Cut file" sketch, ADR-319
+                   'design',                                             # the Fusion file the drawing belongs to, ADR-319
                    'typed_sizes',                                        # sizes typed in Fusion, with their decimals, ADR-295
                    'tapped_open',                                        # where the blind ones open, ADR-235
                    'tapped_behind',                                      # their ends hidden by a hole in line, ADR-245
                    'tilted_holes',                                       # holes along no model axis, ADR-172
                    'hole_unread',                                        # steps found in holes that no callout gives, ADR-280
+                   'cut_told',                                           # and those that got a section along the hole, ADR-309
+                   'aux_told',                                           # directions and callouts that got an auxiliary view, ADR-305
                    'tilted_radii',                                       # rounded corners along no model axis, ADR-227
                    'model_steps',                                        # flat faces along X, Y, Z, ADR-222
                    'unseen_holes',                                       # holes no standard view shows, ADR-160
                    'customer', 'spark_logo',                             # who owns the design, and the logo it carries, ADR-204
                    'process_confirmed',                                  # False until the engineer says how the part is made, ADR-221
                    'callouts_beside',                                    # callouts stand beside the views; absent: as last issued, ADR-263
+                   'words_mean',                                         # what the engineer said a changed text means, ADR-319
+                   'lines_to_features',                                  # the ordinates' lines run to their features; absent: as last issued, ADR-324
                    'first_explode')                                      # the first exploded view is still to come, ADR-201
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'drawn', 'approved',

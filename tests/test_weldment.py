@@ -11,10 +11,10 @@ CUTS = {'UPRIGHT': {'length': 304.8, 'angles': [0.0, 45.0], 'shape': 'square_tub
         'GUSSET': {'shape': 'plate', 'dims': [4.7625]}}
 
 
-def _assembly(units='in', views=True):
+def _assembly(units='in', views=True, material='Steel, A500'):
     doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
     doc = execute(doc, 'set_drawing_units', {'units': units, 'source': 'fusion'})['document']
-    rows = [{'component_name': n, 'part_number': 'WM-30%d' % i, 'description': n, 'material': 'Steel, A500', 'qty': 1}
+    rows = [{'component_name': n, 'part_number': 'WM-30%d' % i, 'description': n, 'material': material, 'qty': 1}
             for i, n in enumerate(('UPRIGHT', 'GUSSET'), 1)]
     if views:
         for vid, x, y, w, h in (('v_front', 16, 80, 169, 104), ('v_top', 16, 200, 169, 50), ('v_right', 201, 80, 50, 104),
@@ -124,6 +124,16 @@ def test_the_drawing_check_asks_for_weld_symbols():
     assert any('no weld symbol' in w for w in document_warnings(DrawingDocument.from_dict(doc)))
     doc = execute(doc, 'place_weld', dict(SYMBOL, size=0.125))['document']
     assert not any('weld symbol' in w for w in document_warnings(DrawingDocument.from_dict(doc)))
+
+def test_the_checks_tab_lists_what_the_weldment_leaves_open():
+    """The engineer sees them in the editor, not only in the `check` command (go-live's look, 2026-12-25)."""
+    from drawing_editor.session import Session
+
+    def said(doc):
+        return [t for t in Session(doc).scene()['model_checks'] if 'weld' in t]
+    assert said(_weldment()) == ['This weldment has no weld symbol yet']
+    assert said(execute(_weldment(), 'place_weld', dict(SYMBOL, size=0.125))['document']) == []
+    assert said(_assembly()) == []
 
 
 # ---- the pieces, measured on solids ----
