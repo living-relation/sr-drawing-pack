@@ -1166,6 +1166,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, step=No
             place_hole_callouts(doc, sheet)
         if step:
             cutview.update(doc, step, features, auxview.place(doc, step, features))
+            auxview.clear_callouts(doc)
         _count_unseen(doc, features, rounds, dict(
             {v.get('id'): 0 for v in items}, **{IDENTS[n]: _here(f) for n, f in facts.items() if n in BEHIND.values()}))
         return True
