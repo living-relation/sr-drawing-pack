@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: e9acdc8
-Updated: 2026-12-25 -- Claude Code: release 1 (parts and BOM) is on main: Rebuild (ADR-298), bought parts, big assemblies (291, 292), one number on two parts (310), one row per sub-assembly (316, 317), no blank description (296), fastener holes (299, 300, 312), sizes and steps with the four fixes from the Fusion look (295, 314, 315)
+Updated: 2026-12-25 -- Claude Code: on the integration branch for release 1: a sub-assembly stays whole in the exploded view (317); on main: release 1 (parts and BOM), ADR-291, 292, 295, 296, 298 to 300, 310, 312, 314 to 317
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
