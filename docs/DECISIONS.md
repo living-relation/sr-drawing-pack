@@ -5170,14 +5170,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Only the drawing's own design is read, known by its Fusion file, else by its open document, else by its part number in sparkCAD. A Save As copy is another design. Not open, not in
     front, a command open, or no Fusion: the editor says what to do. What the last read still had to bring in is done anyway.
   - "The drawing is always generated from the model never the other way around" (Daniel): Rebuild sends the add-in only which design it is about. The add-in writes part numbers, descriptions and
-    materials into the model only as a click does, from sparkCAD or from what the engineer answers in Fusion. "Not now" is not asked again by Rebuild in that Fusion session.
+    materials into the model only as a click does, from sparkCAD or from what the engineer answers in Fusion. "Not now" in the names window is not asked again by Rebuild in that Fusion session until
+    a name, number, description or material changed. A No to "parts live only inside this file" or "a solid beside other parts" holds for that design all session: every new part would bring the
+    question back. A click on SR Drawing asks again, and Checks and Save to vault still say it.
   - A save in Fusion, or a newer read, makes the editor say "The model changed"; it never rebuilds by itself.
   - Save to vault stops, not warns, when the design changed since the read, when it was changed during the read, when an undo went back before the last Rebuild, when nobody can say which model the
     views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
 - How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed.
 - Rejected: rebuilding by itself after a save (the drawing would change under the engineer's hands); reading the saved file from the hub (unsaved changes would be missing, and it is slow); a
   second reader for the editor (two paths for one result).
-- Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed. Views exploded from the model are planned again after the Rebuild, as a step of their own to undo.
+- Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed.
+- Found in work Fusion (2026-12-24, 22 changes to one assembly): Undo took two presses, because the exploded views' new plan comes a moment later as an edit of its own. It now belongs to the last step
+  to undo, and a plan that brings nothing makes no step. "The model changed" stayed on after some reads: SR Drawing's first read of a new part or
+  sub-assembly gives it and the design a new mark (logged in work Fusion, always inside the first step), and that counted as the engineer's change. Fusion runs a step in one go, so only a change
+  between two steps is the engineer's.
 - Tests: `tests/test_rebuild.py`, `tests/test_rebuild_fusion.py`.
 - Reopen if: engineers want it to rebuild after each save, or the stamp misses a change in real use.
 

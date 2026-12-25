@@ -6,8 +6,6 @@ from the design as it stands now, without exporting it.
 """
 import hashlib
 
-WRITES = ('rename', 'number', 'split', 'solids')      # the steps of SR Drawing that write into the design themselves
-
 
 def stamp(design):
     """The stamp of a design as it stands in Fusion, saved or not; '' when Fusion does not give one."""
@@ -24,20 +22,19 @@ def stamp(design):
 
 class Steady(object):
     """Watches that the design stays the same while SR Drawing reads it in many steps: Fusion is free in between, and a
-    change half way would pair the parts of one model with the shape of another. What SR Drawing writes itself is no change."""
+    change half way would pair the parts of one model with the shape of another. The engineer can only change something
+    between two steps. What changes during a step is SR Drawing's own doing: a number it writes, or what Fusion works out for
+    it, such as an export."""
 
     def __init__(self, look):
         self.look, self.seen, self.moved = look, None, False
 
     def before(self, phase):
-        if self.seen is None:
-            self.seen = self.look()
-        elif phase in WRITES:
+        if self.seen is not None:
             self._compare()
 
     def after(self, phase):
-        if phase in WRITES:
-            self.seen = self.look()
+        self.seen = self.look()
 
     def end(self):
         """(the design's stamp now, True when the engineer changed it during the read)."""
