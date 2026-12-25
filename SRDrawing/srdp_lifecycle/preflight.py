@@ -16,7 +16,7 @@ import re
 
 from . import hardware
 from .materials import missing
-from .part_numbers import (REV_WORD_RE, VERSION_RE, bom_cells, classify, default_kind, is_hardware_name, is_shop_hardware,
+from .part_numbers import (PLACEHOLDER_RE, REV_WORD_RE, VERSION_RE, bom_cells, classify, default_kind, is_hardware_name, is_shop_hardware,
                            is_vault_number, parse_name, reads_as_catalogue, revision_words)
 
 BLOCK = 'block'
@@ -116,8 +116,12 @@ def clashes(records):
     One of our numbers on two Fusion files stops the save: a number of ours is one item. The same bought part or screw may
     well be in two files, so for those it is a warning, and only when the descriptions differ. Two components from one
     file (an older version of it deeper in the tree) are one part."""
-    groups = {}
+    groups, waiting = {}, {}
     for rec in records:
+        typed = (rec.get('part_number') or '').strip()
+        file = rec.get('from_file') or rec.get('fusion_file')
+        if file and PLACEHOLDER_RE.search(typed):
+            waiting.setdefault(typed, {}).setdefault(file, rec.get('name') or rec.get('fusion_name') or '')
         cells = bom_cells(rec)
         number = cells['pn'] or cells['mfr']
         if number:
@@ -140,6 +144,11 @@ def clashes(records):
         out.append((number, text + ('Open the one that was copied and click SR Drawing there: it gets its own number. Then click '
                                     'Rebuild' if ours else 'Check the maker\'s number, or give them one description'),
                     BLOCK if ours else WARN))
+    for typed, names in waiting.items():        # "TBD" is a number to Fusion, which keeps one description for it (ADR-322)
+        if len(names) > 1:
+            out.append((typed, 'on %d different files, and Fusion keeps only one description for them, so these rows can show '
+                        'the wrong one: %s. Give each its own number, then check its description' % (
+                            len(names), ' | '.join(names.values())), WARN))
     return out
 
 

@@ -37,6 +37,7 @@ def test_name_without_a_leading_number_gives_nothing(name):
     ('Plate copy', ['copy']),
     ('PRT-0012 BRACKET, MOUNTING, MOTOR', []),
     ('PRT-0013 PLATE, BASE, 300 X 200', []),
+    ('PRT-100000 PLATE', []), ('PRT-0013 PLATE 300612', ['300612']),
 ])
 def test_revision_words_are_found(name, words):
     assert revision_words(name) == words
@@ -144,7 +145,7 @@ def test_many_bad_names_get_one_line_that_fixes_them_all():
     recs = [{'id': str(i), 'name': 'Lid %d' % i, 'part_number': 'PRT-%04d' % i, 'description': '', 'material': 'PLA',
              'is_root': False, 'has_children': False} for i in (1, 2, 3)]
     work = {'records': recs, 'checks': []}
-    assert flow.flags(work) == ['Click SR Drawing in Fusion again and approve the new names in the window that opens']
+    assert flow.flags(work) == ['Click SR Drawing in Fusion again and approve the new file names in the window that opens']
     linked = [dict(r, is_linked=True) for r in recs]            # renamed in their own designs
     assert flow.fix_note({'records': linked}) == ''
 

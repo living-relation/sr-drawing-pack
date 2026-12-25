@@ -106,6 +106,7 @@ def test_open_twice_keeps_the_first_folder(fake, tmp_path):
 
 
 def test_an_item_not_checked_out_is_not_opened_and_stays_as_it_was(fake, tmp_path):
+    fake.no_view = True         # a sparkCAD that cannot show an item without a check-out yet (ADR-303, test_view_only.py)
     _saved(fake, 'PRT-0017')
     fake.check_in('PRT-0017')
     with pytest.raises(vc.NotCheckedOut, match='In sparkCAD, check it out, then open it again'):
@@ -197,6 +198,7 @@ def test_the_editor_opens_from_the_vault_and_saves_back(tmp_path, monkeypatch):
 
     # Checked in: the next save and the next open are refused, in words, and sparkCAD opens on the item (ADR-202).
     fv.check_in('ASY-0001')
+    fv.no_view = True           # a sparkCAD without the view-only call (ADR-303, test_view_only.py)
     ses.vault_client = fv
     fv.item_url = lambda n: 'https://vault.example/spark_cad/?item=' + n
     pages, before, was = [], ses.path, json.dumps(ses.doc)
