@@ -191,3 +191,34 @@ def test_update_views_runs_in_the_background_and_gives_the_same_drawing(tmp_path
         finally:
             ses.views.stop()
     assert run(True) == run(False)
+
+
+def test_a_rebuild_clicked_as_the_last_view_lands_is_drawn(tmp_path):
+    """The drawing thread had looked for a Rebuild and was about to end when the click came: no other thread was started, and the
+    editor said "drawing" for good."""
+    ses, _lock = _session(tmp_path, background=False)
+
+    class Late(object):
+        """The editor's lock; the click gets it just before the thread's last look."""
+        def __init__(self):
+            self.lock, self.clicked = threading.Lock(), False
+
+        def __enter__(self):
+            self.lock.acquire()
+            if threading.current_thread().name == 'view-jobs' and not self.clicked and not ses.views.due():
+                self.clicked = True
+                ses.views.update()
+                ses.views.kick()
+
+        def __exit__(self, *_exc):
+            self.lock.release()
+    lock = Late()
+    try:
+        with lock:
+            ses.views.start(lock)
+            ses.command('break_link', {'id': 'v_right'})
+            ses.command('set_view_display', {'id': 'v_right', 'style': 'wireframe'})
+        _wait(ses, lock)
+        assert lock.clicked and ses.views.report and 'error' not in ses.views.report
+    finally:
+        ses.views.stop()
