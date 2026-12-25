@@ -138,3 +138,20 @@ def test_balloons_of_two_views_never_touch():
 def test_where_a_screw_goes_is_not_part_of_its_number():
     plain, desk = read_name('SSH-M6-1 x 25 18-8 SS'), read_name('SSH-M6-1 x 25 18-8 SS [CC-910 desk] (2)')
     assert plain == desk and plain['number'] == 'SSH-M6-1 x 25 18-8 SS'
+
+
+def test_an_assembly_is_never_hardware_and_the_word_spacer_alone_says_nothing():
+    """ADR-292, seen in work Fusion: "... ONE SCREW", an assembly, and a made "... SPACER ..." were taken for bought parts,
+    so no number was offered and the save stopped."""
+    from srdp_lifecycle.part_numbers import classify, is_shop_hardware, with_name_fields
+    def read(name, **more):
+        return with_name_fields([dict({'id': 'a', 'name': name, 'part_number': name, 'description': ''}, **more)])[0]
+    assembly = read('CLAMP WITH ONE SCREW', has_children=True, is_root=True)
+    assert classify(assembly)['source'] == 'made' and classify(assembly)['kind'] == 'ASY' and classify(assembly)['needs_number']
+    assert classify(read('CLAMP WITH ONE SCREW', has_children=True))['kind'] == 'SUB'
+    for name in ('LONG SPACER 20', 'Motor_Spacer_v2', 'Spacers'):
+        assert classify(read(name))['source'] == 'made' and classify(read(name))['needs_number'], name
+    for name in ('Hex Bolt', 'Flat washer', 'Spacer screw', 'SHCS_M4x12'):
+        assert classify(read(name))['source'] == 'bought' and is_shop_hardware(read(name)), name
+    assert classify(read('LONG SPACER', part_number='92510A123'))['source'] == 'bought'      # a maker's number still decides
+    assert is_shop_hardware(read('SEMS screw', has_children=True, fastener_pn='SHCS-M4-12'))
