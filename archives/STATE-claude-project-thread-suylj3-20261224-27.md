@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
-Last_Verified_SHA: 1fa0229
+Last_Verified_SHA: f0c4cc6
 Updated: 2026-12-24 -- Claude Code: SR Drawing assumes nothing; a process prints once it is picked (ADR-301)
 
 ## Current Goal
