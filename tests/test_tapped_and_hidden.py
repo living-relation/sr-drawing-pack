@@ -55,7 +55,7 @@ def _info(name='M6x1', cls='6H', major=0.6, internal=True):
 
 
 def _comp(cid='c1'):
-    comp = NS(id=cid)
+    comp = NS(id=cid, bRepBodies=NS(count=1))
     comp.features = NS(threadFeatures=_Coll(), rectangularPatternFeatures=_Coll(), circularPatternFeatures=_Coll(),
                        pathPatternFeatures=_Coll(), mirrorFeatures=_Coll())
     return comp
@@ -74,14 +74,14 @@ def _moved(dx, dy):
 
 
 def _design(comp, occs=()):
-    return NS(rootComponent=NS(id=comp.id, features=comp.features, allOccurrences=_Coll(occs)))
+    return NS(rootComponent=NS(id=comp.id, features=comp.features, bRepBodies=comp.bRepBodies, allOccurrences=_Coll(occs)))
 
 
 def test_a_counterbored_tapped_hole_is_read_once_from_its_smallest_bore():
     comp = _comp()
     _tapped(comp, 'Hole1', [_bore(comp, 1, 1, 1.5, 2, 0.5), _bore(comp, 1, 1, 0, 1.5, 0.25)], length=1.0)
     got = fusion_read.tapped_holes(_design(comp))
-    assert got == {'missed': 0, 'holes': [{'a': [10, 10, 0], 'b': [10, 10, 15], 'dia': 5.0, 'major': 6.0, 'length': 10.0,
+    assert got == {'missed': 0, 'studs': [], 'studs_missed': 0, 'holes': [{'a': [10, 10, 0], 'b': [10, 10, 15], 'dia': 5.0, 'major': 6.0, 'length': 10.0,
                                           'designation': 'M6x1', 'class': '6H'}]}
 
 
@@ -96,6 +96,32 @@ def test_patterns_and_mirrors_repeat_the_thread_and_outside_threads_are_left_out
     comp.features.mirrorFeatures.append(NS(isSuppressed=False, faces=_Coll([_bore(comp, 1, 5, 0, 1, r)])))
     got = fusion_read.tapped_holes(_design(comp))
     assert sorted((h['a'][0], h['a'][1]) for h in got['holes']) == [(10, 10), (10, 50), (30, 10)] and not got['missed']
+    assert sorted(h['a'][0] for h in got['studs']) == [70, 90] and not got['studs_missed']        # on their own list (ADR-319)
+
+
+def test_the_record_says_every_thread_and_the_bends():
+    """ADR-319: sparkCAD sees a thread or a K factor changed in Fusion, which the STEP does not hold."""
+    from srdp_lifecycle.handover import model_facts
+    comp = _comp()
+    for x in (1, 2):
+        _tapped(comp, 'Hole%d' % x, [_bore(comp, x, 1, 0, 2, 0.25)], length=1.0)
+    _tapped(comp, 'Stud', [_bore(comp, 9, 9, 0, 2, 0.5)], internal=False)
+    comp.features.threadFeatures[-1].threadInfo = NS(isInternal=False, isRightHanded=False, majorDiameter=1.0,
+                                                     threadDesignation='M10x1.25', threadClass='6g')
+    read = {'tapped': fusion_read.tapped_holes(_design(comp)), 'sheet_metal': {'k': 0.44, 'radius': 1.0, 'thickness': 2.0, 'flat': None}}
+    assert model_facts(read) == {
+        'threads': [{'size': 'M10x1.25-6g LH', 'dia_mm': 10.0, 'internal': False, 'depth_mm': None, 'qty': 1},
+                    {'size': 'M6x1-6H', 'dia_mm': 5.0, 'internal': True, 'depth_mm': 10.0, 'qty': 2}],
+        'flat': {'k': 0.44, 'radius_mm': 1.0, 'thickness_mm': 2.0}}
+    assert model_facts({'tapped': {'holes': [], 'missed': 0, 'studs': [], 'studs_missed': 0}}) == {'threads': []}
+    # not read, or not all of it: unknown, never "none"
+    assert model_facts({}) == model_facts({'tapped': {'holes': [], 'missed': 0}}) == {}
+    assert model_facts({'tapped': dict(read['tapped'], studs_missed=1)}) == {}
+
+
+def test_a_left_hand_thread_says_so():
+    rec = {'dia': 5.0, 'depth': 10.0, 'through': False, 'thread': {'designation': 'M6x1', 'class': '6H', 'length': 10.0, 'major': 6.0, 'left': True}}
+    assert hole_note(rec)[0].startswith('M6x1 - 6H-LH ')
 
 
 def test_a_repeat_that_fits_two_threads_is_not_guessed():

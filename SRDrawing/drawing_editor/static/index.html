@@ -673,13 +673,6 @@
       </details>
       <details class="sec" id="s-revs" open>
         <summary>Revisions</summary>
-        <div id="new-rev-finish" hidden>
-          <p>Did the finish change? A new finish needs a new rev letter.</p>
-          <div class="actions">
-            <button id="new-rev-finish-yes" type="button">Yes, the finish changed</button>
-            <button id="new-rev-finish-no" type="button" class="primary">No</button>
-          </div>
-        </div>
         <div id="new-rev-form" hidden>
           <div class="row"><span>Rev</span><b id="new-rev-letter"></b></div>
           <label class="row" title="Your initials: BY in the rev log"><span>By</span><input id="new-rev-by" class="short" type="text" maxlength="4"></label>
@@ -841,6 +834,19 @@
     <p id="open-vault-info" class="muted" role="status"></p>
     <div class="actions">
       <button id="open-vault-go" type="button" class="primary" title="Opens it here with its model. Check it out in sparkCAD first">Open</button>
+      <button value="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="words-dialog">
+  <form method="dialog">
+    <h2>What do the changed words mean?</h2>
+    <p>Changed since the released drawing:</p>
+    <ul id="words-list"></ul>
+    <div class="actions">
+      <button data-words="finish" type="button" title="Takes a new rev letter, on the drawing and the model">Another finish</button>
+      <button data-words="note" type="button" title="Takes a new rev letter, on the drawing and the model">Something else to make or check</button>
+      <button data-words="clerical" type="button" title="Keeps the rev letter">Only spelling or wording</button>
       <button value="cancel">Cancel</button>
     </div>
   </form>

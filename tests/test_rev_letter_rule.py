@@ -1,18 +1,15 @@
 """ADR-318: a changed material, BOM part number or quantity takes a new rev letter, as ADR-153 has it, and sparkCAD says which."""
-import hashlib
 import json
-import os
 
 import pytest
 
 from drawing_editor.session import Session
 from sheet2d.bomlink import typed_beside
 from sheet2d.commands import execute
-from sheet2d.drawingfile import write_drawing_file
 from sheet2d.model import DrawingDocument
 from srdp_lifecycle import flow, vault_client
 from srdp_lifecycle.handover import build, use_typed_numbers
-from test_same_model_keeps_letter import _editor, _step
+from test_same_model_keeps_letter import _editor, _step, release
 
 
 def _says(**answer):
@@ -38,13 +35,13 @@ def test_another_material_on_the_same_shape_takes_the_next_letter(tmp_path, monk
     ses, asked, _say = _asked(tmp_path, monkeypatch, _says(**MATERIAL))
     info = ses.command('new_rev_info', {})
     assert info['next'] == 'B' and not info['blocked']
-    out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']
-    assert out['uploaded'] and 'The material changed since Rev A, so this is Rev B: click New rev before you submit it.' in out['message']
+    with pytest.raises(ValueError, match='The material changed since Rev A, so this is Rev B: click New rev, then save again'):
+        ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
     assert 'The material changed since Rev A, so this is Rev B; click New rev' in ses.part_checks()
     assert ses.command('new_rev', {'by': 'DG', 'desc': 'Material'})['rev'] == 'B'
     ses.command('place_rev_mark', {'x': 100, 'y': 100})
     out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']
-    assert out['uploaded'] and 'New rev' not in out['message'] and not ses.rev_problem()
+    assert out['uploaded'] and not ses.rev_problem()
     # the released STEP goes with the question as with the save, or sparkCAD would see another model
     assert asked[-1]['step_sha256'] == ses.vault_client._load()['uploads'][-1]['step_sha256']
 
@@ -63,73 +60,97 @@ def test_nothing_changed_still_keeps_the_letter(tmp_path, monkeypatch):
     assert ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']['uploaded']
 
 
-def _finish(tmp_path, monkeypatch):
-    """An editor on a part released with the note BLACK ANODIZE; sparkCAD counts a finish only when the record says so."""
+def _part(tmp_path, monkeypatch, before=None):
+    """An editor on a part released with the note BLACK ANODIZE; its sparkCAD finds nothing changed. before(ses): what else the released drawing has."""
     ses, asked, _say = _asked(tmp_path, monkeypatch, _says())
-    number, folder = ses.work['records'][0]['part_number'], ses.vault_client.folder
+    number = ses.work['records'][0]['part_number']
     key = ses.command('add_note', {'text': 'BLACK ANODIZE'})['key']
-    path = os.path.join(folder, 'released.srdrawing')
-    write_drawing_file(path, ses.doc)
-    with open(path, 'rb') as f:
-        sha = hashlib.sha256(f.read()).hexdigest()
-    ses.vault_client.released_drawing = lambda n: {'path': 'released.srdrawing', 'sha256': sha} if n == number else None
+    if before:
+        before(ses)
+    release(ses.vault_client, number, ses.doc, 'finish.srdrawing')
 
-    def answer(record):
-        asked.append(record)
-        said = dict(needsLetter=True, drawingLetter='B', changes='the finish') if record.get('letter_reason') == 'finish' else {}
-        return _says(partNumber=number, **said)
-    ses.vault_client.next_rev = answer
     sent, upload = [], ses.vault_client.upload
     ses.vault_client.upload = lambda folder, handover: sent.append(handover) or upload(folder, handover)
     return ses, asked, key, sent
 
 
-def test_a_new_finish_is_a_note_and_the_engineer_says_so(tmp_path, monkeypatch):
-    ses, asked, key, sent = _finish(tmp_path, monkeypatch)
-    info = ses.command('new_rev_info', {})
-    assert info['ask_finish'] and info['next'] == 'B' and 'every note is the same as on Rev A' in info['finish_note']
-    with pytest.raises(ValueError, match='every note is the same as on Rev A'):
-        ses.command('new_rev', {'by': 'DG', 'finish': True})
+def _save(ses):
+    return ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']
+
+
+def test_only_the_engineer_knows_what_changed_words_mean(tmp_path, monkeypatch):
+    ses, asked, key, sent = _part(tmp_path, monkeypatch)
     ses.command('edit_note', {'key': key, 'text': 'CLEAR ANODIZE'})
-    assert not ses.command('new_rev_info', {})['finish_note']
-    with pytest.raises(ValueError, match='the same as Rev A'):            # the engineer said no
-        ses.command('new_rev', {'by': 'DG', 'finish': False})
-    assert ses.command('new_rev', {'by': 'DG', 'desc': 'Finish changed', 'finish': True})['rev'] == 'B'
+    words = [{'was': 'BLACK ANODIZE', 'now': 'CLEAR ANODIZE'}]
+    info = ses.command('new_rev_info', {})
+    assert info['blocked'] and info['ask_words'] == words and asked[-1]['letter_reason'] == 'clerical'     # asks about the rest
+    out = _save(ses)
+    assert not out['uploaded'] and out['ask_words'] == words and not sent
+    ses.command('words_mean', {'meaning': 'finish'})
+    with pytest.raises(ValueError, match='The finish changed since Rev A, so this is Rev B: click New rev, then save again'):
+        _save(ses)
+    info = ses.command('new_rev_info', {})
+    assert info['next'] == 'B' and not info['blocked']
+    assert ses.command('new_rev', {'by': 'DG', 'desc': 'Clear'})['rev'] == 'B'
     ses.command('place_rev_mark', {'x': 100, 'y': 100})
-    out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']
-    assert out['uploaded'] and sent[-1]['letter_reason'] == 'finish' and not ses.rev_problem()
+    assert _save(ses)['uploaded'] and sent[-1]['letter_reason'] == 'finish' and not ses.rev_problem()
     # sparkCAD reads the newest save only: every save of this change says it again, also after the drawing was closed
     again = Session(json.loads(json.dumps(ses.doc)), path=ses.path, work=ses.work)
     again.vault_client, again.open_web = ses.vault_client, ses.open_web
-    assert again.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']['uploaded']
-    assert len(sent) == 2 and sent[-1]['letter_reason'] == asked[-1]['letter_reason'] == 'finish'
+    assert _save(again)['uploaded'] and sent[-1]['letter_reason'] == 'finish'
     ses.command('edit_note', {'key': key, 'text': 'black  anodize'})      # put back: the letter has no reason any more
-    with pytest.raises(ValueError, match='says the finish changed, but every note is the same as on Rev A.*Remove beside Rev B'):
-        ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    with pytest.raises(ValueError, match='Rev B is not needed. Nothing that takes a letter changed since Rev A.*Remove beside Rev B'):
+        _save(ses)
     ses.command('remove_rev', {'rev': 'B'})
-    out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']
-    assert out['uploaded'] and 'letter_reason' not in sent[-1] and 'letter_reason' not in asked[-1]
+    assert _save(ses)['uploaded'] and sent[-1]['letter_reason'] == 'clerical' and 'letter_words' not in sent[-1]
 
 
-def test_the_finish_reason_ends_with_its_letter(tmp_path, monkeypatch):
-    ses, asked, key, _sent = _finish(tmp_path, monkeypatch)
-    ses.command('edit_note', {'key': key, 'text': 'CLEAR ANODIZE'})
-    ses.command('new_rev', {'by': 'DG', 'finish': True})
-    ses._look_at_rev()
-    assert asked[-1]['letter_reason'] == 'finish'
-    number = ses.work['records'][0]['part_number']
-    ses.vault_client.models[number]['rev'] = 'B'                           # released, and the drawing has not heard yet
-    ses._look_at_rev()
-    assert 'letter_reason' not in asked[-1]
-    doc = execute(ses.doc, 'approve_rev', {'rev': 'B', 'date': '2026-12-24'})['document']
-    assert 'letter_reason' not in doc['properties']
-    # a drawing opened from the vault brings the last record along, never its reason
-    assert 'letter_reason' in flow.VAULT_SAVE_FIELDS
+def test_a_spelling_fix_goes_out_as_a_decimal_and_the_approver_sees_it(tmp_path, monkeypatch):
+    ses, _asked_, key, sent = _part(tmp_path, monkeypatch)
+    ses.command('edit_note', {'key': key, 'text': 'BLACK ANODISE'})
+    ses.command('words_mean', {'meaning': 'clerical'})
+    assert 'the same as Rev A' in ses.command('new_rev_info', {})['reason']
+    assert _save(ses)['uploaded'] and sent[-1]['letter_reason'] == 'clerical'
+    assert sent[-1]['letter_words'] == [{'was': 'BLACK ANODIZE', 'now': 'BLACK ANODISE'}]
+    ses.command('edit_note', {'key': key, 'text': 'CLEAR ANODIZE'})        # the answer was about other words
+    assert _save(ses)['ask_words'] == [{'was': 'BLACK ANODIZE', 'now': 'CLEAR ANODIZE'}]
+    with pytest.raises(ValueError, match='say one of'):
+        ses.command('words_mean', {'meaning': 'nothing'})
 
 
-def test_a_sparkcad_that_does_not_say_is_not_asked_about_the_finish(tmp_path, monkeypatch):
-    ses, _asked_, _say = _asked(tmp_path, monkeypatch, None)
-    assert 'ask_finish' not in ses.command('new_rev_info', {})
+@pytest.mark.parametrize('now,why', [('ANODIZE BLACK 0.02 MM', 'note'), ('BLACK ANODIZE \u00b0', 'note')])
+def test_another_number_or_sign_in_a_note_is_never_spelling(tmp_path, monkeypatch, now, why):
+    ses, _asked_, key, sent = _part(tmp_path, monkeypatch)
+    ses.command('edit_note', {'key': key, 'text': now})
+    assert ses.command('new_rev_info', {})['next'] == 'B'
+    with pytest.raises(ValueError, match='changed since Rev A, so this is Rev B: click New rev'):
+        _save(ses)
+    ses.command('new_rev', {'by': 'DG', 'desc': 'Note'})
+    ses.command('place_rev_mark', {'x': 100, 'y': 100})
+    assert _save(ses)['uploaded'] and sent[-1]['letter_reason'] == why
+
+
+def test_without_a_released_drawing_to_compare_with_it_is_a_letter(tmp_path, monkeypatch):
+    ses, asked, _key, sent = _part(tmp_path, monkeypatch)
+    ses.vault_client.released_drawing = lambda n: None
+    ses.vault_client.next_rev = lambda record: asked.append(record) or None
+    with pytest.raises(ValueError, match='no editable drawing of Rev A to compare with, so this is Rev B: click New rev'):
+        _save(ses)
+    ses.command('new_rev', {'by': 'DG', 'desc': 'Checked'})
+    ses.command('place_rev_mark', {'x': 100, 'y': 100})
+    assert _save(ses)['uploaded'] and sent[-1]['letter_reason'] == 'unknown'
+
+    def broken(_number):
+        raise vault_client.VaultError('no answer')
+    ses.vault_client.released_drawing = broken
+    with pytest.raises(ValueError, match='no answer'):                     # nothing goes out unseen
+        _save(ses)
+    assert 'letter_reason' in flow.VAULT_SAVE_FIELDS and 'letter_words' in flow.VAULT_SAVE_FIELDS
+
+
+def test_the_letter_after_z(tmp_path, monkeypatch):
+    from sheet2d.revs import next_letter
+    assert [next_letter(x) for x in ('H', 'K', 'N', 'P', 'Z', 'AA', 'AH', 'AZ')] == ['J', 'M', 'P', 'R', 'AA', 'AB', 'AJ', 'BA']
 
 
 def test_after_a_roll_back_the_letter_used_before_is_skipped(tmp_path, monkeypatch):

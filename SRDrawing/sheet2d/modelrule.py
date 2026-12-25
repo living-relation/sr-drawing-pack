@@ -56,10 +56,15 @@ def same_numbers(typed, ours):
     return True
 
 
+def own_of(el):
+    """The words and tolerances the engineer put on single numbers of an item (ownsize); a view's `own` is its own scale."""
+    return el['own'] if isinstance(el.get('own'), list) else []
+
+
 def _limits(el):
     """[(holder, key)] of the limits typed as two full sizes on an item."""
     out = []
-    for target in [el] + list(el.get('own') or []):
+    for target in [el] + own_of(el):
         out += [(target, 'tol')] if _full(target.get('tol')) else []
         out += [(target['tols'], part) for part, tol in (target.get('tols') or {}).items() if _full(tol)]
     return out
@@ -122,7 +127,7 @@ def problems(doc):
     out = []
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
-            texts = [t for target in [el] + list(el.get('own') or []) for t in (target.get(k) for k in ('before', 'after', 'below'))]
+            texts = [t for target in [el] + own_of(el) for t in (target.get(k) for k in ('before', 'after', 'below'))]
             texts += [e.get('name') for e in el.get('edits') or []]
             if el.get('type') in ('dim', 'hole', 'part_dims', 'part_tables', 'flat_item'):
                 out += ['the words "%s" beside a size hold a number that is not the model\'s: change them' % t

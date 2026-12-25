@@ -43,6 +43,7 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'not_drawn', 'model_views', 'bom_r
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
+                   'studs',                                              # a part's threads on the outside of a shaft, ADR-319
                    'design',                                             # the Fusion file the drawing belongs to, ADR-319
                    'typed_sizes',                                        # sizes typed in Fusion, with their decimals, ADR-295
                    'tapped_open',                                        # where the blind ones open, ADR-235
@@ -55,7 +56,7 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'not_drawn', 'model_views', 'bom_r
                    'customer', 'spark_logo',                             # who owns the design, and the logo it carries, ADR-204
                    'process_confirmed',                                  # False until the engineer says how the part is made, ADR-221
                    'callouts_beside',                                    # callouts stand beside the views; absent: as last issued, ADR-263
-                   'letter_reason',                                      # why the open letter rev is one, said by the engineer, ADR-318
+                   'words_mean',                                         # what the engineer said a changed text means, ADR-319
                    'first_explode')                                      # the first exploded view is still to come, ADR-201
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'drawn', 'approved',

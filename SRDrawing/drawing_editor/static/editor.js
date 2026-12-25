@@ -1837,6 +1837,16 @@ function vaultOpen(url) {
   $('vault-open').hidden = !url;
 }
 
+function vaultWords(vault) {              // the save waits for what the changed words mean (ADR-319)
+  vaultBusy(false);
+  vaultMessage(vault.message, true);
+  askWords(vault.ask_words, function (meaning) {
+    if (meaning === 'clerical') { saveToVault(); return; }
+    $('vault-dialog').close();
+    newRevStart();
+  });
+}
+
 function saveToVault() {
   var wanted = [];
   Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
@@ -1845,6 +1855,7 @@ function saveToVault() {
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
   run('save_to_vault', {wanted: wanted, shop_files: attached}, function (r) {
+    if (r.vault.ask_words) { vaultWords(r.vault); return; }
     say(esc(r.vault.message));
     var sent = r.vault.uploaded;
     vaultMessage((sent ? '' : 'Not saved to the vault: ') +
@@ -4049,35 +4060,37 @@ function revClick(svg, e) {
 $('rev-mark-tool').addEventListener('click', function () { if (revTool) { revStop(); say(''); } else revStart(); });
 $('rev-mark-delete').addEventListener('click', function () { if (selRev) { var id = selRev; selRev = null; run('delete_rev_mark', {id: id}); } });
 var newRev = {};                      // what sparkCAD said about the rev New rev would start
-$('new-rev').addEventListener('click', function () {
+$('new-rev').addEventListener('click', newRevStart);
+function newRevStart() {
   post('new_rev_info', {}).then(function (answer) {
     newRev = answer.result || answer;
-    newRev.finish = false;
-    $('new-rev-form').hidden = $('new-rev-finish').hidden = true;
+    $('new-rev-form').hidden = true;
     say('');
-    if (newRev.ask_finish) {            // nothing else changed: only the engineer knows about the finish (ADR-318)
-      $('new-rev-finish').hidden = false;
-      showTab('sheet', true);
-      $('s-revs').open = true;
-      $('new-rev-finish-no').focus();
-      return;
-    }
+    if ((newRev.ask_words || []).length) { askWords(newRev.ask_words, newRevStart); return; }
     if (newRev.blocked) { say(esc(newRev.reason)); return; }
     newRevForm();
   }).catch(showError);
+}
+// Words on the drawing changed since the released rev, and nobody but the engineer knows what they mean (ADR-319).
+var wordsThen = null;
+function askWords(words, then) {
+  wordsThen = then;
+  $('words-list').innerHTML = words.map(function (w) {
+    return '<li>' + (!w.was ? 'New: ' + esc(w.now) : !w.now ? 'Taken off: ' + esc(w.was) : esc(w.was) + ' \u2192 ' + esc(w.now)) + '</li>';
+  }).join('');
+  $('words-dialog').showModal();
+}
+Array.prototype.forEach.call(document.querySelectorAll('[data-words]'), function (b) {
+  b.addEventListener('click', function () {
+    $('words-dialog').close();
+    run('words_mean', {meaning: b.getAttribute('data-words')}, function () { wordsThen(b.getAttribute('data-words')); });
+  });
 });
-$('new-rev-finish-yes').addEventListener('click', function () {
-  $('new-rev-finish').hidden = true;
-  if (newRev.finish_note) { tabBack(); say(esc(newRev.finish_note)); return; }      // no note says so yet
-  newRev.finish = true;
-  newRevForm();
-});
-$('new-rev-finish-no').addEventListener('click', function () { $('new-rev-finish').hidden = true; tabBack(); say(esc(newRev.reason)); });
 function newRevForm() {
   var info = newRev;
   $('new-rev-letter').textContent = info.next;
   $('new-rev-by').value = info.by || '';
-  $('new-rev-desc').value = info.next === 'A' ? 'Initial' : info.finish ? 'Finish changed' : '';
+  $('new-rev-desc').value = info.next === 'A' ? 'Initial' : '';
   $('new-rev-desc').disabled = info.next === 'A';      // rev A is always "Initial"
   $('new-rev-form').hidden = false;
   showTab('sheet', true);
@@ -4091,7 +4104,7 @@ $('new-rev-ok').addEventListener('click', function () {
     $('new-rev-by').focus();
     return;
   }
-  run('new_rev', {by: $('new-rev-by').value.trim(), desc: $('new-rev-desc').value, finish: newRev.finish}, function (r) {
+  run('new_rev', {by: $('new-rev-by').value.trim(), desc: $('new-rev-desc').value}, function (r) {
     $('new-rev-form').hidden = true;
     tabBack();
     if (r.needs_marker) {

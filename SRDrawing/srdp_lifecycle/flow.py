@@ -174,12 +174,12 @@ def released_model(work, client):
         return None
 
 
-def released_notes(work, client):
-    """The words of every note on the drawing sparkCAD released last (revmarks.note_texts), or None when it holds no
-    editable drawing of it. Raises VaultError when it cannot be read."""
+def released_drawing(work, client):
+    """The drawing sparkCAD released last (a DrawingDocument), or None when it holds no editable one of this item. Raises
+    VaultError when it cannot be read."""
     from sheet2d.drawingfile import read_drawing_file
     from sheet2d.model import DrawingDocument
-    from sheet2d.revmarks import note_texts
+    from sheet2d.modelrule import settle
     got = client.released_drawing(item_number(work)) if hasattr(client, 'released_drawing') else None
     if not got:
         return None
@@ -187,25 +187,27 @@ def released_notes(work, client):
     try:
         if not os.path.isfile(path) or sha256_file(path) != got['sha256']:
             client.download(got['path'], path)
-        return note_texts(DrawingDocument.from_dict(read_drawing_file(path, register=False)['document']))
+        doc = DrawingDocument.from_dict(read_drawing_file(path, register=False)['document'])
+        settle(doc)
+        return doc
     except (OSError, ValueError) as e:
         raise VaultError('the released drawing could not be read (%s)' % _first_line(e))
 
 
-def next_rev(work, client, was, typed_numbers=None, typed_beside=None, letter_reason=''):
+def next_rev(work, client, was, typed_numbers=None, typed_beside=None):
     """sparkCAD's word on the rev of this change (ADR-318; vault_client.next_rev), or None when it cannot be asked or does
     not know the question yet. It compares the record a save would send now: model, material, the BOM's part numbers
-    and quantities, and `letter_reason`, what only the engineer can say (a changed finish). `was` is released_model's
-    answer: an unchanged model goes with the released file, as in a save."""
+    and quantities. The question says that the drawing itself is as released, so the answer is about those only; the editor adds
+    what changed on the drawing (ADR-319). `was` is released_model's answer: an unchanged model goes with the released file, as in a save."""
     if not item_number(work) or not hasattr(client, 'next_rev'):
         return None
+    from sheet2d.drawingdiff import CLERICAL
     if was and was['same']:
         work = dict(work, step=was['step'])
     try:
         record = copy.deepcopy(handover_record(work, finished=False))
         ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
-        if letter_reason:
-            record['letter_reason'] = letter_reason
+        record['letter_reason'] = CLERICAL
         answer = client.next_rev(record)
     except (VaultError, package.PackageError, OSError):
         return None
@@ -363,10 +365,19 @@ def handover_record(work, finished=True):
         kids = ho.children_from_sidecar(sidecar, overrides)
         size = ho.model_size(sidecar.get('totals'))
     return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids, size=size,
-                    render_mode=work.get('render_mode') or '', purchased=part_numbers.counted_as_bought(records))
+                    render_mode=work.get('render_mode') or '', purchased=part_numbers.counted_as_bought(records),
+                    facts=_model_facts(work))
 
 
-VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map', 'letter_reason')   # what each save writes again
+def _model_facts(work):
+    try:
+        with open(os.path.join(work['folder'], 'occurrences.json'), encoding='utf-8') as f:
+            return ho.model_facts(json.load(f))
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map', 'letter_reason', 'letter_words')   # what each save writes again
 OPEN_ROOT = 'vault-work'
 
 
@@ -420,15 +431,14 @@ def open_from_vault(client, part_number, root):
 
 
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,
-                  shop_files=None, typed_numbers=None, typed_beside=None, letter_reason=''):
+                  shop_files=None, typed_numbers=None, typed_beside=None, letter=None):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
     `attachments` the engineer's shop files by role (package.by_role); `part_type` the item's Part type key (sparkCAD's
     list, ADR-109) and `shop_files` the engineer's answer about them (ADR-166), both sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = copy.deepcopy(handover_record(work))
     ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
-    if letter_reason:
-        record['letter_reason'] = letter_reason
+    record.update(letter or {})
     if part_type:
         record['part_type'] = part_type
     record.pop('shop_files', None)

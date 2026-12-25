@@ -364,8 +364,7 @@ def _today():
 def cmd_new_rev(doc, args):
     """New Rev (ADR-098): the next letter's row with today's date (a draft date until sparkCAD approves it), the
     engineer's initials and a free-text description. Refused while the newest letter is still a draft. `rev`: the letter
-    sparkCAD wants, when it skips one that was used before and rolled back; `finish`: the engineer says the finish changed,
-    which only a note on the drawing shows (ADR-318)."""
+    sparkCAD wants, when it skips one that was used before and rolled back (ADR-318)."""
     from .settings import check_initials
     by = check_initials(args.get('by') or '')
     letters = logged_letters(doc)
@@ -379,42 +378,10 @@ def cmd_new_rev(doc, args):
     doc.rev_drafts = draft_letters(doc) | {letter}
     doc.properties['rev'] = letter
     doc.properties['approved'] = doc.properties['approved_date'] = ''       # the new rev is not approved yet (ADR-306)
-    _set_reason(doc, FINISH if args.get('finish') else '')
     if not latest:
         doc.properties['drawn'] = by
     return {'rev': letter, 'by': by, 'date': doc.revlog[-1].date, 'draft_date': True,
             'needs_marker': letter != 'A'}
-
-
-FINISH = 'finish'           # the one reason for a letter that only the engineer can give (ADR-318)
-
-
-def _set_reason(doc, why):
-    doc.properties.pop('letter_reason', None)
-    if why:
-        doc.properties['letter_reason'] = why
-
-
-def letter_reason(doc):
-    """Why the open letter rev is one, when the engineer had to say it ('finish'), or ''."""
-    return doc.properties.get('letter_reason') or '' if open_letter(doc) else ''
-
-
-def note_texts(doc):
-    """Every note's words, sorted: the numbered notes, those of sheet metal parts and weldments, and the notes typed on
-    a sheet. A made part's finish stands in one of them (Daniel 2026-12-24)."""
-    from .richtext import plain_text
-    said = [n.get('text') for n in doc.notes]
-    for key in ('sheet_metal', 'weldment'):
-        said += _texts((doc.properties.get(key) or {}).get('notes'))
-    said += [plain_text(el.get('paras')) for s in doc.sheets for el in s.get('elements') or [] if el.get('type') == 'text_note']
-    return sorted(t for t in (' '.join(str(x or '').split()).upper() for x in said) if t)
-
-
-def _texts(notes):
-    if not isinstance(notes, dict):
-        return []
-    return [notes['text']] if 'text' in notes else [t for n in notes.values() for t in _texts(n)]
 
 
 def cmd_remove_rev(doc, args):
@@ -424,7 +391,6 @@ def cmd_remove_rev(doc, args):
         raise ValueError('only a rev that is not approved yet can be removed')
     doc.revlog = [e for e in doc.revlog if is_clerical(e.rev) or base_letter(e.rev) != letter]
     doc.rev_drafts = draft_letters(doc) - {letter}
-    _set_reason(doc, '')
     gone = 0
     for sheet, el in marks(doc):
         if el.get('rev') == letter:
@@ -472,7 +438,6 @@ def cmd_approve_rev(doc, args):
     if not hit:
         raise ValueError('rev %s is not in the rev log' % letter)
     doc.rev_drafts = draft_letters(doc) - {letter}
-    _set_reason(doc, '')
     return {'rev': letter, 'date': date}
 
 

@@ -141,6 +141,7 @@ class Session(object):
         self.geom_undo = []
         self.from_undo = []        # what each kept drawing was made from (`_made_from`): undo goes back to that too
         self.rev_said = None       # what sparkCAD answered last about this change's rev (ADR-318)
+        self.released = None       # the drawing sparkCAD released last (ADR-319)
         self.follows = None        # the Fusion read whose properties and BOM the drawing has
         self.redo_stack = []       # [(drawing, lines, made from)]: what undo took back (ADR-177)
         self.dirty = False
@@ -398,6 +399,10 @@ class Session(object):
                 if len({size for size, _unit, _n in ways}) < len(ways):     # holes of one size typed two ways: their own callouts
                     self.source.pop('model_sha256', None)
                 self.dirty = True
+        studs = (found or {}).get('studs')
+        if studs is not None and as_saved(props.get('studs')) != as_saved(studs):      # no view shows them (ADR-319)
+            props['studs'] = studs
+            self.dirty = True
         if found is None or as_saved(props.get('tapped') or []) == as_saved(found['holes']):
             return
         props['tapped'] = found['holes']
@@ -881,45 +886,31 @@ class Session(object):
                 self._engine('approve_rev', {'rev': rev, 'date': dates[rev]}, drawn=False)
         return ''
 
-    def _next_letter(self, finish=False):
-        """(the letter New rev gives, '' for the next one in the table; why New rev is not for this change, or ''). A letter
-        needs a changed model, material, BOM part number or quantity (ADR-153), and sparkCAD refuses the Submit
-        otherwise. Said here, before the engineer draws the rev (ADR-191). sparkCAD decides (ADR-318). A made part's finish
-        is a note on the drawing, so that one the engineer says: `finish`."""
-        from srdp_lifecycle import flow
+    def _next_letter(self):
+        """(the letter New rev gives, '' for the next one in the table; why New rev is not for this change, or ''; the changed
+        words the engineer must explain first). A letter needs a changed model, material, BOM part number or quantity
+        (ADR-153, ADR-318), or something the shop must follow that changed on the drawing (ADR-319). Said here, before the
+        engineer draws the rev (ADR-191)."""
+        from srdp_lifecycle import flow, vault_client
         client = self._client_now()
         if not self.work or client is None:
-            return '', ''
-        was = flow.released_model(self.work, client)
-        rev = self._ask_rev(client, was, 'finish' if finish else None)
-        # One line of the status bar: a longer one is cut off there.
-        keeps = 'No new rev: the model is the same as Rev %s. Click Save to vault; a drawing change releases as %s.'
-        if rev:
-            if rev['drawingLetter'] != self._newest_letter():
-                if finish:
-                    same = self._finish_note_same(client, rev.get('releasedRev'))
-                    if same:
-                        self.rev_said = None
-                        return '', same
-                return rev['drawingLetter'], ''
-            return '', keeps % (rev.get('releasedRev') or rev['drawingLetter'], rev.get('nextDecimal') or 'a decimal')
-        if not was or not was['same'] or not self.doc.get('revlog'):
-            return '', ''
-        letter, _dot, tens = was['rev'].partition('.')
-        return '', keeps % (was['rev'], '%s.%02d' % (letter, int(tens or 0) + 1))
-
-    def _finish_note_same(self, client, rev):
-        """Why "the finish changed" does not stand, or '': no note differs from the released drawing's (ADR-318). A
-        released drawing nobody can edit has nothing to compare, and then the engineer's word counts."""
-        from sheet2d.revmarks import note_texts
-        from srdp_lifecycle import flow, vault_client
+            return '', '', []
         try:
-            then = flow.released_notes(self.work, client)
+            self._ask_rev(client, flow.released_model(self.work, client))
         except vault_client.VaultError as e:
-            return 'No new rev: %s. Click New rev again.' % e
-        if then is None or then != note_texts(DrawingDocument.from_dict(self.doc)):
-            return ''
-        return 'No new rev: every note is the same as on Rev %s. Change the finish note first, then click New rev again.' % rev
+            return '', 'No new rev: %s. Click New rev again.' % e, []
+        need = self._rev_need()
+        if need is None:
+            return '', '', []
+        if need['ask']:
+            return '', 'Say what the changed words mean, then click New rev.', need['ask']
+        if need['letter'] != self._newest_letter():
+            return need['letter'], '', []
+        if need['needed']:
+            return '', '', []
+        # One line of the status bar: a longer one is cut off there.
+        return '', 'No new rev: the model is the same as Rev %s. Click Save to vault; layout and spelling release as %s.' % (
+            need['last'], need['decimal']), []
 
     def _client_now(self):
         """The vault to ask, or None: nothing waits for a sign-in."""
@@ -929,49 +920,102 @@ class Session(object):
         except vault_client.VaultError:
             return None
 
-    def _ask_rev(self, client, was, reason=None):
-        """sparkCAD's word on which rev this change is, kept for the Checks tab; None when it cannot say (ADR-318)."""
+    def _ask_rev(self, client, was):
+        """Compare with the drawing sparkCAD released last (ADR-319), then take sparkCAD's word on which rev this change is
+        (ADR-318); both are kept for the Checks tab. sparkCAD may not be able to say. Raises VaultError when the released
+        drawing cannot be read."""
         from sheet2d.bomlink import typed_beside, typed_mfr
-        from sheet2d.revmarks import letter_reason, open_letter
-        from sheet2d.revs import base_letter
         from srdp_lifecycle import flow
+        self.released = self.rev_said = None
+        then = flow.released_drawing(self.work, client)
+        if was or then:
+            self.released = {'number': flow.item_number(self.work), 'rev': (was or {}).get('rev') or '',
+                             'same': bool(was and was['same']), 'drawing': then}
         doc = DrawingDocument.from_dict(self.doc)
-        if reason is None:              # none once sparkCAD released that letter: the next change starts without it
-            reason = '' if was and base_letter(was['rev']) == open_letter(doc) else letter_reason(doc)
-        self.rev_said = flow.next_rev(self.work, client, was, typed_mfr(doc), typed_beside(doc),
-                                      reason)
+        self.rev_said = flow.next_rev(self.work, client, was, typed_mfr(doc), typed_beside(doc))
         return self.rev_said
+
+    def _changed(self):
+        """drawingdiff.compare of this drawing with the released one, or None when there is nothing to compare with."""
+        from sheet2d.drawingdiff import compare
+        there = self.released
+        if not there or there['drawing'] is None:
+            return None
+        return compare(there['drawing'], DrawingDocument.from_dict(self.doc), there['same'])
+
+    def _letter_says(self, change=None):
+        """The words of the save record about the drawing itself: why it takes a full letter, or that it does not."""
+        from sheet2d.drawingdiff import CLERICAL, reason_text
+        change = change or self._changed()
+        out = {'letter_reason': reason_text(change, self.doc.get('properties'))}
+        if out['letter_reason'] == CLERICAL and change['words']:
+            out['letter_words'] = change['words']
+        return out
+
+    def _rev_need(self):
+        """Which rev this change is, by sparkCAD's last answer (the model and the BOM) and by the drawing as it stands now: {'letter', 'needed', 'what':
+        what changed, 'ask': changed words nobody explained yet and nothing else takes a letter, 'last': the released rev,
+        'decimal'}. None when neither says, or for an item never released."""
+        from sheet2d.drawingdiff import SAID, UNKNOWN, meaning, reasons, sentence
+        from sheet2d.revs import base_letter, next_letter
+        from srdp_lifecycle import flow
+        if not self.work:
+            return None
+        rev, there, number = self.rev_said, self.released, flow.item_number(self.work)
+        rev = rev if rev and rev.get('partNumber') in (None, number) else None
+        there = there if there and there['number'] == number else None
+        last = (rev or {}).get('releasedRev') or (there or {}).get('rev') or ''
+        if rev and rev.get('status') == 'new' or not last:
+            return None
+        change, props = self._changed() if there else None, self.doc.get('properties')
+        theirs = bool(rev and rev.get('needsLetter'))
+        ours = reasons(change, props) if change else [UNKNOWN] if there else []
+        model = rev is None and not there['same']
+        ask = change['words'] if change and not (theirs or ours or model) and not meaning(props, change['words']) else []
+        needed = bool(theirs or ours or model or ask)
+        _letter, _dot, tens = last.partition('.')
+        what = [rev['changes']] if theirs and rev.get('changes') else ['the model'] if model else []
+        what += [SAID[r] for r in ours if r in SAID]
+        return {'needed': needed, 'ask': ask, 'last': last, 'what': sentence(what),
+                'unknown': UNKNOWN in ours and not theirs and not model,
+                'decimal': (rev or {}).get('nextDecimal') or '%s.%02d' % (base_letter(last), int(tens or 0) + 1),
+                'letter': rev['drawingLetter'] if theirs else
+                ((rev or {}).get('nextLetter') or next_letter(base_letter(last))) if needed else base_letter(last)}
 
     def _look_at_rev(self):
         """Ask sparkCAD after a Rebuild, so Checks says at once that the change needs a new rev letter."""
-        from srdp_lifecycle import flow
+        from srdp_lifecycle import flow, vault_client
         client = self._client_now()
-        if self.work and hasattr(client, 'next_rev'):
-            self._ask_rev(client, flow.released_model(self.work, client))
+        if self.work and client is not None:
+            try:
+                self._ask_rev(client, flow.released_model(self.work, client))
+            except vault_client.VaultError:
+                pass            # New rev and Save to vault ask again, and say so
 
     def _newest_letter(self):
         from sheet2d.revmarks import logged_letters
         return (logged_letters(DrawingDocument.from_dict(self.doc)) or [''])[-1]
 
     def rev_problem(self):
-        """One line when the revision table does not end with the letter sparkCAD said this change is, or '' (ADR-318)."""
+        """One line when the revision table does not end with the letter this change is, or '' (ADR-318, ADR-319)."""
         from sheet2d.revmarks import open_letter
-        from srdp_lifecycle import flow
-        rev, newest = self.rev_said, self._newest_letter()
-        if not rev or not self.work or rev.get('partNumber') not in (None, flow.item_number(self.work)):
+        need, newest = self._rev_need(), self._newest_letter()
+        if need is None or newest in ('', need['letter']):
             return ''
-        if rev.get('status') == 'new' or newest in ('', rev['drawingLetter']):
-            return ''
-        wanted, last = rev['drawingLetter'], rev.get('releasedRev') or ''
+        wanted, last = need['letter'], need['last']
         started = open_letter(DrawingDocument.from_dict(self.doc))
         away = 'click Remove beside Rev %s on the Sheet tab' % started if started and started != 'A' else ''
-        if not rev.get('needsLetter'):
-            return 'Rev %s is not needed. The model has not changed since Rev %s, so the drawing keeps that letter: %s' % (
-                started, last or wanted, away) if away else ''
-        if not rev.get('changes'):
-            return 'This change is Rev %s: %sclick New rev' % (wanted, away + ', then ' if away else '')
-        what = rev['changes'][:1].upper() + rev['changes'][1:]
-        return '%s changed since Rev %s, so this is Rev %s: %sclick New rev' % (what, last or newest, wanted, away + ', then ' if away else '')
+        if not need['needed']:
+            return 'Rev %s is not needed. Nothing that takes a letter changed since Rev %s, so the drawing keeps that letter: %s' % (
+                started, last, away) if away else ''
+        then = '%sclick New rev' % (away + ', then ' if away else '')
+        if need['ask']:
+            return 'The words of a note changed since Rev %s: %s and say what they mean' % (last, then)
+        if need['unknown']:
+            return 'sparkCAD has no editable drawing of Rev %s to compare with, so this is Rev %s: %s' % (last, wanted, then)
+        if not need['what']:
+            return 'This change is Rev %s: %s' % (wanted, then)
+        return '%s changed since Rev %s, so this is Rev %s: %s' % (need['what'][:1].upper() + need['what'][1:], last, wanted, then)
 
     # ---- balloons on parts (ADR-131, ADR-100) ----
     def _part_at(self, a):
@@ -1203,12 +1247,9 @@ class Session(object):
             # New Rev's dialog (ADR-098, ADR-148): the next letter, and the engineer's initials to start the BY box with.
             note = self._take_approvals()
             info = execute(copy.deepcopy(self.doc), name, a)['result']
-            wanted, keeps = ('', '') if info.get('blocked') else self._next_letter()
+            wanted, keeps, ask = ('', '', []) if info.get('blocked') else self._next_letter()
             if keeps:
-                info.update(blocked=True, reason=keeps)
-                if self.rev_said and self.rev_said.get('nextLetter'):       # only a sparkCAD that takes the answer is asked
-                    info.update(ask_finish=True, next=self.rev_said['nextLetter'],
-                                finish_note=self._finish_note_same(self._client_now(), self.rev_said.get('releasedRev')))
+                info.update(blocked=True, reason=keeps, ask_words=ask)
             elif wanted:
                 info['next'] = wanted
             elif info.get('blocked'):
@@ -1217,10 +1258,22 @@ class Session(object):
             return info
         if name == 'new_rev':
             self._take_approvals()
-            wanted, keeps = self._next_letter(bool(a.get('finish')))
+            wanted, keeps, _ask = self._next_letter()
             if keeps:
                 raise ValueError(keeps)
             a = dict({k: v for k, v in a.items() if k != 'rev'}, **({'rev': wanted} if wanted else {}))
+        if name == 'words_mean':        # the engineer explains the words of a note that changed since the release (ADR-319)
+            from sheet2d.drawingdiff import answer
+            if self.released is None:
+                self._look_at_rev()
+            change = self._changed()
+            if not change or not change['words']:
+                raise ValueError('no words changed since the released drawing')
+
+            def said(doc):
+                answer(doc.setdefault('properties', {}), change['words'], a.get('meaning'))
+                return doc, {}
+            return self._edit(said, drawn=False)
         if name == 'set_view_preset':
             was = self.panel.wanted_display()
             result = self._engine(name, a)
@@ -1481,9 +1534,9 @@ class Session(object):
             return              # used as a library: nobody is signed in and nobody can be asked
         if not by:
             raise ValueError('Not saved to the vault: the drawing needs your initials. Click New rev and type them in By.')
-        a, rev = {'by': by}, self.rev_said
-        if rev and rev.get('status') != 'new':
-            a['rev'] = rev['drawingLetter']                   # a new drawing of an item sparkCAD released before
+        a, need = {'by': by}, self._rev_need()
+        if need:
+            a['rev'] = need['letter']                         # a new drawing of an item sparkCAD released before
         self._engine('new_rev', a, drawn=False)               # a save never moves a callout unseen
 
     def _drawn_by(self):
@@ -1538,7 +1591,15 @@ class Session(object):
             raise ValueError('Not saved to the vault: %s.' % over[0])    # handbuilt-cad DRAWING-RULES 13a (ADR-289)
         self._take_approvals()      # an approved rev's row goes with its own date, never the next approval's (ADR-306)
         was = flow.released_model(self.work, client) if client is not None else None
-        rev = self._ask_rev(client, was) if client is not None else None
+        if client is not None:
+            try:
+                self._ask_rev(client, was)
+            except vault_client.VaultError as e:
+                raise ValueError('Not saved to the vault: %s. Save again.' % e)
+            need = self._rev_need()
+            if need and need['ask'] and self._newest_letter() == need['last'].partition('.')[0]:
+                return {'vault': {'uploaded': False, 'ask_words': need['ask'],
+                                  'message': 'Not saved to the vault: %s.' % self.rev_problem()}}
         self._first_rev()
         self._drawn_by()
         from sheet2d.revmarks import missing
@@ -1548,25 +1609,14 @@ class Session(object):
             raise ValueError('Not saved to the vault: no rev marker for rev %s. Click Rev marker and put one '
                              'beside each thing that changed.' % ', '.join(gaps))
         d = DrawingDocument.from_dict(self.doc)
-        from sheet2d.revmarks import letter_reason, open_letter
-        letter, reason = open_letter(d), letter_reason(d)
-        work, wrong = self.work, self.rev_problem()
-        if wrong and letter and letter != 'A':
+        work, wrong, letter = self.work, self.rev_problem(), self._letter_says()
+        if wrong:
             raise ValueError('Not saved to the vault: %s, then save again.' % wrong)
-        if reason and rev and self._finish_note_same(client, rev.get('releasedRev')):
-            raise ValueError('Not saved to the vault: Rev %s says the finish changed, but every note is the same as on Rev %s. '
-                             'Change the finish note, or click Remove beside Rev %s on the Sheet tab, then save again.' % (
-                                 letter, rev.get('releasedRev'), letter))
-        if was and was['same']:
-            if letter and letter != 'A' and not rev and not reason:
-                raise ValueError('Not saved to the vault: Rev %s is not needed. The model has not changed since Rev %s, so '
-                                 'the drawing keeps that letter. On the Sheet tab, under Revisions, click Remove beside '
-                                 'Rev %s, then save again.' % (letter, was['rev'], letter))
-            if was['step'] != work['step']:
-                from sheet2d.drawingfile import model_fingerprint
-                work = dict(work, step=was['step'])
-                self.source = {'step_name': os.path.basename(was['step']), 'step_sha256': was['sha256'],
-                               'model_sha256': model_fingerprint(was['step'])}
+        if was and was['same'] and was['step'] != work['step']:
+            from sheet2d.drawingfile import model_fingerprint
+            work = dict(work, step=was['step'])
+            self.source = {'step_name': os.path.basename(was['step']), 'step_sha256': was['sha256'],
+                           'model_sha256': model_fingerprint(was['step'])}
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
@@ -1600,16 +1650,12 @@ class Session(object):
         if 'parts_list' in wanted:
             files['parts_list'] = exports.write_parts_list(vault_doc, self._beside('.parts-list.csv'))['path']
         note = self._explode_pair(files, was['sha256'] if was and was['same'] else None)
-        if wrong:
-            note += ' %s before you submit it.' % wrong
-        elif was and not was['same'] and not letter and not rev:
-            note += ' The model changed since Rev %s: click New rev before you submit it.' % was['rev']
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
             res = flow.save_to_vault(work, files, wanted, attachments, out_root, client,
                                      part_type=self._part_type(), shop_files=self._shop_files(), stamp_map=stampmap.stamp_map(
                                          DrawingDocument.from_dict(vault_doc)), typed_numbers=typed_mfr(d),
-                                     typed_beside=typed_beside(d), letter_reason=reason)
+                                     typed_beside=typed_beside(d), letter=letter)
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not saved to the vault: %s' % e)
@@ -1726,6 +1772,7 @@ class Session(object):
         self._open_doc(opened['document'])
         self._follow_model()
         self._remember(vault_sha256=vault_client.sha256_file(self.path))
+        self._look_at_rev()
         self._start_model()
         message = res['message']
         if opened['source'].get('step_sha256') and \
@@ -1921,10 +1968,10 @@ class Session(object):
             out.append(MISPLACED % (drawing.properties.get('pn') or 'another part', self.misplaced, self.misplaced))
         if self.model_changed() or self.left_behind() or self.rebuild.behind():
             out.append(MODEL_CHANGED)
-        elif self.outside():
-            out.append(OUTSIDE % self._how())
         elif self.views_old():
             out.append(OLD_VIEWS % (UPDATE_THEM if self.step else FROM_FUSION))
+        elif self.outside():
+            out.append(OUTSIDE % self._how())
         return out
 
     def _how(self):
