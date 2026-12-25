@@ -1,4 +1,4 @@
-"""ADR-264: a drawing made by an older version says so and offers Update views. Its overall sizes can be wrong (ADR-256),
+"""ADR-264: a drawing made by an older version says so and asks for a Rebuild. Its overall sizes can be wrong (ADR-256),
 and the model did not change, so nothing said it before."""
 import json
 
@@ -40,7 +40,7 @@ def test_an_older_drawing_offers_update_views_and_gets_its_true_size(tmp_path):
     ses = ted._editor(first, work)
     scene = ses.scene()
     assert _width(ses) == 100.9 and scene['views_old'] and not scene['model_changed']
-    assert [c for c in ses.model_checks() if 'older version' in c and 'Update views' in c]
+    assert [c for c in ses.model_checks() if 'older version' in c and 'Rebuild' in c]
     assert not [c for c in scene['model_checks'] if 'older version' in c]       # the yellow bar says it, with the button
     ses.command('update_views')
     assert _width(ses) == 100.0 and not ses.scene()['views_old'] and 'KEEP ME' in ted._texts(ses.doc)
@@ -74,7 +74,7 @@ def test_without_its_model_the_checks_say_where_to_get_it(tmp_path):
     _made_before(first['drawing'])
     opened = docio.open_file(first['drawing'])
     scene = Session(opened['document'], path=first['drawing'], source=opened['source']).scene()
-    assert not scene['views_old'] and [c for c in scene['model_checks'] if 'click SR Drawing in Fusion' in c]
+    assert not scene['views_old'] and [c for c in scene['model_checks'] if 'click Rebuild' in c]
 
 
 def test_a_changed_model_is_said_once(tmp_path):

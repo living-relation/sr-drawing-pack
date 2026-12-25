@@ -26,7 +26,7 @@ Do not also put a junction or a copy of `SRBom` in Fusion's `API\AddIns` folder.
 - **Toolbar button** "SR BOM" on the **SR Tools** tab in the Design workspace (its own panel, nowhere else).
 - Counts every component (pieces per part) in one of three styles: top level, indented, or parts only.
 - The table can be edited by hand. **Apply + export** writes Fusion-writable fields back onto the components, then saves `<design>_BOM.csv`, `<design>_BOM.xlsx` and `<design>_BOM_report.txt`.
-- BOM columns: Item, QTY, Part Number, Part Description and Material. Component name, vendor, vendor part number and notes are not offered.
+- BOM columns: Item, QTY, Part Number, Part Description, MFR P/N and Material. Component name, vendor and notes are not offered.
 - Linked (external) components are read-only; the report lists them. A material name must match a library material exactly, or the report lists it as blocked.
 
 ## Requirements

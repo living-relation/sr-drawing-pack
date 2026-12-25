@@ -26,7 +26,7 @@ AGENT_COMMANDS = ('agent_apply', 'agent_query', 'agent_render', 'agent_check')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')
 MAX_BATCH = 200
 NOT_IN_A_BATCH = ('undo', 'redo', 'save', 'save_as', 'open', 'load', 'save_to_vault', 'open_from_vault', 'sign_in', 'sign_out',
-                  'export_pdf', 'accept_limit') + AGENT_COMMANDS
+                  'export_pdf', 'accept_limit', 'rebuild') + AGENT_COMMANDS
 
 
 # The session's own commands an agent may batch, with what they take (the engine's command docs cover the rest of
@@ -74,7 +74,7 @@ def apply(ses, a):
         if c['name'] in NOT_IN_A_BATCH:
             raise ValueError('command %d: %s cannot run inside a batch' % (i + 1, c['name']))
     mark = len(ses.undo_stack)
-    start = (ses.doc, ses.sheet_id, ses.selected_view, ses.dirty)
+    start = (ses.doc, ses.sheet_id, ses.selected_view, ses.dirty, ses.source)
     results = []
     ses.in_batch = True
     try:
@@ -94,9 +94,7 @@ def apply(ses, a):
         _one_step(ses, mark)
     finally:
         ses.in_batch = False
-    from .session import UNDO_DEPTH
-    del ses.undo_stack[:-UNDO_DEPTH]
-    del ses.geom_undo[:-UNDO_DEPTH]
+    ses.trim_undo()
     return {'dry_run': False, 'results': results, 'changed': changed}
 
 
@@ -104,10 +102,11 @@ def _back_to(ses, mark, start):
     """Put the drawing back as it was before the batch: each kept view's lines too."""
     while len(ses.undo_stack) > mark:
         ses.doc = ses.undo_stack.pop()
+        ses.from_undo.pop()
         for key, geom in (ses.geom_undo.pop() or {}).items():
             if geom is not None:
                 register_view_geometry(key, geom)
-    ses.doc, ses.sheet_id, ses.selected_view, ses.dirty = start
+    ses.doc, ses.sheet_id, ses.selected_view, ses.dirty, ses.source = start
 
 
 def _one_step(ses, mark):
@@ -120,11 +119,12 @@ def _one_step(ses, mark):
     for kept in ses.geom_undo[mark:]:
         for key, geom in (kept or {}).items():
             merged.setdefault(key, geom)
-    first = ses.undo_stack[mark]
-    del ses.undo_stack[mark:]
-    del ses.geom_undo[mark:]
+    first, made_from = ses.undo_stack[mark], ses.from_undo[mark]
+    for stack in (ses.undo_stack, ses.geom_undo, ses.from_undo):
+        del stack[mark:]
     ses.undo_stack.append(first)
     ses.geom_undo.append(merged or None)
+    ses.from_undo.append(made_from)
 
 
 # ---- query ----
