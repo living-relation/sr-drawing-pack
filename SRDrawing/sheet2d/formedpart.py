@@ -233,7 +233,7 @@ def _move_cut_words(doc, st):
     for el in [e for s in partdims.dims_sheets(doc) for e in s['elements'] if e.get('type') == 'part_dims' and e.get('own')] if item and st['cuts'] else []:
         for own in [o for o in el['own'] if o['k'] == 'slot']:
             same = {key for (key, _parts, _note), _cs in flatsheet._cut_groups(st, None, doc.properties)
-                    if key and not key[0] and max(abs(a - b) for a, b in zip(key[1:3], own['p'])) < NEAR}
+                    if key and max(abs(a - b) for a, b in zip(key[:2], own['p'])) < NEAR}
             typed = {k: v for k, v in own.items() if k not in ('k', 'p')}
             for key in same:
                 flatsheet.ownsize.put(item, {'k': 'cutout', 'p': list(key)}, lambda new: new.update(typed))

@@ -567,7 +567,7 @@ def _generated(st, where, doc=None):
         out.append(('cutting', 'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON %s GOVERN.' % (
             _sheets_text(formed_sheets(doc)) if st['named'] and doc else 'THE OTHER SHEETS' if st['named'] or 'top' in st['unfolded'] or 'error' in st['unfolded'] else 'SHEET 1') + (
             ' %s ARE SIZED AND PLACED HERE%s.' % (said('S'), ', BEFORE BENDING' if st['bends'] else '') if holes or cuts else '') + (
-            ' SLOTS AND RECTANGULAR CUTOUTS ARE LOCATED BY THEIR CENTERS.' if any(q['c'] for q in cuts) else '') + (
+            ' SLOTS ARE LOCATED BY THEIR CENTERS.' if any(q['c'] for q in cuts) else '') + (
             ' ROUNDED CORNERS ARE LOCATED AS IF SHARP.' if any(q['sharp'] for q in cuts) else '')))
         if st['bends']:
             out.append(('lines', 'BEND LINES ARE BEND CENTER LINES (%s).' % (

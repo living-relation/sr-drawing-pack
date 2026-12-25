@@ -2,15 +2,16 @@
 `drawing/cutouts.py`; ADR-308). A round hole is not handled here (`sheetmetal._circle_of`).
 
 read(edges) -> {
-    'kind'      'slot' (round ends), 'rect' or 'shape'
-    'c'         the centre that places a slot or rectangle, None for a shape
-    'w', 'h'    a slot's width and overall length; a rectangle's width across the sheet and height up it, or its long and short side when turned
-    'lean'      degrees the long side leans from level, None when it is level or upright
-    'corner'    the radius of a rectangle's four equal rounded corners, 0.0 for sharp ones
+    'kind'      'slot' (round ends) or 'shape' (all else, a rectangle too)
+    'c'         the centre that places a slot, None for a shape
+    'w', 'h'    a slot's width and overall length
+    'lean'      degrees a slot leans from level, None when it is level or upright
     'at'        [(x | None, y | None)] the points ordinates place it by; None: that place is not needed
+    'anchors'   ([(x, y, centre)], [(y, x, centre)]) where the lines of those ordinates meet it, across and up (rule 62a); centre: on a centre mark
     'radii'     [(radius, a point on the arc)] of a shape
     'centers'   [(centre, radius)] of a shape's arcs that are no rounded corner
     'sharp'     a rounded corner between angled sides is placed as if sharp
+    'meet'      [(point, point)] thin lines that carry its two sides on to that corner
     'odd'       it has a side that is no arc and no straight line, so no size can give it
     'poly'      points along its edge}
 """
@@ -126,22 +127,24 @@ def lean(d):
 def read(edges):
     sides = _sides(edges)
     arcs, lines = [s for s in sides if s.kind == 'arc'], [s for s in sides if s.kind == 'line']
-    out = {'kind': 'shape', 'c': None, 'w': None, 'h': None, 'lean': None, 'corner': 0.0, 'at': [], 'radii': [], 'centers': [], 'sharp': False,
+    out = {'kind': 'shape', 'c': None, 'w': None, 'h': None, 'lean': None, 'at': [], 'radii': [], 'centers': [], 'sharp': False, 'meet': [],
            'odd': any(s.kind == 'curve' for s in sides), 'poly': [p for s in sides for p in s.points()]}
     if len(sides) == 4 and len(arcs) == len(lines) == 2 and sides[0].kind != sides[1].kind and abs(arcs[0].r - arcs[1].r) < TOL and \
             all(abs(abs(s.sweep) - math.pi) < 1e-3 for s in arcs) and arcs[0].sweep * arcs[1].sweep > 0:
         a, b = arcs[0].c, arcs[1].c
         c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
         w = 2 * arcs[0].r
-        return dict(out, kind='slot', c=c, w=w, h=math.dist(a, b) + w, lean=lean(_sub(b, a)), at=[c])
+        return dict(out, kind='slot', c=c, w=w, h=math.dist(a, b) + w, lean=lean(_sub(b, a)), at=[c], anchors=([c + (True,)], [c[::-1] + (True,)]))
     smooth = lambda a, b: _dot(a.way(1), b.way(0)) > 1 - 1e-5
-    corners, fillets = [], []               # corners: (point, radius: 0 = sharp)
+    corners, fillets = [], []
     for i, s in enumerate(sides):
         a, b = sides[i - 1], sides[(i + 1) % len(sides)]
         if s.kind == 'arc' and a.kind == b.kind == 'line' and smooth(a, s) and smooth(s, b) and abs(s.sweep) < math.radians(179) and _meet(a, b):
-            corners.append((_meet(a, b), s.r))
+            corners.append(_meet(a, b))
             fillets.append(s)
-            out['sharp'] |= any(min(abs(v) for v in q.way(1)) > 1e-6 for q in (a, b))
+            if any(min(abs(v) for v in q.way(1)) > 1e-6 for q in (a, b)):
+                out['sharp'] = True
+                out['meet'] += [(a.q, corners[-1]), (b.p, corners[-1])]
     rounds = [s for s in arcs if s not in fillets]
     for a, b in zip(sides, sides[1:] + sides[:1]):
         if a in fillets or b in fillets or smooth(a, b) and 'curve' not in (a.kind, b.kind):
@@ -153,22 +156,32 @@ def read(edges):
             free = next((k for k in (0, 1) if abs(d[1 - k]) < 1e-6), None)
             if free is not None:
                 p[free] = None              # the arc and that side's own place say where it ends
-        corners.append((tuple(p), 0.0))
-    if len(lines) == len(corners) == 4 and not rounds and 4 + len(fillets) == len(sides) and max(r for _p, r in corners) - min(r for _p, r in corners) < TOL \
-            and all(abs(_dot(lines[i].way(1), lines[(i + 1) % 4].way(0))) < 1e-4 for i in range(4)):
-        r = corners[0][1]
-        (w, d), (h, e) = ((math.dist(s.p, s.q) + 2 * r, s.way(1)) for s in lines[:2])
-        c = tuple(sum(p[k] for p, _r in corners) / 4 for k in (0, 1))
-        if lean(d) is None:
-            w, h = (w, h) if abs(d[0]) > .5 else (h, w)
-        elif h > w:                         # the long side says how it leans
-            w, h, d = h, w, e
-        return dict(out, kind='rect', c=c, w=w, h=h, lean=lean(d), corner=r, at=[c], sharp=False)
-    out['at'] = [p for p, _r in corners] + [s.c for s in rounds]
+        corners.append(tuple(p))
+    out['at'] = corners + [s.c for s in rounds]
     out['radii'] = [(s.r, s.on(.5)) for s in fillets + rounds]
     out['centers'] = [(s.c, s.r) for s in rounds]
     if out['odd']:                          # at least how far it reaches
         out['at'] += [tuple(f(p[k] for p in out['poly']) for k in (0, 1)) for f in (min, max)]
+    out['anchors'] = tuple(_anchors(out, lines, k) for k in (0, 1))
+    return out
+
+
+def _anchors(cut, lines, k):
+    """[(place, where on the other axis, on a centre mark)]. A level or upright side gives both its ends, so that the line meets the side
+    itself, not the sharp corner it was cut from."""
+    out = []
+    for p in cut['at']:
+        if p[k] is None:
+            continue
+        side = [q[1 - k] for s in lines if abs(s.p[k] - s.q[k]) < TOL and abs(s.p[k] - p[k]) < TOL for q in (s.p, s.q)]
+        if any(p == c for c, _r in cut['centers']):
+            out.append((p[k], p[1 - k], True))
+        elif side:
+            out += [(p[k], q, False) for q in side]
+        elif cut['odd'] or p[1 - k] is None:        # how far a curve reaches: its own point there
+            out.append((p[k], min(cut['poly'], key=lambda q: abs(q[k] - p[k]))[1 - k], False))
+        else:
+            out.append((p[k], p[1 - k], False))
     return out
 
 
