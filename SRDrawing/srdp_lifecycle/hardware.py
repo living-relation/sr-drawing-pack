@@ -5,6 +5,8 @@ from one. Type names are SR Fastener's (McMaster-Carr's). Plain Python.
 """
 import re
 
+from sheet2d.meshparts import NOT_HARDWARE_RE
+
 TYPES = {
     'SHCS': 'Socket Head Screw', 'SSH': 'Socket Head Screw', 'SFHCS': 'Hex-Drive Flat Head Screw',
     'FHCS': 'Hex-Drive Flat Head Screw', 'SFH': 'Hex-Drive Flat Head Screw', 'BHCS': 'Button Head Hex-Drive Screw',
@@ -33,7 +35,7 @@ FASTENER = re.compile(r'\b(?:screws?|bolts?|nuts?|washers?|locknuts?)\b', re.I)
 def typed_fastener(number, desc, maker_number):
     """True for a screw, nut or washer whose number SR Fastener did not write and that names no maker's number."""
     kind = (desc or '').split(',')[0]
-    return bool(FASTENER.search(kind)) and not (maker_number or '').strip() and not SMART.match((number or '').strip())
+    return bool(FASTENER.search(kind)) and not NOT_HARDWARE_RE.search(re.sub('[_-]', ' ', kind)) and not (maker_number or '').strip() and not SMART.match((number or '').strip())
 
 
 def other_finish(number, desc, maker_number):
@@ -49,6 +51,7 @@ def other_finish(number, desc, maker_number):
 def read_name(name):
     """{'number', 'desc', 'mat'} from a hardware name, or None when it does not start with a type code."""
     number = re.sub(r'\s*\(\d+\)$', '', (name or '').strip())       # Fusion's own " (1)" on a second one of the name
+    number = re.sub(r'\s*\[[^\[\]]*\]$', '', number)       # where it goes ("[desk]") is not part of the number (ADR-292)
     code = CODE.match(number)
     if not code:
         return None

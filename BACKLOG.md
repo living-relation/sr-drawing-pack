@@ -1,7 +1,7 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-None.
+None open.
 
 ## Queue
 
@@ -352,11 +352,21 @@ None.
   How: `SRDrawing/drawing_editor/README.md`, "Its own window". Next look: 2027-02.
 - 2026-12-24 (own window, ADR-276): the window program is not signed, so a PC with Windows' Smart App Control switched on may refuse it (the drawing then opens in the browser and
   says so). Sign it when Spark Robotic has a certificate.
-- 2026-12-24 (seen in work Fusion, a box made thicker from 12 to 20 mm): after **Update views** the 3D view grew into the revision table. Checks says so, but the view should get a smaller scale or move by itself.
+- 2026-12-24 (seen in work Fusion, a box made thicker from 12 to 20 mm): after a Rebuild (then Update views) the 3D view grew into the revision table. Checks says so, but the view should get a smaller scale or move by itself.
 - 2026-12-24 (own window, ADR-276): not looked at yet because the work PC was locked: whether the window takes the keyboard from Fusion, and the taskbar icon with two drawings open.
 - 2026-12-24 (Next, tenth look in work Fusion and a check of the older drawings): slanted holes (ADR-285) and rounding (ADR-282) are built. Left: a slanted hole's place and angle have no size, and a step in a face that is not square to the hole asks for a note. The strut PRT-0352 needs Update views and a new save. Not tried yet in SR Drawing's own window: the first download, typing right after a click, the taskbar icon.
+- 2026-12-24 (Later, ADR-299, 300, 312): SR Fastener's hole reading, order note and closest PEM size passed in work Fusion (`dev/srfastener/fusion_hole_smoke.py`, `fusion_look.py`). Two faults found there are fixed: blind holes with a drill tip, and the far nut between stacked plates. Not tried: picks with the real mouse (the PC was locked). Kept: starting another Fusion command while the dialog has a pick inserts the part, as Fusion's own commands do.
 - 2026-12-24 (go-live thread): Slanted hole views (VIEW A, ADR-286, and the "model changed" line after Undo of Update views) are built and were checked in work Fusion, then taken out of the integration branch by a revert until handbuilt-cad's final rule 21c (sizes only in a view square to the hole, never on an oval). To bring them back: revert that revert ("Take the slanted hole views back out"). Kept branch: living-relation/slant-views-1224.
 - 2026-12-24 (go-live thread): Flat pattern hole callouts (ADR-287, rule 81) are built on living-relation/flat-hole-words-1224, held for handbuilt-cad's final rule 81 (a bent part's holes are sized on the flat pattern only).
+- 2026-12-24 (Next, ADR-298): material, finish, a BOM part number or a quantity that differs from the last released version needs a new full letter: New rev allowed though the shape is the same, a decimal refused, Checks says what changed (a made part's finish stays a note on the drawing, so New rev asks the engineer about it), and New rev offers the vault's next letter. The vault side is built and switched off.
+- 2026-12-24 (ADR-298): the views exploded from the model are planned again after a Rebuild as a step of their own to undo. One step would be better.
+- 2026-12-24 (ADR-298): a part added in the middle of the assembly gets the next free item number and stands in the middle of the BOM table (1, 6, 2, 3). Look whether it should stand last.
+- 2026-12-24 (Next, ADR-291): the pieces of a bought part made of several components move apart in an exploded view that takes every part off. Keep them together: one move for all solids under the bought part's node in the assembly tree.
+- 2026-12-24 (seen on a 432-solid cabinet): extrusions with many close edges print as solid black bars at 1:10 and 1:20. Thin out lines closer than the pen on paper, or leave out inner edges of a profile below a size.
+- 2026-12-24 (ADR-291, Later): a maker's number shaped like an old number of ours, with that name ("LRS-350 Power supply"), counts as a part Spark makes. Only the maker's full number tells them apart.
+- 2026-12-24 (ADR-292, Next): SR Fastener reads the list of all placements when it stacks a nut or washer; Fusion refuses that list in a design with a part whose file was deleted. Use the same check as SR Drawing (`lost_parts.py`) and say which parts are gone.
+- 2026-12-24 (ADR-310, Next): SR BOM still joins files that show one component id (Save As copies), and it drops a part that has a solid and a child part (2 of 4 legs on a real frame). The shared reader takes its ids from `part_ids.py`.
+- 2026-12-24 (Next, own pull request after PR 369): a file made with Save As or copied in the hub shares one record with the first file until it has its own number. A description written on the copy then changes the first file's too, with no new version (tried on made-up files). Every SR tool that writes to a design gives such a file its own number first, or stops and names the file that shares it.
 - 2026-12-24 (Next, ADR-295): in work Fusion, type 2.150 and 5.0 by hand in the dimension box and look at the finished drawing (set through the API, both keep their zeros).
 - 2026-12-24 (Later, ADR-295): a tolerance on a weldment's cut list length, and the basic box round a hole's or an angle's number.
 - 2026-12-24 (Later, ADR-295): read tolerances from Fusion's Model-Based Definition notes. Needs a paid extension, its API is a preview, and the sign of its lower tolerance is unknown.
@@ -364,3 +374,5 @@ None.
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.
   Two parts that share one number by mistake (a copied file that kept its number) stay one row, and Checks gets a line with the number and both descriptions, also when only spelling or spacing differs.
   A placed part whose Fusion file was deleted has no part behind it (34 screws in a real sheet metal file, 2026-12-24): the shared reader must say so and stop, never leave them out. SR Drawing's stop: the RTR V2 thread.
+- 2026-12-24 [BKLG] After go-live (Daniel 2026-12-24): a read-only list of every misnamed model in the Fusion hub (no part number or no description in the file name, blank Description), including files nobody has clicked SR Drawing on. ADR-296 only checks the parts of the open design.
+- 2026-12-24 (seen in work Fusion, look 16): after a hole called out from below is made to go through, Update views leaves the sheet "Dimensions, other side" with its views but no size or callout. Offer to take an empty sheet off, or say so in Checks.

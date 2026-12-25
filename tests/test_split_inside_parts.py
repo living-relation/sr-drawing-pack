@@ -477,7 +477,7 @@ def _imported():
 
 def _asked(design):
     recs = [dict(id=c.id, name=c.name, in_file=not linked, around=[a.id for a in around])
-            for c, linked, around in lf._parts(design)]
+            for _cid, c, linked, around in lf._parts(design)]
     return drawing_job.split_parts(recs)
 
 

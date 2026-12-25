@@ -167,6 +167,12 @@ def test_what_prints_on_the_title_block_stops_save_to_vault_and_an_empty_corner_
     scene = ses.scene()     # it still opens, says so in Checks and in the save window, and can be moved
     assert [c['text'] for c in scene['sheet_checks']].count('TOP is on the title block') == 1
     assert 'TOP is on the title block. Move it clear' in scene['vault']['blocked']
+    ses.work['records'] = [{'id': 'r', 'name': 'PRT-0001 PLATE', 'part_number': 'PRT-0001', 'description': 'PLATE', 'material': 'Steel',
+                            'is_root': True}]
+    vault = ses.scene()['vault']
+    assert vault['blocked'] == ['TOP is on the title block. Move it clear'] and not vault['fix_in_fusion']     # nothing to do in Fusion
+    ses.work['records'][0]['description'] = ''
+    assert ses.scene()['vault']['fix_in_fusion']
     assert overlap_stops([]) == []
 
 

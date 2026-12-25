@@ -5,6 +5,8 @@ SR Drawing, joined with their full history. Their old repos are archived; nothin
 
 - Each add-in folder (`SRDrawing/`, `SRExport/`, `SRBom/`, `SRFastener/`) stays self-contained so Fusion can load it
   straight from the clone; each keeps its own `sr_fusion_common/` copy on purpose.
+  One exception: SR BOM reads the model by SR Drawing's own rules, from the SRDrawing folder beside it (ADR-317). Change what a BOM row
+  is in `SRDrawing/srdp_lifecycle/bom_list.py` only.
 - Engineers link only `SRDrawing` in Fusion; SR Drawing adds, sets to run on startup and runs the other three from the
   same clone (`SRDrawing/bundle.py`). Never ask an engineer to link or install them one by one. A copy of the
   same add-in linked from an old separate clone is stopped and switched off (the API cannot unlink it).
