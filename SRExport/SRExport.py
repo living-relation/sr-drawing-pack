@@ -27,6 +27,7 @@ _own_common(_HERE)
 from sr_fusion_common import settings, panels  # noqa: E402
 from . import export_core as core  # noqa: E402
 from . import export_ops as ops  # noqa: E402
+from .lost_parts import lost_message, lost_parts  # noqa: E402
 
 CMD_ID = 'srExportCmd'
 SETTINGS = 'export'
@@ -113,10 +114,12 @@ class _Execute(adsk.core.CommandEventHandler):
             dxf_ent = d.selection(0).entity if d.selectionCount else None
             side = inputs.itemById('sidecar').value
             thumbs = inputs.itemById('thumbs').value
+            lost = lost_message(lost_parts(comp or design.rootComponent), 'SR Export')
+            side = side and not lost        # Fusion cannot list the parts of such a design, so no BOM (ADR-292)
             res = ops.export(design, keys, folder, base, comp, occ, dxf_ent, sidecar=side, thumbnails=thumbs)
-            settings.save(SETTINGS, {'folder': folder, 'checked': keys, 'base_name': '', 'sidecar': side,
+            settings.save(SETTINGS, {'folder': folder, 'checked': keys, 'base_name': '', 'sidecar': inputs.itemById('sidecar').value,
                                      'thumbnails': thumbs})
-            _ui().messageBox(core.summarize(res), 'SR Export')
+            _ui().messageBox(core.summarize(res) + ('\n\nNo BOM was written. ' + lost if lost else ''), 'SR Export')
         except Exception:
             _ui().messageBox('SR Export failed:\n' + traceback.format_exc())
 

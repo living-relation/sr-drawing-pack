@@ -37,7 +37,7 @@ def test_the_best_clue_in_the_model_wins():
 
 
 def test_only_names_that_can_be_fixed_here_are_offered():
-    recs = [_rec(), _rec(id='b', name='PRT-0035 LID, ENCLOSURE', part_number='PRT-0035'),
+    recs = [_rec(), _rec(id='b', name='PRT-0035 LID, ENCLOSURE', part_number='PRT-0035', description='LID, ENCLOSURE'),
             _rec(id='c', is_linked=True), _rec(id='d', part_number=''), _rec(id='e', name='Valve rev B', part_number='9452K12')]
     assert [(r['id'], r['old'], r['number'], r['description']) for r in naming.proposals(recs)] == \
         [('a', 'poop', 'PRT-0034', '')]

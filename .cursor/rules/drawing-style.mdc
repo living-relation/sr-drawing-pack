@@ -54,7 +54,7 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Lines are smooth and continuous and never look like a mesh, whatever the model is (ADR-039). A mesh body is drawn
   from its creases and silhouettes, never from its triangles.
 - A change that makes views come out with other sizes or lines raises `VIEW_RULES` in `SRDrawing/sheet2d/viewsheet.py`
-  in the same PR, so drawings made before it offer Update views (ADR-264).
+  in the same PR, so drawings made before it ask for Rebuild (ADR-264, ADR-298).
 - Quality per view (ADR-052, ADR-074): **high** (Exact Lines: exact B-rep edges, visibility from the GPU depth
   buffer, true arcs) or **draft** (Quick Look: a coarser depth picture, no arc fitting, for previews while editing).
   Released files use high quality. Any mode over 2 minutes from STEP to views on any model fails (ADR-051).
@@ -149,7 +149,7 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   never with a rev, version, copy word or date; blank Fusion fields are filled from the name; a bad name blocks Save
   to vault (ADR-090). SR Drawing works out the new name and the engineer approves it (ADR-169). An old number such as
   `FH-201` gets a vault number, and a part of an imported STEP counts once (ADR-174).
-- Every part is one Part; how it is made is a PROCESS note the engineer edits, never a list to pick from (ADR-166).
+- Every part is one Part; how it is made is a PROCESS note (ADR-166): the engineer ticks every step or types it, each step is saved on its own (ADR-314).
 - The sheet-1 BOM stops 25 mm under the rev log (ADR-221); rows that do not fit continue on added sheets, every row once (ADR-089).
 - Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part's own
   drawn outline, tips 4 mm apart, balloons in the order of their tips so no two leaders cross, clear of captions,
