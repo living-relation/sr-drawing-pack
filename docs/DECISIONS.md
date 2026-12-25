@@ -5207,7 +5207,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
 - How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed. Another description leaves that id as it was (seen in work Fusion 2026-12-25), so every part number and description go into the stamp too.
   - A question in Fusion stops SR Tools too, so no answer comes. The editor then says to look in Fusion and goes on waiting; it says that
-    Fusion is not open only when nobody listens (2026-12-25).
+    Fusion is not open only when nobody listens (2026-12-25). One question then waits for the answer, for as long as the box is open. Asking anew every few
+    seconds filled the line, Windows refused the next one, and the editor gave up after 40 seconds (seen in work Fusion 2026-12-25).
 - Rejected: rebuilding by itself after a save (the drawing would change under the engineer's hands); reading the saved file from the hub (unsaved changes would be missing, and it is slow); a
   second reader for the editor (two paths for one result).
 - Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed.
@@ -5417,6 +5418,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision (the how is ours):
   - The same window asks what to open: drawing, Fusion model, or both. No new button. SR Drawing clicked with no model open, or on one that is view only, opens that window.
     So does an empty design never saved (2026-12-25): Fusion shows one whenever no model is open. One with a sketch, a mesh or a placed part in it still says there is nothing to draw yet.
+  - When Fusion shows a box of its own while the model opens, the window says to look there and goes on waiting, as Rebuild does (ADR-298). The model opens once the box is answered.
   - Change open and checked out to the engineer: the saved work opens to be changed, as before. Anything else opens view only: the released rev, or the saved work not released yet
     when both exist and the engineer picks it. A yellow bar says which rev, who has it, and what to do.
   - View only means changes stay on screen. The drawing: Save to vault and Rebuild are refused, Save as keeps a copy. The mark is part of the drawing, so its copies are refused too.
@@ -5768,3 +5770,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - An older drawing keeps its callouts until its dimensions are made again.
 - Tests: `tests/test_bend_radius_once.py`.
 - Reopen if: handbuilt-cad changes rule 78.
+
+## ADR-328: A view square to an angled face stays whole and readable after a change (2026-12-25, coordinator; handbuilt-cad rules 13a, 21c, 49; adds to ADR-305)
+- Context, a look in work Fusion at VIEW A after the model changed:
+  - Two countersinks were moved until they cut the top edge of the face. The view fell apart: pieces of outline, a callout pointing at nothing, and Checks said the countersink differs round its rim.
+  - The face went from 35 to 25 degrees. The view turned with it, and the callout `2X ⌀6.6 THRU` landed on `HOLE 45.0`. Checks said nothing.
+  - The words VIEW A stood right above the end view and read as that view's name.
+- Decision:
+  - A countersink or counterbore that cuts the edge of its face is still read as one, by its round edge square to the hole. The face's outline runs on as it was before the cut, its corner too, and the view shows
+    the mouth whole where it reaches past that edge. Every size is still the model's.
+  - When the view follows its changed face, a callout that now lies on a text, a line or the face goes to the nearest clear place. The others stay where the engineer or the program put them.
+  - Checks judges turned words too: `HOLE 45.0` beside a turned view counts like any other text (rule 13a). Before, only level and upright words were looked at.
+  - A new view keeps 12 mm free under its name, unless the sheet has no room for that.
+- A view already on a drawing does not move for the free paper; its callouts are looked at when its face or its holes change.
+- Tests: `tests/test_angled_face_changes.py`.
+- Reopen if: a hole that reaches past its face should be drawn cut off at the edge.
