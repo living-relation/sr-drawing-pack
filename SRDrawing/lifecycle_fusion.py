@@ -193,8 +193,84 @@ def _record(comp, is_root, default, linked, around=(), known=None, in_file=False
         'fastener_pn': _attr(comp, 'part_number', FASTENER_GROUP),
         'finish': _attr(comp, 'finish', FASTENER_GROUP),
         'inside': _inside(comp),
+        'solids': len(_solids(comp)),
+        'empty': not any(_safe(lambda n=n: getattr(comp, n).count, 0) for n in ('bRepBodies', 'meshBodies', 'occurrences')),
         'pieces': _safe(lambda: pieces(comp), 1),
     }
+
+
+def _solids(comp):
+    """The solids that sit in the component itself, not in a part it holds. Surface and construction bodies are not parts."""
+    bodies = _safe(lambda: comp.bRepBodies)
+    found = [bodies.item(i) for i in range(_safe(lambda: bodies.count, 0) or 0)]
+    return [b for b in found if _safe(lambda b=b: b.isSolid, True)]
+
+
+def placements(design):
+    """[{'id', 'children'}]: everything placed in the design, as it is built, for srdp_lifecycle.bom_list. The design itself
+    comes last when it has a solid of its own."""
+    root = design.rootComponent
+    part_id = ids_in(root)
+
+    def walk(occs):
+        placed = (occs.item(i) for i in range(occs.count))
+        return [{'id': part_id(o.component), 'children': walk(o.childOccurrences)} for o in placed]
+    return walk(root.occurrences) + ([{'id': root.id, 'children': []}] if _solids(root) else [])
+
+
+def shape_twins(design, records):
+    """[(part ids, how far off in cm)]: parts under different numbers that are the same solid in the same material (ADR-317).
+    Only parts that agree in volume and area are looked at closely."""
+    from srdp_lifecycle import bom_list, same_shape
+    comps, sizes = components_by_id(design), {}
+    for rec in bom_list.may_be_twins(records):
+        solids = _solids(comps[rec['id']])
+        size = _safe(lambda: (sum(b.volume for b in solids), sum(b.area for b in solids)))
+        if size:
+            sizes.setdefault((rec['material'], len(solids)), []).append((rec, solids, size))
+    out = []
+    for found in sizes.values():
+        shapes = [(rec, dict(volume=size[0], area=size[1], points=_points(solids))) for rec, solids, size in found
+                  if any(other is not rec and same_shape.like(size[0], big[0]) and same_shape.like(size[1], big[1])
+                         for other, _solids_of, big in found)]
+        for same, off in same_shape.groups([(rec['id'], shape) for rec, shape in shapes if shape['points']]):
+            numbers = [bom_list.cells(next(r for r in records if r['id'] == cid)) for cid in same]
+            if len({c['part_number'] or c['mfr_pn'] or cid for c, cid in zip(numbers, same)}) > 1:
+                out.append((same, off))
+    return out
+
+
+def _points(solids):
+    """The centre of every face, and every corner. A round edge's own start point is left out: it can sit anywhere on it."""
+    def at(p):
+        return p.x, p.y, p.z
+    out = []
+    try:
+        for body in solids:
+            out += [(f.area,) + at(f.centroid) for f in (body.faces.item(i) for i in range(body.faces.count))]
+            corners = set()
+            for e in (body.edges.item(i) for i in range(body.edges.count)):
+                a, b = at(e.startVertex.geometry), at(e.endVertex.geometry)
+                if max(abs(a[i] - b[i]) for i in range(3)) > 1e-6:
+                    corners.update(tuple(round(c, 6) for c in p) for p in (a, b))
+            out += [(0.0,) + p for p in sorted(corners)]
+    except Exception:  # noqa: BLE001 - a shape Fusion cannot read is not compared
+        return []
+    return out
+
+
+def _held(parts, records, part_id):
+    """{part id: the names of the parts placed right in it}: the parts that count on a parts list, so not SR Fastener
+    hardware, not the pieces of a bought part, and not a component with nothing in it (ADR-316)."""
+    count = {r['id']: r for r in records if not r['fastener_pn'] and (r['solids'] or r['has_children'] or r['part_number'])}
+    stands_for = {(part_id(around[-1]) if around else cid): cid for cid, _comp, _linked, around in parts}
+    out = {}
+    for cid, comp, _linked, _around in parts:
+        items = _safe(lambda: comp.occurrences)
+        ids = [stands_for.get(_safe(lambda: part_id(items.item(i).component)))
+               for i in range(_safe(lambda: items.count, 0) or 0)]
+        out[cid] = [count[i]['name'] for i in dict.fromkeys(ids) if i in count]
+    return out
 
 
 def _inside(comp):
@@ -259,6 +335,8 @@ def component_records(design, known=None):
     found = [_record(comp, cid == root.id, default, linked, around, known, cid not in away, part_id)
              for cid, comp, linked, around in parts]
     found = _whole_units(root, found, part_id)
+    held = _held(parts, found, part_id)
+    found = [dict(r, holds_parts=held.get(r['id']) or []) for r in found]
     linked = {cid: _linked_design(comp) for cid, comp, is_linked, _around in parts if is_linked}
     for rec in found:
         source = design if rec['is_root'] else linked.get(rec['id'])
@@ -334,6 +412,24 @@ def _from_other_files(root, part_id):
 
 UPLOAD_DONE, UPLOAD_FAILED = 1, 2       # adsk.core.UploadStates
 SAME_PLACE_CM = 0.001                   # how far a linked file may sit from the part it replaces
+
+
+def solids_out(design, cid):
+    """Put the solids that sit in a component beside its parts into one new component in it, at the same place (ADR-316).
+    Returns how many went. Fusion names the new component; the engineer is asked for its description after this."""
+    comp = components_by_id(design)[cid]
+    solids = _solids(comp)
+    if not solids:
+        return 0
+    first = solids[0].createComponent()
+    if first is None:
+        raise RuntimeError('Fusion did not make a component of the solid')
+    new, items = first.parentComponent.id, comp.occurrences
+    place = next(o for o in (items.item(i) for i in range(items.count)) if o.component.id == new)
+    for body in solids[1:]:             # one component's bodies are one part (ADR-172), so they stay together
+        if body.moveToComponent(place) is None:
+            raise RuntimeError('Fusion moved only some of its solids')
+    return len(solids)
 
 
 def split_order(design, ids):

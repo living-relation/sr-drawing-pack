@@ -848,8 +848,8 @@ def _balloon_blockers(doc, sheet, view):
             cap = caption_box(doc, sheet, el)
             if cap:
                 rects.append(cap)
-        elif el.get('type') == 'balloon' and not (el.get('auto') and el.get('view') == view.get('id')):
-            # the ones on other views, and the engineer's own (ADR-292)
+        elif el.get('type') == 'balloon' and view is not None and not (el.get('auto') and el.get('view') == view.get('id')):
+            # the ones on other views, and the engineer's own (ADR-292); a single bubble looks at them itself (view None)
             from .layoutcheck import element_box
             rects.append(element_box(doc, el))
         elif el.get('type') in ('dim', 'hole'):
