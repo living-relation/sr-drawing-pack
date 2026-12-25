@@ -11,6 +11,8 @@ NO_FILE = ('Fusion cannot find the file of %s. It was moved to a hub you are not
            'in Fusion\'s own file panel.')
 CHANGED = ('%s is open in Fusion with changes that are not saved. Save it (or use Save As), or close it, then open it from the '
            'vault again.')
+CHANGED_LOOK = ('%s is open in Fusion, view only, with changes on screen. They cannot be saved over the file: keep them with Save As, '
+                'or close it without saving, then open it from the vault again.')
 OTHER = ('%s is open in Fusion at version %d and Fusion did not open version %d beside it. Close it there, then open it from '
          'the vault again.')
 
@@ -37,8 +39,9 @@ def open_model(app, lock, wanted):
         if _file(doc)[1] != version:            # it gave the one that was open already
             raise ValueError(OTHER % (number, _file(doc)[1], version))
     else:
-        if _safe(lambda: doc.isModified) and (look or (lock is not None and lock.seen(doc))):
-            raise ValueError(CHANGED % number)      # never lost, and never let into the vault by the back door
+        seen = lock is not None and lock.seen(doc)
+        if _safe(lambda: doc.isModified) and (look or seen):       # never lost, and never let into the vault by the back door
+            raise ValueError((CHANGED_LOOK if seen else CHANGED) % number)
         doc.activate()
     if lock is not None:
         lock.look_only(doc, number, look)
