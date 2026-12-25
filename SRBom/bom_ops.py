@@ -58,7 +58,11 @@ def _write(design, cid, comp, key, val):
     field = 'description' if key == 'description' else 'partNumber'
     try:
         setattr(comp, field, val)
-        return '' if getattr(comp, field) == val else 'Fusion did not keep "%s"' % val
+        if getattr(comp, field) != val:
+            return 'Fusion did not keep "%s"' % val
+        if field == 'partNumber':
+            drawing()[0].note_numbered(design, comp, val)      # in a copy: not the first model's number (ADR-322)
+        return ''
     except Exception as e:
         return (str(e).splitlines() or ['Fusion refused it'])[0]
 
@@ -79,6 +83,11 @@ def apply_rows(design, rows, linked=()):
             elif cid in linked:
                 blocked.append((r['name'], 'all', 'linked (external) component - edit it in its own design'))
             else:
+                # a file that shares its number takes the new one first, or nothing at all is written (ADR-322)
+                shared = drawing()[0].shared_by(design, comp, changed.get('part_number') or changed.get('mfr_pn') or comp.partNumber)
+                if shared:
+                    blocked += [(r['name'], key, shared) for key in changed]
+                    continue
                 for key, val in changed.items():
                     why = _write(design, cid, comp, key, val)
                     if why:
