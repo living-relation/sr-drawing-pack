@@ -1803,7 +1803,7 @@ function openVault() {
     vaultShop();
     vaultBought();
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
-      'Fix it in Fusion, save the design, then click SR Drawing again.') + '\n' + v.blocked.slice(0, 5).join('\n') +
+      v.fix_in_fusion ? 'Fix it in Fusion, save the design, then click Rebuild.' : '') + '\n' + v.blocked.slice(0, 5).join('\n') +
       (v.blocked.length > 5 ? '\nThe rest is in the Checks tab' : '') : '', true);
     vaultBusy(false);
     vaultOpen(v.checkout.url);

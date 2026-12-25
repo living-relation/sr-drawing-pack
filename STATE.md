@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: a64b68e
-Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, 288 to 290, 293, 295, 297, 302, 306, 307. On the integration branch: ADR-291, 292, 310, 316, 317 and 322 (no writing to a part number two files share). Coming: handbuilt-cad's rules 21c, 21d, 80, 81 (they replace ADR-286, 287).
+Updated: 2026-12-25 -- Claude Code: on main: all to ADR-285, 288 to 290, 293, 295, 297, 302, 306, 307. Integration branch: bought parts and big assemblies (ADR-291, 292), one number on two parts (310), one BOM rule (316, 317), no blank descriptions (296), no writing to a shared part number (322). Coming: HB rules 21c, 21d, 80, 81.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -19,12 +19,12 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, 288 to 290, 293, 29
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] One point again in work Fusion: a hole depth Fusion filled in by itself (ADR-295). Everything else passed there; then the release. HOLD: nothing with ADR-295 goes to main before it. After it: five built updates (ADR-295, 301, 313 to 315), one pull request each.
+- [NEXT] Release 1 (parts and BOM) from the integration branch after its own look in work Fusion: ADR-291, 292, 296, 310, the one BOM maker, the Rebuild button, fastener holes and the built updates (ADR-295, 301, 313 to 315). The ADR-295 look passed 2026-12-24.
 
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
 - Latest_ADR: ADR-322 (never write to a record that another file uses), ADR-317 (one place decides what a BOM row is), ADR-316 (a solid beside parts)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
-- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/slant-views-1224 and living-relation/flat-hole-words-1224 (held, BACKLOG).
+- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG).
 - Question_Counter: Y8
