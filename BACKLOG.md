@@ -371,3 +371,12 @@ None.
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.
   Two parts that share one number by mistake (a copied file that kept its number) stay one row, and Checks gets a line with the number and both descriptions, also when only spelling or spacing differs.
   A placed part whose Fusion file was deleted has no part behind it (34 screws in a real sheet metal file, 2026-12-24): the shared reader must say so and stop, never leave them out. SR Drawing's stop: the RTR V2 thread.
+- 2026-12-25 (rules clean-up, with ADR-321): the owner's rules below were found only in the project notes. Record each in DECISIONS in the split PR, after a look at whether release 2 (ADR-302 to 320) already did. Quotes are the owner's.
+  - Spark PDM is the model for sparkCAD (2026-12-24): "The visibility is the same the approval visibility is the same obsoletting and rollbacks are the same prior revisions are the same"; History too. Look there, don't ask.
+  - Old revs (2026-12-24): "old revs shouldn't be reached by anybody unless it gets roll back". Here: Open from vault never offers one.
+  - "everything requires a model and a drawing at the very least" (2026-12-24); the only exception is a customer drawing added with Add new design.
+  - Every part starts at A; a new part with an old drawing at Rev C never happens (2026-12-24). No starting-rev setting.
+  - A purchased part needs its own model in the Fusion hub, not in the vault; an SR Fastener needs neither.
+  - Look for in release 2 first: finish is a note in the drawing, no Finish box; "The drawing may not control any physical attributes of the model"; "The drawing generator shouldn't be deciding tolerances for us"; "There's no such thing as slanted holes" (older entries still use the word).
+  - ADR-116, 127 and 151 still name sliced and NC files; mark what the shop files rule of 2026-12-24 (ADR-311) replaces.
+  - For the platform repo's decisions, checked there first: obsolete items kept at least 7 years and removed only by hand; Engineers and Platform Admins obsolete, recover and roll back; self-approval only as a fail-safe; documents made elsewhere follow the same approvals, revs and settings as SOP Creator's.
