@@ -3,7 +3,7 @@
 A cut file is Fusion's own DXF: of the flat pattern of a sheet metal part, or of one face of a plate that is cut square
 through, which is the whole part. Any other shape gets none by itself, because one outline would leave something out: there
 the engineer draws a sketch named "Cut file" in the model, and Fusion writes that one. A print file is Fusion's own 3MF,
-never sliced. Nothing here stays in the design: the sketch a plate needs is taken back at once.
+never sliced. A plate needs a sketch for it, so the add-in runs this in a command that Fusion drops: nothing stays in the design.
 """
 import os
 
@@ -15,6 +15,11 @@ CLOSE = 1e-5        # how near two areas or volumes must be to count as equal
 
 class NotMade(Exception):
     """This design has no such file; the message says why, for the engineer."""
+
+
+def not_made(why):
+    """The answer of export_shop when it could not run at all."""
+    return {role: {'why': why} for role in ('dxf', 'print_3mf')}
 
 
 def export_shop(design, folder, name):
@@ -65,7 +70,7 @@ def cut_file(design, path):
                       'the part is not a plate cut square through (a countersink, a pocket or an engraving takes metal '
                       'away), so one outline would leave something out. In Fusion, draw a sketch on the face, project what '
                       'the machine has to cut or engrave, name the sketch "%s", then click Rebuild' % OWN_SKETCH)
-    _taken_back(lambda: _face_dxf(design, root, face, path))
+    _face_dxf(design, root, face, path)
     return "the plate's outline in Fusion"
 
 
@@ -113,18 +118,6 @@ def _sketch_dxf(design, sketch, path):
     options.isPointsExported = False        # a laser would mark every sketch point
     options.isConstructionExported = False
     _write(design, options)
-
-
-def _taken_back(work):
-    """Run `work` inside one Fusion transaction and drop it, so the design, its undo list and its saved state stay as
-    they were."""
-    import adsk.core
-    app = adsk.core.Application.get()
-    app.executeTextCommand('PTransaction.Start "SR Drawing cut file"')
-    try:
-        work()
-    finally:
-        app.executeTextCommand('PTransaction.Abort')
 
 
 def print_file(design, path):

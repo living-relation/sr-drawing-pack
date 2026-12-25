@@ -5,6 +5,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
+import drawing_job
 import shop_export
 from srdp_lifecycle import flow, shopfiles
 from srdp_lifecycle.vault_client import sha256_file
@@ -107,12 +108,18 @@ def test_a_drawing_opened_from_the_vault_leaves_the_vaults_own_file(tmp_path):
 
 # ---- the read ----
 
-def _capture(tmp_path, records, shop):
+def _read(tmp_path, record, shop):
+    """The last steps of a read in Fusion, from the export of the STEP on."""
     def step(path):
         with open(path, 'w') as f:
             f.write('STEP')
         return path
-    return flow.capture_vault_inputs(str(tmp_path), records, step, lambda p: None, None, shop)
+    work, state = str(tmp_path), {'phase': 'capture', 'start': 0}
+    flow.write_work(work, {'records': [record]})
+    side = NS(export_step=step, write_sidecar=lambda p: None, export_shop=shop)
+    while state['phase'] != 'done':
+        state = drawing_job.step(state, work, side)
+    return flow.load_work(work)
 
 
 def test_the_files_are_made_in_the_same_read_as_the_step(tmp_path):
@@ -122,11 +129,11 @@ def test_the_files_are_made_in_the_same_read_as_the_step(tmp_path):
             f.write('DXF')
         return {'dxf': {'path': path, 'from': "Fusion's flat pattern"}, 'print_3mf': {'why': 'no'}}
     part = dict(id='r', name='PRT-0001 PLATE', part_number='PRT-0001')
-    got = _capture(tmp_path, [part], shop)
+    got = _read(tmp_path, part, shop)
     assert got['shop']['dxf']['step_sha256'] == sha256_file(got['step'])
     assert got['shop']['dxf']['sha256'] == sha256_file(got['shop']['dxf']['path'])
     assert got['shop']['print_3mf'] == {'why': 'no'}
-    assert _capture(tmp_path, [dict(part, has_children=True)], shop)['shop'] == {}      # an assembly has none
+    assert _read(tmp_path, dict(part, has_children=True), shop)['shop'] == {}      # an assembly has none
 
 
 # ---- Fusion's side ----
@@ -208,29 +215,25 @@ def _design(body, flat=None, more=(), sketches=()):
 @pytest.fixture
 def _adsk(monkeypatch):
     import sys
-    said = []
-    app = NS(executeTextCommand=said.append)
-    core = NS(Application=NS(get=lambda: app))
+    core = NS()
     fusion = NS(MeshRefinementSettings=NS(MeshRefinementHigh=0),
                 FeatureHealthStates=NS(WarningFeatureHealthState=1, ErrorFeatureHealthState=2))
     for name, module in (('adsk', NS(core=core, fusion=fusion)), ('adsk.core', core), ('adsk.fusion', fusion)):
         monkeypatch.setitem(sys.modules, name, module)
-    return said
 
 
 def test_sheet_metal_takes_fusions_flat_pattern(_adsk, tmp_path):
     design = _design(_plate(volume=9.0, sheet=True)[0], flat='FLAT')
     got = shop_export.export_shop(design, str(tmp_path), 'PRT-0001')
     assert got['dxf'] == {'path': str(tmp_path / 'PRT-0001.dxf'), 'from': "Fusion's flat pattern"}
-    assert design.exportManager.asked[0] == ('flat', 'FLAT') and _adsk == []        # the design is not touched
+    assert design.exportManager.asked[0] == ('flat', 'FLAT')
 
 
-def test_a_plates_sketch_is_taken_back_also_when_the_export_fails(_adsk, tmp_path):
+def test_a_plate_takes_the_outline_of_its_face(_adsk, tmp_path):
     design = _design(_plate()[0])
     assert 'path' in shop_export.export_shop(design, str(tmp_path), 'a')['dxf']
     design.exportManager.execute = lambda options: False
     assert 'could not write it' in shop_export.export_shop(design, str(tmp_path), 'b')['dxf']['why']
-    assert [t.split()[0] for t in _adsk] == ['PTransaction.Start', 'PTransaction.Abort'] * 2
 
 
 def test_a_part_with_no_such_file_says_why(_adsk, tmp_path):
@@ -247,7 +250,6 @@ def test_the_engineers_own_cut_file_sketch_goes_first(_adsk, tmp_path):
     design = _design(pocket, sketches=(NS(name='Sketch1', healthState=0), own))
     got = shop_export.export_shop(design, str(tmp_path), 'a')['dxf']
     assert got['from'] == 'the sketch "Cut file" in the model' and design.exportManager.asked[0] == ('sketch', own)
-    assert _adsk == []                                  # the engineer's sketch stays
     assert 'name the sketch "Cut file"' in shop_export.export_shop(_design(pocket), str(tmp_path), 'b')['dxf']['why']
     lost = _design(pocket, sketches=(NS(name='Cut file', healthState=1),))
     assert 'lost its link' in shop_export.export_shop(lost, str(tmp_path), 'c')['dxf']['why']
