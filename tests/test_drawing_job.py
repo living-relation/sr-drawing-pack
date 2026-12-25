@@ -157,7 +157,8 @@ def test_save_to_vault_is_an_editor_command(tmp_path, monkeypatch):
     with open(os.path.join(out['vault']['folder'], 'ASY-0001.sparkcad.json'), encoding='utf-8') as f:
         record = json.load(f)
     page = record['stamp_map']['pages'][0]
-    assert record['stamp_map']['version'] == 1 and set(page['fields']) == {'rev', 'approved', 'date', 'drawn'}
+    assert record['stamp_map']['version'] == 1 and set(page['fields']) == {'rev', 'approved', 'date', 'drawn', 'part_number'}
+    assert page['fields']['part_number']['text'] == record['part_number']
     assert page['fields']['rev']['blank'] and page['fields']['approved']['blank']
     assert record['schema_version'] == 2
 

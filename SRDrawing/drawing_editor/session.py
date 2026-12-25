@@ -5,6 +5,7 @@ fails leaves the drawing as it was. The screen comes from the engine (sheet2d.sc
 item list as the PDF) plus the view frames and links this editor adds on top.
 """
 import copy
+import datetime
 import json
 import os
 import tempfile
@@ -1582,6 +1583,10 @@ class Session(object):
         if self.rebuild.changed_since():
             raise ValueError('Not saved to the vault: the model in Fusion changed since this drawing read it. Click Rebuild, '
                              'look the drawing over, then save again.')
+        said, item = str(d.properties.get('pn') or '').strip(), flow.item_number(self.work)
+        if item and said != item:        # sparkCAD never gets a drawing with another number on it (ADR-319)
+            raise ValueError('Not saved to the vault: the title block says %s, but this is %s. Click Rebuild, look the drawing over, then '
+                             'save again.' % (said or 'no part number', item))
         lost = self.model_checks()
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
@@ -1645,7 +1650,11 @@ class Session(object):
         from sheet2d.bomlink import typed_beside, typed_mfr
         from sheet2d.revmarks import vault_copy
         vault_doc = vault_copy(dict(self.doc, draft=None))
-        files['drawing_pdf'] = exports.export_pdf(vault_doc, self._beside('.pdf'))['path']
+        # Every save has its own PDF, which says what it was made from: a change no view shows would give the same file for two
+        # models, and sparkCAD refuses a PDF it has for another one (ADR-319).
+        files['drawing_pdf'] = exports.export_pdf(vault_doc, self._beside('.pdf'), {
+            'Title': item, 'Subject': 'Made from STEP SHA-256 %s' % vault_client.sha256_file(work['step']),
+            'Keywords': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%fZ')})['path']
         self.exports['pdf'] = files['drawing_pdf']
         if 'parts_list' in wanted:
             files['parts_list'] = exports.write_parts_list(vault_doc, self._beside('.parts-list.csv'))['path']

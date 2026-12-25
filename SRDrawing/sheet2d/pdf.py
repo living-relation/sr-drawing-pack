@@ -216,8 +216,9 @@ def _font_objects(doc, loaded, base_name):
     return doc.add(lambda n: _type0(n, base_name, cid_id, uni_id))
 
 
-def write_pdf(sheets, path):
-    """Write sheets to a PDF file. Returns characters the font could not draw.
+def write_pdf(sheets, path, info=None):
+    """Write sheets to a PDF file. Returns characters the font could not draw. info: {'Title': ..., 'Subject': ...}, what the
+    file says about itself; no sheet shows it.
 
     Each face is subset to the glyphs this PDF uses.
     """
@@ -252,8 +253,8 @@ def write_pdf(sheets, path):
             n, parent, cid, w, h, regular, bold, named))
         page_ids.append(pid)
     doc.add(lambda n: _pages(n, page_ids))
-    doc.add(lambda n, pages=parent: _catalog(n, pages))
-    _write_objects(path, doc.objs)
+    root = doc.add(lambda n, pages=parent: _catalog(n, pages))
+    _write_objects(path, doc.objs, root, doc.add(lambda n: _info(n, info)) if info else None)
     seen = []
     for char in missing:
         if char not in seen:
@@ -403,7 +404,12 @@ def _catalog(num, pages):
     return ('%d 0 obj\n<< /Type /Catalog /Pages %d 0 R >>\nendobj\n' % (num, pages)).encode('ascii')
 
 
-def _write_objects(path, objects):
+def _info(num, info):
+    words = ' '.join('/%s <FEFF%s>' % (k, str(v).encode('utf-16-be').hex().upper()) for k, v in info.items())
+    return ('%d 0 obj\n<< %s >>\nendobj\n' % (num, words)).encode('ascii')
+
+
+def _write_objects(path, objects, root, info=None):
     out = bytearray(b'%PDF-1.4\n')
     offsets = []
     for obj in objects:
@@ -414,7 +420,8 @@ def _write_objects(path, objects):
     xref = ['xref', '0 %d' % n, '0000000000 65535 f ']
     for off in offsets:
         xref.append('%010d 00000 n ' % off)
-    trailer = 'trailer\n<< /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (n, len(objects), xref_at)
+    trailer = 'trailer\n<< /Size %d /Root %d 0 R%s >>\nstartxref\n%d\n%%%%EOF\n' % (n, root, ' /Info %d 0 R' % info if info else '',
+                                                                                 xref_at)
     out += ('\n'.join(xref) + '\n').encode('ascii')
     out += trailer.encode('ascii')
     with open(path, 'wb') as f:

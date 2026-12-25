@@ -219,3 +219,30 @@ def test_the_question_to_sparkcad(error):
     got = Vault().next_rev({'part_number': 'PRT-0001'})
     assert sent == [('scad_addin_next_rev', {'p_record': {'part_number': 'PRT-0001'}})]
     assert got is None if error else got['drawingLetter'] == 'A'
+
+
+def test_every_save_has_its_own_pdf_and_says_what_it_was_made_from(tmp_path, monkeypatch):
+    """ADR-319: a model change no view shows would else give the same PDF for two models. The words sparkCAD checks are the ones
+    in the PDF."""
+    pypdf = pytest.importorskip('pypdf')
+    ses, _asked_, _key, sent = _part(tmp_path, monkeypatch)
+    shas = []
+    for _ in range(2):
+        assert _save(ses)['uploaded']
+        shas.append(next(f['sha256'] for f in sent[-1]['files'] if f['role'] == 'drawing_pdf'))
+    assert shas[0] != shas[1]
+    pdf = pypdf.PdfReader(ses.exports['pdf'])
+    number = sent[-1]['part_number']
+    assert pdf.metadata.title == number and pdf.metadata.subject == 'Made from STEP SHA-256 ' + sent[-1]['step_sha256']
+    pages = sent[-1]['stamp_map']['pages']
+    assert len(pages) == len(pdf.pages) and all(p['fields']['part_number']['text'] == number for p in pages)
+    assert all(number in page.extract_text() for page in pdf.pages)
+    assert [f['role'] for f in sent[-1]['files']].count('step') == 1
+
+
+def test_a_drawing_with_another_number_is_not_sent(tmp_path, monkeypatch):
+    ses, _asked_, _key, sent = _part(tmp_path, monkeypatch)
+    ses.doc['properties']['pn'] = 'PRT-0999'
+    with pytest.raises(ValueError, match='the title block says PRT-0999, but this is '):
+        _save(ses)
+    assert not sent
