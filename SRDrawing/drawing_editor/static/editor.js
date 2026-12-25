@@ -1931,6 +1931,10 @@ function sheetMetal() {
         return '<option value="' + esc(c[0]) + '"' + (c[0] === q.answer ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
       }).join('') + '</select></label>';
   }).join('');
+  $('sm-grain-row').hidden = !s.grains.length;
+  $('sm-grain').innerHTML = [['', 'None']].concat(s.grains).map(function (g) {
+    return '<option value="' + esc(g[0]) + '"' + (g[0] === s.grain ? ' selected' : '') + '>' + esc(g[1]) + '</option>';
+  }).join('');
   $('sm-accepted').innerHTML = s.accepted.map(function (a, i) {
     return '<li' + (a.lost ? ' class="lost"' : '') + ' title="' + esc(a.reason) + '">' + (a.lost ? 'No longer matches the model: ' : '') +
       esc(a.text) + ' <button type="button" data-sm-back="' + i + '">Take back</button></li>';
@@ -2047,6 +2051,7 @@ function smAnswer(key, value) {
 }
 
 $('sm-ask').addEventListener('click', smAsk);
+$('sm-grain').addEventListener('change', function (e) { run('sheet_metal', {key: 'grain', value: e.target.value || null}); });
 $('sm-answers').addEventListener('change', function (e) {
   var key = e.target.getAttribute('data-sm');
   if (key) smAnswer(key, e.target.value);
@@ -3707,9 +3712,7 @@ function weldmentPanel() {
   $('wm-why').hidden = w.on || !w.suggested;
   $('wm-why').textContent = w.suggested ? 'Looks welded: ' + w.suggested + '. Tick the box if it is.' : '';
   if (!w.on) return;
-  $('wm-material').innerHTML = w.materials.map(function (m) {
-    return '<option value="' + esc(m[0]) + '"' + (m[0] === w.material ? ' selected' : '') + '>' + esc(m[1]) + '</option>';
-  }).join('');
+  ['process', 'quality'].forEach(function (k) { if ($('wm-' + k) !== document.activeElement) $('wm-' + k).value = w[k]; });
   if ($('wm-notes').contains(document.activeElement)) return;
   $('wm-notes').innerHTML = w.notes.map(function (n) {
     var id = ' data-wmn="' + esc(n.key) + '"';
@@ -3723,7 +3726,8 @@ $('wm-on').addEventListener('change', function (e) {
   var on = e.target.checked;
   run('weldment', {on: on}, function () { say(on ? 'Weldment on. The BOM is now a cut list.' : 'Weldment off. Undo brings its weld symbols back.'); });
 });
-$('wm-material').addEventListener('change', function (e) { run('weldment', {material: e.target.value}); });
+$('wm-process').addEventListener('change', function (e) { run('weldment', {process: e.target.value}); });
+$('wm-quality').addEventListener('change', function (e) { run('weldment', {quality: e.target.value}); });
 $('wm-table').addEventListener('change', function (e) { run('weldment', {weld_table: e.target.checked}); });
 $('wm-notes').addEventListener('change', function (e) {
   var key = e.target.getAttribute('data-wmn'), text = e.target.value.trim();

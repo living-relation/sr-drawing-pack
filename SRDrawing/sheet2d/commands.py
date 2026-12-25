@@ -158,7 +158,7 @@ COMMAND_DOCS = {
 }
 COMMAND_DOCS.update(_REV_DOCS)
 COMMAND_DOCS['sheet_metal'] = (
-    'Sheet metal part (ADR-158). Answer a question: key material, stock (sheet or bar), gauge, cut, mode or flat_side (same, opposite or unknown, asked when the drawing cannot tell), and value (null clears it). '
+    'Sheet metal part (ADR-158). Answer a question: key material, stock (sheet or bar), gauge, cut, mode, flat_side (same, opposite or unknown, asked when the drawing cannot tell) or grain (x or y, never asked), and value (null clears it). '
     'notes (part or flat), note and text reword a generated note (empty drops it, null restores it); no note adds one. '
     'facts: what the Fusion model says (fusion_read); step: the bent model, unfolded once (ADR-268), or again with unfold_again true (a changed model). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
     'the answers and the model problems.')
@@ -168,7 +168,7 @@ COMMAND_DOCS['accept_limit'] = (
 
 COMMAND_DOCS['weldment'] = (
     'Weldment (ADR-161). on true marks the assembly as welded (step: the model, read for the cut list), false takes it '
-    'back; material steel, stainless or aluminum sets the weld process and quality; notes true with note and text rewords '
+    'back; process (ISO 4063 number) and quality (such as ISO 5817-C) are the engineer\'s and print only when given; notes true with note and text rewords '
     'a generated note as sheet_metal does. Returns the cut list and the settings.')
 COMMAND_DOCS['place_weld'] = (
     'Place or change a weld symbol on a weldment drawing, ISO 2553 system B (ADR-161): x, y where the reference line '
@@ -1947,8 +1947,10 @@ def _cmd_weldment(doc, args):
             new = [s['id'] for s in doc.sheets if s.get('id') not in old]
             doc.properties[weldment.KEY] = dict(d, sheets=list(d.get('sheets') or []) + new)
             weldment.place_extras(doc, lambda: _cmd_add_sheet(doc, {'name': 'Weld notes'})['id'])
-    if args.get('material'):
-        weldment.set_material(doc, args['material'])
+    if 'process' in args:
+        weldment.set_process(doc, args['process'])
+    if 'quality' in args:
+        weldment.set_quality(doc, args['quality'])
     if 'weld_table' in args:        # W1, W2 in the symbols' tails and one row per weld (ADR-221)
         weldment.set_table(doc, bool(args['weld_table']), lambda: _cmd_add_sheet(doc, {'name': 'Weld table'})['id'])
     if args.get('notes'):

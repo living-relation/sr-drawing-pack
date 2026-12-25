@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-313 · sheet metal and weld lines from the model
+- Folder: `2026-12-24-model-words/`: `sheet-metal.png` (the SM-101 sample as Stainless Steel) and `weldment.png` (the notes of a made-up frame), before and after; `editor.png` (the new boxes).
+- Result: MATERIAL says STAINLESS STEEL with no grade or finish, no grain arrow, no weld process or quality until typed. Drawn in the cloud, not tried in Fusion.
+
 ## 2026-12-24 · ADR-301 · a process prints once it is picked
 - Folder: `2026-12-24-process-once-picked/`: `before-after.png` (a made-up plate whose file name says FDM), `picker.png` (the question with the suggestion marked).
 - Result: no PROCESS note, and TOLERANCES: NOT SET in the block, until Use these is pressed. Drawn in the cloud and in a test browser, not tried in Fusion.
