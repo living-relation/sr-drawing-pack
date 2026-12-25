@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
-Last_Verified_SHA: ac4d86f
+Last_Verified_SHA: 105f35e
 Updated: 2026-12-24 -- Claude Code: a hole is just a hole; the drawing says nothing about what goes into it (ADR-315)
 
 ## Current Goal
