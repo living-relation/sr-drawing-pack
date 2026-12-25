@@ -14,6 +14,7 @@ explode the same way. SRDP_EXPLODE_PLANNER points the editor at another build (t
 """
 import json
 import os
+import re
 import threading
 import time
 
@@ -25,6 +26,7 @@ from .freeplace import free_centre
 NO_MODEL, NO_PLANNER, BUILDING, READY, FAILED = 'no_model', 'no_planner', 'building', 'ready', 'failed'
 PLANNER_FILE = 'explode-planner.js'
 COPY_TAG = 'x1'
+LABEL = 'Exploded view'         # the caption of the view a new assembly drawing gets by itself (first_explode)
 
 
 PLANNER_SHIPPED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', PLANNER_FILE)
@@ -55,6 +57,7 @@ class ExplodeViews(object):
         self.sha = None
         self.copy = None       # {'glb': path, 'parts', 'hardware'}
         self.plan = None       # the planner's answer for this copy, from the page
+        self._whole = (None, [])
         self._run = 0
         self._thread = None
         self._proc = None
@@ -153,8 +156,10 @@ class ExplodeViews(object):
             raise ValueError('the plan has fewer parts than the model copy')
         plan = dict(plan)
         plan.pop('file', None)
-        self.plan = plan
         self.version += 1
+        if plan.get('whole', self.whole()) != self.whole():
+            return self.summary(self.session.doc)       # the parts list changed meanwhile: the page plans again
+        self.plan = plan
         from sheet2d.exploded import names_now
         for ex in [st['explode'] for st in states_of(self.session.doc)] + \
                 [el['explode'] for sheet in self.session.doc.get('sheets') or [] for el in links.views(sheet) if el.get('explode')]:
@@ -162,11 +167,31 @@ class ExplodeViews(object):
                 names_now(ex, (self.copy or {}).get('names') or [])
         return self.summary(self.session.doc)
 
+    def planned(self):
+        """True when the page's plan is there and keeps the sub-assemblies of the parts list as it is now in one piece."""
+        return self.plan is not None and self.plan.get('whole', self.whole()) == self.whole()
+
     def plan_failed(self, error):
         """The page could not plan this model: nothing waits for its exploded view any more."""
         self.state, self.error = FAILED, str(error)[:300]
         self.version += 1
         return self.summary(self.session.doc)
+
+    def whole(self):
+        """The sub-assemblies that move in one piece (ADR-317): [{'id', 'parts': ['p<solid>', ...]}], one for each time a
+        sub-assembly that is one row of the parts list is placed. A drawing that still lists every part has those of the list
+        it can take."""
+        waits = self.session._list_waits()
+        rows = self.session.new_list if waits else self.session.doc.get('bom')
+        subs = {str((row.get('names') or [row.get('component_name') or row.get('name')])[0] or '').strip().lower()
+                for row in rows or [] if row.get('sub')} - {''}
+        if not subs or self.state != READY or not self.sha:
+            return []
+        want = (self.sha, sorted(subs))
+        if self._whole[0] != want:
+            from vieweng.explode_copy import cached_tree
+            self._whole = (want, one_piece(cached_tree(self.session.step, self.sha), subs))
+        return self._whole[1]
 
     def variant(self, vid):
         for v in (self.plan or {}).get('variants') or []:
@@ -180,6 +205,7 @@ class ExplodeViews(object):
         on_states = set()
         stale = []
         relines = []
+        taken = not self.session._list_waits()
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
                 if el.get('kind') == 'exploded':
@@ -187,14 +213,14 @@ class ExplodeViews(object):
                     placed.add(ex.get('variant'))
                     if ex.get('state'):
                         on_states.add(ex['state'])
-                    if self._behind(ex):
+                    if self._behind(ex) or taken and self._apart(el):
                         stale.append(el['id'])
                     elif ex.get('lines_stale'):
                         relines.append(el['id'])
         return {
             'state': self.state, 'error': self.error, 'seconds': self.seconds, 'version': self.version,
             'model': self.session.step is not None, 'parts': (self.copy or {}).get('parts'),
-            'hardware': (self.copy or {}).get('hardware') or [], 'planned': self.plan is not None,
+            'hardware': (self.copy or {}).get('hardware') or [], 'whole': self.whole(), 'planned': self.planned(),
             'plan_seconds': (self.plan or {}).get('seconds'), 'stale': stale, 'relines': relines,
             'views': [{'id': v['id'], 'label': v.get('label') or v['id'], 'parts': len(v.get('paths') or []),
                        'on_sheet': v['id'] in placed} for v in (self.plan or {}).get('variants') or []],
@@ -256,11 +282,47 @@ class ExplodeViews(object):
         el['y'] = round(cy - float(el['h']) / 2.0, 4)
         return doc, {'id': el['id'], 'label': el.get('label')}
 
-    def _again(self, old):
+    def _variant_for(self, ex, label):
+        """The exploded view a placed one is now (ADR-317). A drawing that still lists every part keeps the view with every part
+        apart; once its list goes by sub-assemblies, the view it got by itself (LABEL) keeps each of them in one piece."""
+        vid = ex.get('variant')
+        if vid in ('all', 'parts') and self.whole():
+            if self.session._list_waits():
+                return vid if ex.get('blocks') else 'parts'
+            if label == LABEL:
+                return 'all'
+        return vid
+
+    def by_list(self, doc):
+        """The parts list now goes by sub-assemblies: the view the drawing got by itself keeps each of them in one piece. One
+        whose steps or parts the engineer changed stays as it is."""
+        if not self.planned():
+            return doc
+        views = [el for sheet in doc.get('sheets') or [] for el in links.views(sheet) if self._apart(el)]
+        for el in views:
+            el['explode'] = dict(self._explode('all'), label=el['explode'].get('label'))
+        if views:
+            self.session.views.linked(doc)
+        return doc
+
+    def _apart(self, el):
+        """True for the view the drawing got by itself when it does not keep the list's sub-assemblies in one piece as the plan
+        does: "Use the new list" was clicked before the page had planned again."""
+        ex = el.get('explode') or {}
+        if el.get('kind') != 'exploded' or el.get('label') != LABEL or ex.get('variant') not in ('all', 'parts') or \
+                not self.whole() or not self.planned() or self._behind(ex) or \
+                any(ex.get(k) for k in ('state', 'edited', 'hidden', 'picks')):
+            return False
+        def pieces(blocks):
+            return [(str(b['id']), [str(p) for p in b.get('partIds') or []]) for b in blocks or []]
+        want = pieces(self.variant('all').get('blocks'))
+        return bool(want) and want != pieces(ex.get('blocks'))
+
+    def _again(self, old, label=None):
         """The new plan for a view planned before. A sub-assembly's view is found by its id, then its name, then the most parts
         in common; the whole model's view is there with and without sub-assemblies. ValueError when the plan has none."""
         from sheet2d.exploded import _clean_label
-        vid, variants = old.get('variant'), (self.plan or {}).get('variants') or []
+        vid, variants = self._variant_for(old, label), (self.plan or {}).get('variants') or []
         if any(v.get('id') == vid for v in variants):
             return self._explode(vid)
         if not str(vid).startswith('g:'):
@@ -280,14 +342,14 @@ class ExplodeViews(object):
 
     def replan(self, doc):
         """Exploded views planned for another version of the model or by another planner version take this plan's
-        moves and lines for the same variant and are drawn again; hand-drawn sketch lines stay, and so do the steps
+        moves and lines for the same variant and are drawn again, and so does one that no longer fits the parts list (`_apart`); hand-drawn sketch lines stay, and so do the steps
         and line picks the engineer made in the 3D explode window (ADR-108, ADR-129: matched by part name; edited
         parts that are gone are listed for review). Returns (drawing, {'updated', 'missing', 'gone': {view id:
         [part names]}})."""
         from sheet2d.exploded import carry_edits
         updated, missing, gone = [], [], {}
         names = (self.copy or {}).get('names') or []
-        redo = set()
+        redo, taken = set(), not self.session._list_waits()
         for st in states_of(doc):
             if not self._behind(st['explode']):
                 continue
@@ -306,10 +368,10 @@ class ExplodeViews(object):
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
                 ex = el.get('explode') or {}
-                if el.get('kind') != 'exploded' or not self._behind(ex) or ex.get('state') in redo:
+                if el.get('kind') != 'exploded' or not (self._behind(ex) or taken and self._apart(el)) or ex.get('state') in redo:
                     continue
                 try:
-                    new = self._again(ex)
+                    new = self._again(ex, el.get('label'))
                 except ValueError:
                     missing.append(el['id'])
                     continue
@@ -444,6 +506,20 @@ class ExplodeViews(object):
                     ex.pop('state', None)
                     kept.append(el['id'])
         return doc, {'state': st['id'], 'views': kept}
+
+
+def one_piece(tree, subs):
+    """[{'id', 'parts'}]: the solids of each placed sub-assembly whose description is in `subs` (small letters), the outermost
+    one. tree: the assembly path of every solid (vieweng.explode_copy.cached_tree)."""
+    from sheet2d.partpick import clean_name
+    out = {}
+    for solid, path in enumerate(tree):
+        for key, name in path:
+            name = clean_name(name).lower()
+            if name in subs or re.sub(r' v\d+$', '', name) in subs:      # Fusion can write a file's version behind its name
+                out.setdefault(key, []).append('p%d' % solid)
+                break
+    return [{'id': 'one:' + key, 'parts': parts} for key, parts in out.items()]
 
 
 STATES = 'explode_states'

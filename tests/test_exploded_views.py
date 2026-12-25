@@ -436,3 +436,80 @@ def test_a_detail_of_an_exploded_view_shows_the_explode_lines_inside_its_circle(
     assert math.dist(a, b) == pytest.approx(40.0, abs=0.5)      # a line through the middle: the circle's width at 4 x
     doc, _ = _go(doc, 'place_view', id='vx', explode_lines='off')
     assert _expl(doc) == []
+
+
+# ---- sub-assemblies in one piece (ADR-317) ----
+
+def _box(*b):
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+    return BRepPrimAPI_MakeBox(gp_Pnt(*b[:3]), gp_Pnt(*b[3:])).Shape()
+
+
+def _frame(dx=0.0):
+    """A base, a leg on it and a screw on top of that."""
+    return [('Base', _box(dx, 0, 0, dx + 100, 60, 10)), ('Leg', _box(dx + 5, 15, 10, dx + 35, 45, 18)), ('Screw', _box(dx + 18, 28, 18, dx + 22, 32, 24))]
+
+
+COVER, KNOB = ('Cover', (50, 10, 10, 95, 50, 16)), ('Knob', (60, 12, 16, 66, 18, 30))
+
+
+def _planned(tmp_path, tree, subs):
+    """(what the page's planner answers for a STEP with this assembly tree, the sub-assemblies it was told of)."""
+    from drawing_editor.explode_panel import one_piece, planner_path
+    from thread_parts import write_tree
+    from vieweng.explode_copy import read_tree, write_view_copy
+    step, glb, out, none, ones = (str(tmp_path / n) for n in ('m.step', 'm.glb', 'plan.json', 'none.json', 'ones.json'))
+    write_tree(step, tree)
+    write_view_copy(step, glb)
+    whole = one_piece(read_tree(step), subs)
+    for path, what in ((none, []), (ones, whole)):
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump(what, handle)
+    runner = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'dev', 'explode_plan.cjs')
+    subprocess.run(['node', runner, planner_path(), glb, out, none, ones], check=True, capture_output=True)
+    with open(out, encoding='utf-8') as handle:
+        return {v['id']: v for v in json.load(handle)['variants']}, whole
+
+
+def _steps(variant):
+    return {pid: steps for pid, steps in variant['paths']}
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='needs Node')
+def test_one_linked_sub_assembly_beside_loose_parts_stays_in_one_piece(tmp_path):
+    # Go-live look 2026-12-24: the screw inside a linked frame was pulled out of it, with a dotted line
+    pytest.importorskip('OCP')
+    tree = [('Frame', _frame()), (COVER[0], _box(*COVER[1])), (KNOB[0], _box(*KNOB[1]))]
+    plan, whole = _planned(tmp_path, tree, {'frame'})
+    assert [w['parts'] for w in whole] == [['p0', 'p1', 'p2']]
+    steps = _steps(plan['all'])
+    assert steps['p0'] == steps['p1'] == steps['p2'] and steps['p3'] != steps['p0'] and steps['p4'] != steps['p3']
+    assert [b['partIds'] for b in plan['all']['blocks']] == [['p0', 'p1', 'p2']]
+    assert len(plan['all']['lines']['all']) < len(plan['parts']['lines']['all'])        # none inside the frame
+    apart = _steps(plan['parts'])
+    assert apart['p1'] != apart['p0'] and apart['p2'] != apart['p1']                    # still there to pick
+    # a parts list with every part: as sparkCAD explodes it
+    plan, whole = _planned(tmp_path, tree, set())
+    assert whole == [] and list(plan) == ['all'] and _steps(plan['all']) == apart
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='needs Node')
+def test_two_of_a_sub_assembly_are_two_pieces_and_one_inside_another_stays_whole_in_its_view(tmp_path):
+    pytest.importorskip('OCP')
+    table = [('Frame', _frame()), (COVER[0], _box(*COVER[1])), (KNOB[0], _box(*KNOB[1]))]
+    tree = [('Table', table), ('Frame', _frame(150)), ('Bridge', _box(80, 10, 30, 170, 50, 40))]
+    plan, whole = _planned(tmp_path, tree, {'frame'})
+    assert [w['parts'] for w in whole] == [['p0', 'p1', 'p2'], ['p5', 'p6', 'p7']] and len({w['id'] for w in whole}) == 2
+    steps = _steps(plan['all'])
+    assert steps['p5'] == steps['p6'] == steps['p7'] and steps['p0'] == steps['p1'] == steps['p2']
+    own = next(v for v in plan.values() if v['label'].startswith('Exploded: Table'))
+    steps = _steps(own)
+    assert steps['p0'] == steps['p1'] == steps['p2'] and steps['p3'] != steps['p0']
+
+
+def test_the_outermost_sub_assembly_of_the_list_is_the_piece():
+    from drawing_editor.explode_panel import one_piece
+    frame, rail, second = ['a', 'Frame v3:1'], ['b', 'Rail set:1'], ['c', 'Frame:2']
+    tree = [[frame], [frame, rail], [], [['g', 'Group:1'], second], [['g', 'Group:1']]]
+    assert one_piece(tree, {'frame', 'rail set'}) == [{'id': 'one:a', 'parts': ['p0', 'p1']}, {'id': 'one:c', 'parts': ['p3']}]

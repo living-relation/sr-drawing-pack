@@ -761,8 +761,9 @@ var EX_WORKER = [
   '      if (!r.ok) throw new Error("the model copy is not ready");',
   '      return r.arrayBuffer();',
   '    }).then(function (buf) {',
-  '      var plan = SRExplode.planDrawing(buf, "model.glb", e.data.hardware);',
+  '      var plan = SRExplode.planDrawing(buf, "model.glb", e.data.hardware, e.data.whole);',
   '      delete plan.file;',
+  '      plan.whole = e.data.whole;',
   '      self.postMessage({plan: plan});',
   '    }).catch(function (err) { self.postMessage({error: String(err && err.message || err)}); });',
   '  } catch (err) { self.postMessage({error: String(err && err.message || err)}); }',
@@ -787,7 +788,7 @@ function exPlan(box) {
     if (m.data.error) { ex.error = m.data.error; run('explode_plan', {error: m.data.error}); return; }
     run('explode_plan', {plan: m.data.plan}, function (made) {
       if (made && made.added) say('Exploded view added on ' + made.added + '.');
-      // Views planned for another version of the model, or by another planner version, take the new plan
+      // Views planned for another version of the model, by another planner version or for the old parts list take the new plan
       // (their hand lines stay).
       if (scene.explode && scene.explode.stale.length && !ex.replanned) {
         ex.replanned = true;
@@ -800,7 +801,7 @@ function exPlan(box) {
     });
   }
   worker.postMessage({planner: location.origin + '/explode-planner.js', copy: location.origin + '/api/explode/copy.glb',
-                      hardware: box.hardware || []});
+                      hardware: box.hardware || [], whole: box.whole || []});
   explodedViews();
 }
 
@@ -2805,7 +2806,7 @@ function viewsUpdated(r) {
   if (r.error) { rebuildTells('The views were not updated: ' + esc(r.error), true); return; }
   var lost = r.lost || [];
   rebuildTells(said + 'Views drawn again: ' + (r.redrawn || []).length + '. ' +
-      (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note found its edge again.') +
+      (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note ' + ((r.waiting || []).length ? 'on the other views ' : '') + 'found its edge again.') +
       ((r.waiting || []).length ? ' Exploded views are planned again from the model.' : ''));
   bomAsk();
 }

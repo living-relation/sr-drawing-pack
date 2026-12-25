@@ -81,6 +81,17 @@ class Shown(str):
         found = [self._shift(r[1], r[2]) for r in typed_for(rows, kind, where)]
         return (min(found), max(found)) if found else None
 
+    def untold(self, value_mm, kind, where):
+        """The decimals another hole of this diameter was typed with, when one more was not typed and none of them stands at this hole: a
+        copy Fusion does not tie to its hole. None: nothing to say."""
+        if kind != 'dia' or not where:
+            return None
+        rows = [r for r in self.typed if abs(r[0] - abs(float(value_mm))) < .0015]
+        holes = [r for r in rows if r[3] == 'dia']
+        if any(r[4:] and where(r[4]) for r in rows) or all(r[2] is not None for r in holes):
+            return None
+        return max((self._shift(r[1], r[2]) for r in holes if r[2] is not None), default=None)
+
     def _shift(self, unit, places):
         return places if unit == str(self) else _across(places, self)
 
@@ -219,7 +230,7 @@ class Seen(set):
 @contextmanager
 def watch_sizes():
     """The sizes printed with no tolerance of their own while a sheet is drawn: a set of their texts, for Checks (ADR-295). Its `mixed`:
-    {(text, fewest, most decimals)} of the ones typed two ways where nothing tells which feature is which."""
+    {(text, decimals printed, the other decimals, True when one of the two was not typed)} where nothing tells which feature is which."""
     before, _WATCH.seen = getattr(_WATCH, 'seen', None), Seen()
     try:
         yield _WATCH.seen
@@ -258,6 +269,13 @@ def degrees_text(degrees):
     return places_text(degrees, degree_places(degrees))
 
 
+def _mixed(value_mm, units, now, other, untyped=False):
+    seen = getattr(_WATCH, 'seen', None)
+    if now != other and seen is not None:
+        text = places_text(from_mm(value_mm, units), now)
+        seen.mixed.add((text.lstrip('0') if units_of(units) == 'in' else text, now, other, untyped))
+
+
 def model_decimals(value_mm, units, kind=None, decimals=None, where=None):
     """The decimals the model gives a size (ADR-295): the ones typed in Fusion, else those of its exact number, else None. Never fewer
     than the drawing's normal ones: a plain 10 would take the whole-number row of the tolerance block. Two features typed the one size
@@ -268,11 +286,14 @@ def model_decimals(value_mm, units, kind=None, decimals=None, where=None):
     span = units.typed_places(value_mm, kind, where)
     if span is None:
         n = exact_places(value_mm, units) if decimals is None else None
-        return None if n is None else max(n, least)
+        own = None if n is None else max(n, least)
+        told = units.untold(value_mm, kind, where) if decimals is None else None
+        if told is not None:
+            _mixed(value_mm, units, least if own is None else own, max(told, least), True)
+        return own
     low, high = (max(n, least) for n in span)
-    seen = getattr(_WATCH, 'seen', None)
-    if low != high and decimals is None and seen is not None:
-        seen.mixed.add((places_text(from_mm(value_mm, units), low).lstrip('0') if units_of(units) == 'in' else places_text(value_mm, low), low, high))
+    if decimals is None:
+        _mixed(value_mm, units, low, high)
     return low if decimals is None else min(max(int(decimals), low), high)
 
 
