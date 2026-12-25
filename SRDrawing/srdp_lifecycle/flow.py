@@ -220,9 +220,16 @@ def no_number_blockers(bare):
     vault, or onto a parts list, without one."""
     if not bare:
         return []
-    names = list(dict.fromkeys(r.get('name') or r.get('fusion_name') or 'a part with no name' for r in bare))
+    names = list(dict.fromkeys((r.get('name') or r.get('fusion_name') or 'a part with no name') + _same_as_name(r) for r in bare))
     return ['%d part%s no part number: %s. %s' % (len(names), ' has' if len(names) == 1 else 's have', ', '.join(names),
                                                  NO_NUMBER)]
+
+
+def _same_as_name(rec):
+    """Why a part with something typed in Part Number is still on the list: it is the file's name again (ADR-291)."""
+    number = (rec.get('part_number') or '').strip()
+    return ' (its Part Number only repeats its name; if that is the maker\'s number, add what the part is to the name)' \
+        if re.search(r'\d', number) and part_numbers.same_as_name(number, rec.get('fusion_name') or rec.get('name')) else ''
 
 
 HYBRID = 2                      # Fusion's DesignIntentTypes: 0 Part, 1 Assembly, 2 Hybrid
@@ -257,7 +264,7 @@ def built_blockers(records):
 def vault_blockers(work):
     """What in the Fusion model stops Save to vault, one line each; [] when it can go: how the file is built
     (built_blockers, ADR-213), file names (ADR-090), made parts with no material (ADR-201), a part number Fusion would
-    not take (ADR-216) and a model without its F3D (ADR-260). What was typed on sparkCAD's Data Card never stops it: the
+    not take (ADR-216), one of our numbers on two parts (ADR-310) and a model without its F3D (ADR-260). What was typed on sparkCAD's Data Card never stops it: the
     file's own values win."""
     records = part_numbers.with_name_fields(work.get('records') or [])
     bare = part_numbers.unnumbered(records)
@@ -266,7 +273,9 @@ def vault_blockers(work):
         ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records) if p['id'] not in listed] + \
         ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
          for r in materials.missing(records)] + \
-        ['%s: %s' % note for note in part_numbers.shared_notes(records)] + f3d_blockers(work)
+        ['%s: %s' % note for note in part_numbers.shared_notes(records)] + \
+        ['%s: %s' % (number, text) for number, text, level in preflight.clashes(records) if level == preflight.BLOCK] + \
+        f3d_blockers(work)
 
 
 def f3d_blockers(work):

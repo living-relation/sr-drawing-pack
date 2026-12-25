@@ -165,13 +165,25 @@ def ext_score(geom, orient, side, p1, p2, gap_model, segs=None):
     return n, round(run, 4)
 
 
-def _pick_side(box, sides, blocked, bounds, score=None):
+def _text_strip(side, box, off, half):
+    """The place of a size's own text: midway along the dimension line, `half` mm to each side of it."""
+    x0, y0, x1, y1 = box
+    if side in ('below', 'above'):
+        x, y = (x0 + x1) / 2.0, y0 - off if side == 'below' else y1 + off
+    else:
+        x, y = x0 - off if side == 'left' else x1 + off, (y0 + y1) / 2.0
+    return (x - half, y - TEXT_H, x + half, y + TEXT_H)
+
+
+def _pick_side(box, sides, blocked, bounds, score=None, half=0.0):
     """The side an overall dimension goes on. Of the sides whose strip is clear, the one whose extension lines cross
     the fewest drawn lines, then run the least alongside the view (`score(side)`, handbuilt-cad `dwg.overall_dim`); a tie,
-    or no score, keeps handbuilt's own first side. The first one when none is clear."""
-    free = [side for side in sides if _free(_band(side, box, DIM_OFF), blocked, bounds)]
+    or no score, keeps handbuilt's own first side. When none is clear, the first whose text stays inside the border.
+    half: half the width of the size's text, which prints level and so reaches past an upright dimension line."""
+    free = [side for side in sides if _free(_band(side, box, DIM_OFF), blocked, bounds)
+            and _free(_text_strip(side, box, DIM_OFF, half), blocked, bounds)]
     if not free:
-        return sides[0]
+        return next((side for side in sides if _free(_text_strip(side, box, DIM_OFF, half), (), bounds)), sides[0])
     if score is None or len(free) == 1:
         return free[0]
     return min(free, key=lambda side: (score(side), free.index(side)))
@@ -237,7 +249,9 @@ def _overall(ident, view, orient, sides, value, dec, tol, units, blocked, bounds
         if not segs:
             segs.extend(_segments(geom))
         return ext_score(geom, orient, side, ends[side][0], ends[side][1], 1.0 / s, segs)
-    side = _pick_side(box, sides, blocked, bounds, score)
+    from .font import text_width_mm
+    half = text_width_mm(num(value, units, dec) + ('()' if tol else ''), TEXT_H) / 2.0
+    side = _pick_side(box, sides, blocked, bounds, score, half)
     cx, cy = (box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0
     uc, vc = (u0 + u1) / 2.0, (v0 + v1) / 2.0
     on_sheet = [(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in ends[side]]
