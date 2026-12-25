@@ -184,5 +184,5 @@ def test_the_side_with_fewer_crossed_extension_lines_goes_before_the_shorter_run
     both = {a['id']: a for a in AD.overall_dims(d, d.sheets[0], reference=False)}
     assert both['ad-w']['offset'] < 0 < both['ad-h']['offset']
     front = AD._view(d, d.sheets[0], 'v_front')
-    alone = AD._overall('ad-h', front, 'v', ('left', 'right'), 100.0, 2, None, 'mm', (), None)
+    alone = AD._overall('ad-h', front, 'v', ('left', 'right'), 2, None, 'mm', (), None)
     assert alone['offset'] < 0                               # on its own it goes on the right

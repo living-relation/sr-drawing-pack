@@ -1013,7 +1013,7 @@ def _overall_again(doc, el, old, new, scale, geom=None):
     # how far out the dimension line is from the view, model units (canvas.dimension_layout's offset rule)
     line = pick(float(p1[cross]), float(p2[cross])) + (-1.0 if upright else 1.0) * off / scale
     out, moved = {}, False
-    from .autodims import edge_point
+    from .autodims import edge_point, overall_text
     for key, a in (('p1', p1), ('p2', p2)):
         i = min((lo, lo + 1), key=lambda i: abs(float(a[axis]) - old[i]))
         if abs(float(a[axis]) - old[i]) > tol:
@@ -1026,12 +1026,12 @@ def _overall_again(doc, el, old, new, scale, geom=None):
         out[key] = dict(at, kind='point', u0=a['u'], v0=a['v'])       # u0, v0: reanchor writes it again
     ends = pick(out['p1'][cross], out['p2'][cross])
     el['offset'] = round((-1.0 if upright else 1.0) * (line + new_far - old_far - ends) * scale, 4) or el['offset']
-    from .features import num
-    from .units import shown_units
+    from .units import from_mm, places_text, shown_units
     units = shown_units(doc.properties)
     decimals = 1 if (el.get('tol') or {}).get('kind') == 'ref' else 2      # as autodims.overall_dims prints them
-    if el.get('value') == num(old[lo + 1] - old[lo], units, decimals):
-        el['value'] = num(new[lo + 1] - new[lo], units, decimals)
+    said = str(el['value'])         # the old size at its own decimals, which the model may have typed for the old size only
+    if places_text(from_mm(old[lo + 1] - old[lo], units), len(said.partition('.')[2])).lstrip('0') == said.lstrip('0'):
+        el['value'] = overall_text(geom, el.get('orient'), new[lo:lo + 2], units, decimals)
     el['anchors'] = out
     return 'moved' if moved else 'kept'
 

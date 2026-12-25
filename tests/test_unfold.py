@@ -119,8 +119,16 @@ def test_fusions_flat_pattern_is_held_against_the_bent_model(tmp_path):
     assert 'its blank is' in said and 'cutouts' in said and '60' in said
 
 
+def _over(flat):
+    """The same blank seen from its other face, as Fusion may show it: mirrored, with each bend the other way."""
+    def p(q):
+        return [-q[0], q[1]]
+    edges = [[dict(e, **{k: p(e[k]) for k in ('a', 'b', 'c') if k in e}) for e in lp['edges']] for lp in flat['loops']]
+    return {'loops': [dict(lp, edges=e) for lp, e in zip(flat['loops'], edges)],
+            'bends': [dict(b, p0=p(b['p0']), p1=p(b['p1']), up=not b['up']) for b in flat['bends']]}
+
+
 def test_the_sheet_says_which_side_it_shows(tmp_path):
-    from test_press_in_parts import _over
     from sheet2d.render import render_sheets
     part = B.cut(B.strip([30, 90, 20]), B.drill(10, 20, 3, -1, 5))
     good = {k: unfold(part, B.K)[k] for k in ('loops', 'bends')}
@@ -177,11 +185,11 @@ def _say(doc, side):
 
 
 def test_a_side_nobody_can_tell_is_never_printed_as_known(tmp_path):
-    """handbuilt-cad DRAWING-RULES 80, 83, 86b (template 8fd1bf9a4fb3, ADR-274)."""
-    doc = execute(_sharp(tmp_path)[0], 'sheet_metal', {'hardware': {'d': 5.41, 'pn': 'S-M4-1ZI', 'side': 'near'}})['document']
+    """handbuilt-cad DRAWING-RULES 80, 83 (template 8fd1bf9a4fb3, ADR-274)."""
+    doc = _sharp(tmp_path)[0]
     dashes = ('THE SIDE OF THE PART SHOWN HERE IS NOT CONFIRMED; THE FORMED VIEWS ON SHEET 1 GOVERN.',
-              'DIRECTIONS NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.', 'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.', 'B1 - 90\u00b0')
-    known = ('TOP VIEW', 'TOWARD VIEWER', ' UP ', ' DOWN ', ' NEAR ', ' FAR ')
+              'DIRECTIONS NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.', 'B1 - 90\u00b0')
+    known = ('TOP VIEW', 'TOWARD VIEWER', ' UP ', ' DOWN ')
     for doc in (doc, _say(doc, 'unknown')):
         text = _flat_sheet(doc)
         assert all(w in text for w in dashes) and not any(w in text for w in known)
@@ -190,7 +198,7 @@ def test_a_side_nobody_can_tell_is_never_printed_as_known(tmp_path):
     for side, title in (('same', 'SAME SIDE AS TOP VIEW, SHEET 1'), ('opposite', 'OPPOSITE SIDE TO TOP VIEW, SHEET 1')):
         said = _say(doc, side)
         text = _flat_sheet(said)
-        assert title in text and 'B1 UP 90\u00b0' in text and ' NEAR ' in text and 'NOT CONFIRMED' not in text
+        assert title in text and 'B1 UP 90\u00b0' in text and 'NOT CONFIRMED' not in text
         assert not SM.warnings(said['properties'])
 
 

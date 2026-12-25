@@ -27,12 +27,12 @@ from .canvas import PH, PW, VIEW_CAPTION_H, VIEW_SUB_H, draw_center_mark, revlog
 from .model import DrawingDocument, find_element
 from .project import is_view_name
 
-# Largest first. handbuilt-cad dwg.STD_SCALES, plus 1:20, 1:30 and 1:50 for machines.
+# Largest first. handbuilt-cad dwg.STD_SCALES, plus 1:20 to 1:200 for machines and lines of them.
 STD_SCALES = (
     (10.0, '10:1'), (8.0, '8:1'), (5.0, '5:1'), (4.0, '4:1'), (3.0, '3:1'), (2.0, '2:1'),
     (1.5, '1.5:1'), (1.0, '1:1'), (2.0 / 3.0, '1:1.5'), (0.5, '1:2'), (0.4, '1:2.5'),
     (1.0 / 3.0, '1:3'), (0.25, '1:4'), (0.2, '1:5'), (0.1, '1:10'), (0.05, '1:20'),
-    (1.0 / 30.0, '1:30'), (0.02, '1:50'),
+    (1.0 / 30.0, '1:30'), (0.02, '1:50'), (0.01, '1:100'), (0.005, '1:200'),
 )
 VIEW_NAMES = ('front', 'top', 'right', 'trimetric')
 MIN_LINE_MM = 0.3       # a line smaller than this across on paper is not drawn
@@ -50,7 +50,7 @@ _STALE = {}
 
 
 # Raise this by one when views come out with other sizes or lines that matter to a shop. A drawing whose views were made
-# under a lower number offers Update views (ADR-264). 1: true overall sizes (ADR-256). A drawing from before has none.
+# under a lower number asks for a Rebuild (ADR-264). 1: true overall sizes (ADR-256). A drawing from before has none.
 # 2: countersink angles and the face of each hole step (ADR-280). 3: callouts of holes in angled faces (ADR-285).
 # 4: blind holes that read as THRU (ADR-288). 5: auxiliary views for holes in angled faces (ADR-305).
 # 6: equal counterbores on both faces, and sections along holes no view can show (ADR-309).
@@ -58,7 +58,7 @@ VIEW_RULES = 6
 
 
 def outdated_views(doc):
-    """Labels of the views of `doc` (a drawing dict) that an older version drew and that Update views draws again."""
+    """Labels of the views of `doc` (a drawing dict) that an older version drew and that Rebuild draws again."""
     from .project import is_view_name
     out = []
     for sheet in doc.get('sheets') or []:
@@ -109,6 +109,11 @@ def mark_view_stale(key, reason='parent view changed'):
     linked to it (detail and section views) draw blank with "Out of date" until register_view_geometry clears it."""
     if key:
         _STALE[key] = reason
+
+
+def view_is_right(key):
+    """Take the out-of-date mark off: the lines are the right ones after all."""
+    _STALE.pop(key, None)
 
 
 def geometry_pct(geom):
@@ -590,8 +595,10 @@ def auto_scales(extents, rev_rect, region=REGION, gap=GAP, projection='third', k
     if not fits:
         raise ValueError('the views do not fit on one size B sheet at any standard scale')
     best, tri = fits[0], pictorial(fits[0][0])
+    if 'trimetric' in extents and not tri:      # no place at all beside the flat views (a long parts list): they give way (ADR-292)
+        best, tri = next(((f, p) for f, p in ((f, pictorial(f[0])) for f in fits[1:]) if p), (best, tri))
     if tri and max(_size(extents['trimetric'])) * tri[0] < STAMP_MM and tri[0] < best[0]:
-        for less in fits[1:3]:
+        for less in [f for f in fits if f[0] < best[0]][:2]:
             bigger = pictorial(less[0])
             if bigger and bigger[0] >= 2 * tri[0]:
                 best, tri = less, bigger
@@ -622,18 +629,50 @@ def parts_list_rect(doc, sheet):
     return None
 
 
-def parts_list_room(components, draft=1, revlog=None):
-    """The rectangle a parts list of these components will take on top of the title block of a size B first sheet,
-    before the drawing exists, so the views can be laid out clear of it (ADR-221). None without components."""
+def _first_list(components, draft=1):
+    """A size B first sheet that holds nothing but the parts list of these components."""
     from .commands import execute
-    if not components:
-        return None
     doc = execute(None, 'add_sheet', {'id': 's1'})['document']
     if draft:
         doc = execute(doc, 'set_draft', {'n': draft})['document']
     doc = execute(doc, 'bom_from_components', {'sheet': 's1', 'components': components, 'anchor': 'above_title'})['document']
-    drawing = DrawingDocument.from_dict(doc)
+    return DrawingDocument.from_dict(doc)
+
+
+def parts_list_room(components, draft=1):
+    """The rectangle a parts list of these components will take on top of the title block of a size B first sheet,
+    before the drawing exists, so the views can be laid out clear of it (ADR-221). None without components."""
+    if not components:
+        return None
+    drawing = _first_list(components, draft)
     return parts_list_rect(drawing, drawing.sheets[0])
+
+
+def list_goes_on(components, draft=1):
+    """True when these components do not all fit on the first sheet, so the parts list goes on on BOM sheets."""
+    from .model import layout_bom
+    return bool(components) and bool(layout_bom(_first_list(components, draft))['overflow'])
+
+
+LIST_LEAST = 50.0       # mm: a parts list on the first sheet is not cut shorter than this
+LIST_STEP = 10.0
+LIST_GAIN = 1.5         # a shorter list has to make the smallest view this much larger
+
+
+def shorter_list(extents, rev_rect, keep, projection='third'):
+    """keep, or a lower one when that makes the views much larger (ADR-292). For a parts list that goes on on BOM sheets
+    anyway: the rows it gives up on the first sheet go there. The tallest list that gives the largest views wins."""
+    def smallest(rect):
+        try:
+            (flat, _label), tri = auto_scales(extents, rev_rect, projection=projection, keep=rect)
+        except ValueError:
+            return 0.0
+        return min(flat, tri[0]) if tri else 0.0
+    steps = int(max(0.0, keep[3] - keep[1] - LIST_LEAST) / LIST_STEP)
+    tries = [(keep[0], keep[1], keep[2], keep[3] - LIST_STEP * n) for n in range(steps + 1)]
+    sizes = [smallest(rect) for rect in tries]
+    best = max(sizes)
+    return tries[sizes.index(best)] if best >= LIST_GAIN * sizes[0] and best > 0.0 else keep
 
 
 def sheet_room(doc, sheet):
@@ -900,13 +939,14 @@ def _view_args(n, frame, gkey, scales, sv, projection, display=None):
 
 def build_step_sheet(step, title, key='step', source=None, draft=1, mode='exact',
                      sheet_scale=None, view_scales=None, projection='third', styles=None,
-                     qualities=None, workers=None, small_pct=None, units=None, keep=None):
+                     qualities=None, workers=None, small_pct=None, units=None, keep=None, keep_less=False):
     """(drawing dict, report). Front, top, right and trimetric views of a STEP file on one size B sheet.
 
     units: the model's length unit as Fusion names it (the add-in reads it); without it the STEP file's own unit
     sets the drawing's units (ADR-135).
 
-    keep: a rectangle the views stay out of (`parts_list_room`, ADR-221).
+    keep: a rectangle the views stay out of (`parts_list_room`, ADR-221). keep_less: it may be made lower for larger
+    views (`shorter_list`); report['keep'] is the one used.
 
     Lines come from the XQ engine (exact edges, ADR-052): mode 'exact' (Exact
     Lines, high quality) or 'quick' (Quick Look, draft quality) for every view
@@ -933,10 +973,12 @@ def build_step_sheet(step, title, key='step', source=None, draft=1, mode='exact'
     else:
         run('set_drawing_units', units=step_length_unit(step), source='step')
     rev = revlog_rect(DrawingDocument.from_dict(state['doc']).revlog)
+    if keep and keep_less:
+        keep = shorter_list(extents, rev, keep, projection)
     sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection, keep)
     label = scale_label(sv)
     run('set_title', field='scale', value=label)
-    report = {'scale': label, 'views': [], 'problems': plan['problems'], 'engine': timing}
+    report = {'scale': label, 'views': [], 'problems': plan['problems'], 'engine': timing, 'keep': keep}
     for n in names:
         view = dict(views[n])
         view['name'] = n
