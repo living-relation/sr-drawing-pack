@@ -389,7 +389,7 @@ def vault_blockers(work):
         ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records) if p['id'] not in listed] + \
         ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
          for r in materials.missing(records)] + \
-        ['%s: %s' % note for note in part_numbers.shared_notes(records)] + \
+        ['%s: %s' % note for note in part_numbers.shared_notes(records)] + list(work.get('not_kept') or []) + \
         ['%s: %s' % (number, text) for number, text, level in preflight.clashes(records) if level == preflight.BLOCK] + \
         f3d_blockers(work) + no_file_blockers(records)
 
@@ -463,7 +463,6 @@ def handover_record(work, finished=True):
                     facts=_model_facts(work))
 
 
-THE_YES = ('fusion_file_confirmed', 'fusion_file_replaces')     # "this file takes its place": good for one save (ADR-325)
 def _model_facts(work):
     try:
         with open(os.path.join(work['folder'], 'occurrences.json'), encoding='utf-8') as f:
@@ -472,7 +471,7 @@ def _model_facts(work):
         return {}
 
 
-VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map', 'letter_reason', 'letter_words') + THE_YES   # what each save writes again
+VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map', 'letter_reason', 'letter_words')   # what each save writes again
 OPEN_ROOT = 'vault-work'
 VIEW_ONLY = 'view_only'         # a drawing's property: opened without a check-out, so it never goes to the vault (ADR-303)
 
@@ -563,7 +562,7 @@ def open_from_vault(client, part_number, root, answer=None):
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,
                   shop_files=None, typed_numbers=None, typed_beside=None, letter=None):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
-    `attachments` the part's shop file by role, as Fusion wrote it (shopfiles, ADR-311); `part_type` the item's Part type key
+    `attachments` the part's cut file by role, as Fusion wrote it (shopfiles, ADR-311); `part_type` the item's Part type key
     (sparkCAD's list, ADR-109) and `shop_files` whether one goes along, both sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = copy.deepcopy(handover_record(work))
@@ -601,9 +600,6 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         result = client.upload(folder, final)
     except VaultUnavailable as e:
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
-    for key in THE_YES:
-        for rec in (work.get('records') or [])[:1]:
-            rec.pop(key, None)
     message = '%s is saved as work in progress.' % final['part_number']
     if result.get('kept_out'):
         message += ' It stays checked out to you.'

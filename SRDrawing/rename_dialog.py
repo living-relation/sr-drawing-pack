@@ -26,13 +26,30 @@ def ask(ui, rows, materials, done):
     if old:
         old.deleteMe()
     names = any(row.get('rename', True) for row in rows)
-    title = 'Rename to match the vault' if names else \
+    title = 'New part from a copy' if _copied(rows) else 'Rename to match the vault' if names else \
         'Choose the material' if any(row.get('needs_material') for row in rows) else 'Material from sparkCAD'
     cd = ui.commandDefinitions.addButtonDefinition(CMD_ID, title, '')
     lists = materials() if any(row.get('needs_material') for row in rows) else {'short': [], 'all': []}
     _on(cd.commandCreated, adsk.core.CommandCreatedEventHandler, lambda args: _build(args.command, rows, lists, done))
     if not cd.execute():
         raise RuntimeError('Fusion did not open the window for file names and materials')
+
+
+def _copied(rows):
+    """The part number in the vault that the design in front was copied from, or '' (ADR-337)."""
+    return next((row['copy_of'] for row in rows if row.get('copy_of')), '')
+
+
+def _copy_words(rows):
+    """What the engineer confirms about a copy (ADR-337)."""
+    row = next(row for row in rows if row.get('copy_of'))
+    first, taken = '<b>%s</b>' % html.escape(row['copy_of']), row.get('copy_taken')
+    if row.get('copy_ready'):
+        return 'This file is a copy of %s and becomes a new part. Check its number and description: they go into the file\'s ' \
+               'properties in Fusion and on the drawing.' % first
+    return 'This file is a copy of %s. To change that part, click Not now and check it out in sparkCAD. To make a new part from it, ' \
+           'type what the new part is. Number and description go into the file\'s properties in Fusion.%s' % (
+               first, ' <b>%s</b>, typed there, is not free, so it gets the next number.' % html.escape(taken) if taken else '')
 
 
 def _on(event, base, run):
@@ -45,13 +62,15 @@ def _on(event, base, run):
 
 
 def _build(cmd, rows, lists, done):
-    cmd.okButtonText = 'Rename' if any(row.get('rename', True) for row in rows) else \
+    cmd.okButtonText = 'Make new part' if _copied(rows) else 'Rename' if any(row.get('rename', True) for row in rows) else \
         'Save' if any(row.get('needs_material') for row in rows) else 'Set material'
     cmd.cancelButtonText = 'Not now'
     cmd.isExecutedWhenPreEmpted = False
     inputs = cmd.commandInputs
+    if _copied(rows):
+        inputs.addTextBoxCommandInput('copied', '', _copy_words(rows), 5, True)
     if len(rows) == 1:
-        cmd.setDialogInitialSize(430, 330)
+        cmd.setDialogInitialSize(430, 420 if _copied(rows) else 330)
         _one(inputs, rows[0], lists)
     else:
         cmd.setDialogMinimumSize(760, 360)      # in screen pixels: on a scaled screen 820 cut the names off (work Fusion)
@@ -159,7 +178,8 @@ def _changed(changed, inputs, rows, lists):
 def _problem(inputs, rows):
     for i, row in enumerate(rows):
         if row.get('rename', True):
-            why = naming.problem(row['number'], _typed(inputs, i, row), row['old'])
+            why = naming.problem(row['number'], _typed(inputs, i, row), row['old'],
+                                 (row['copy_of'], row.get('copy_said')) if row.get('copy_of') else None)
             if why:
                 return '%s: %s.' % (row['number'], why)
         if row.get('needs_material') and not _picked(inputs, 'm%d' % i):
@@ -173,5 +193,6 @@ def _refresh(inputs, rows):
             naming.new_name(rows[0]['number'], naming.tidy(inputs.itemById('d0').value)))
     inputs.itemById('state').formattedText = html.escape(
         _problem(inputs, rows) or 'Save the design in Fusion afterwards so it keeps this. ' + (
+            'Not now makes no drawing: %s stays as it is.' % _copied(rows) if _copied(rows) else
             'Not now still makes a draft, but it cannot go to the vault.' if any(row.get('stops', True) for row in rows) else
             'Not now keeps the model as it is; Save to vault then replaces what was typed in sparkCAD.'))
