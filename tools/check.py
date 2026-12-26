@@ -54,6 +54,13 @@ def catalog_check():
     return errors
 
 
+def decisions_check():
+    """No decision is lost, and the short list says what the entries say (ADR-321)."""
+    sys.path.insert(0, os.path.join(ROOT, 'tools', 'decisions'))
+    import decisions
+    return decisions.check(ROOT)
+
+
 def main():
     errors = scan()
     rc = subprocess.call([sys.executable, '-m', 'pytest', '-q', os.path.join(ROOT, 'tests')])
@@ -65,6 +72,7 @@ def main():
         if subprocess.call([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', folder], cwd=folder):
             errors.append('pytest failed in tests/addins/%s' % addin)
     errors.extend(catalog_check())
+    errors.extend(decisions_check())
     for e in errors:
         print('FAIL', e)
     print('checks: %s' % ('FAIL' if errors else 'PASS'))

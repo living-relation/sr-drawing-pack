@@ -407,6 +407,10 @@ def component_records(design, known=None):
                 rec['from_file'] = raw_file_id(source)      # one number on two files: preflight.clashes (ADR-310)
     if is_copy(design):
         found = as_copy(found, {cid: _numbered(design, comp) for cid, comp, is_linked, _around in parts if not is_linked})
+        # The number the other file has; this one's Part Number can be another (ADR-325). Also when it got its number in SR BOM.
+        copied = file_note(design)['number'] or found[0].get('copy_of')
+        if copied:
+            found[0]['copy_of'] = copied
     found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'],
                     fusion_file_replaces=file_note(design)['replaces'], **built_as(design),
                     **file_version(design))
@@ -753,6 +757,13 @@ def _note_refused(design, is_root, number, shared=''):
         number, UNSHARE)
 
 
+def _renote(design, number):
+    """The design took this number. Its own note may still have the one from before, written at a save in Fusion before any
+    click; left there it wins at the next read, and the old number comes back (ADR-325, seen live 2026-12-25)."""
+    if own_number(design) not in ('', number):
+        stamp(design, number)
+
+
 def write_numbers(design, numbers, known=None):
     """Write {part id: number} into Fusion's part numbers. Returns [(component name, problem)]."""
     comps = components_by_id(design)
@@ -783,8 +794,8 @@ def write_numbers(design, numbers, known=None):
         note_numbered(design, comp, kept)
         if known is not None and cid in known:
             known[cid][0] = kept or ''
-        if kept == number and cid == design.rootComponent.id and own_number(design) not in ('', number):
-            stamp(design, number)       # its own note still has the number it had before (ADR-325)
+        if kept == number and cid == design.rootComponent.id:
+            _renote(design, number)
         if kept != number:
             problems.append((comp.name, 'Fusion did not keep %s. %s' % (number, _note_refused(design, cid == design.rootComponent.id, number))))
     return problems
@@ -892,6 +903,8 @@ def rename_part(design, cid, new, known=None):
         known[cid] = [k or '' for k in kept]
     if kept[0] != new['number']:
         return [(old, 'Fusion did not keep the number of "%s". %s' % (new['name'], _note_refused(design, is_root, new['number'])))]
+    if is_root:
+        _renote(design, new['number'])
     if kept[1] != new['description']:
         return [(old, 'Fusion did not keep the description of "%s". If it shares its part number with another file: %s' % (
             new['name'], UNSHARE))]

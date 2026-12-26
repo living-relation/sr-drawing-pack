@@ -5,7 +5,7 @@
   "kept_differences": [
     "Rule 44a (ADR-332): SR Drawing makes no install step sheets; two exploded views of different subassemblies on one sheet stay as large as each fits, the box prints the first one's scale and the other prints its own",
     "Rule 31a (handbuilt-cad 75761c6f6eae): SR Drawing makes no install step sheets, so there are no steps to add up",
-    "Rule 109 on assemblies (ADR-263): Checks lists text over text and lines through a text; the overall sizes come from the model and a view drawn twice is the engineer's choice, so those two are not listed",
+    "Rule 109 on assemblies (ADR-263, ADR-340): Checks lists text over text and lines through a text; the overall sizes come from the model and a view drawn twice is the engineer's choice, so those two are not listed",
     "Rule 16 (handbuilt-cad 6aad7df4e44c): our line engine looks at every line against its own depth picture, not against one face at a time, so there is no list of unchecked lines",
     "Rule 58b (handbuilt-cad 1551a9297ff2): no MACH column for machining tighter than the first steps; it waits for the owner's answer in handbuilt-cad",
     "Rule 57 (ADR-324): no warning for a dated revision nobody approved, because here only the approval dates a revision",
