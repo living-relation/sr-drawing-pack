@@ -5649,6 +5649,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     when the vault gave it out and no other item or file has it; else the vault's next one is shown. The first part's description is refused. "Not now" makes no drawing.
   - What is approved goes into the same Fusion properties and is read back. A number or description that did not stay stops Save to vault and is named.
 - The window comes at the SR Drawing click, not at Save to vault: number and description are printed on the drawing and name its file.
+- Seen in work Fusion 2026-12-25: a copy made in Fusion's web panel shares its number record with the first file until it has a number of its own, so a description typed in the copy before that shows in the first
+  file too (sparkCAD keeps the right one). Number first, then description; the window does it in that order. And a copy that was read while it still opened showed no number, which was kept for the
+  session: it got a new number unasked. An empty number is read again now, and the copy's own note counts.
 - Later: an unchanged copy with a new number is a duplicate and is stopped by the model's print (BACKLOG).
 - Tests: `tests/test_copy_becomes_new_part.py`, `tests/test_vault_lock.py`, `tests/test_rebuild_fusion.py`.
 - Reopen if: a file moved or restored in Fusion counts as a copy (tried 2026-12-25: a moved file keeps its id, number and drawing).

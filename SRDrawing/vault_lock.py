@@ -63,10 +63,17 @@ class Lock(object):
         else:
             named = part_numbers.parse_name(design.rootComponent.name) or {}
             number = named.get('pn') if part_numbers.is_vault_number(named.get('pn')) else design.rootComponent.partNumber
-            number = number if part_numbers.is_vault_number(number) else ''
+            # Fusion can show no number yet while a file is still opening; a copy's own note names the item it came from.
+            number = next((n for n in (number, note['number']) if part_numbers.is_vault_number(n)), '')
             if here:
                 self.numbers[here] = number
         return number, bool(number) and lifecycle_fusion.is_copy(design)
+
+    def _look_again(self, design):
+        """A file that had no number at the last look may have one now: it is read again when it comes to the front and at a click."""
+        here = lifecycle_fusion.raw_file_id(design) if design is not None else ''
+        if not self.numbers.get(here):
+            self.numbers.pop(here, None)
 
     # ---- opened from the vault view only (ADR-303) ----
     def look_only(self, doc, number, why):
@@ -181,6 +188,7 @@ class Lock(object):
         """Before the parts are read (ADR-337): (number, why) when this design is a vault item the engineer has not checked out, so
         no drawing is made; ('', '') to go on. The engineer who has it checked out goes on in any file of it, also a copy: that
         file is the item's from now on. Anybody else's copy gets the note a Save As copy has, and becomes a new part."""
+        self._look_again(design)
         number, copy = self.identity(design)
         if not number:
             return '', ''
@@ -213,6 +221,7 @@ class Lock(object):
     def came_up(self):
         """A model was opened or came to the front."""
         design = self._active()
+        self._look_again(design)
         number, copy = self.identity(design) if design is not None else ('', False)
         if number and not copy and self.states.age(number) > LOOK_AGAIN_S:
             self.ask_later(number)
