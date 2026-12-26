@@ -2255,7 +2255,7 @@ class Session(object):
         drawing = DrawingDocument.from_dict(self.doc)
         from sheet2d.modelrule import outside_threads
         from srdp_lifecycle.shopfiles import blockers
-        shop = [t + ' in the Save to vault window' for t in blockers(self._shop())] if not self.view_only() else []     # it stops the save
+        shop = [t + '. Save to vault waits for it' for t in blockers(self._shop())] if not self.view_only() else []
         said = (([PROCESS_OPEN] if process_open(drawing.properties) else shop) + metal_warnings(drawing.properties, drawing) +
                 weld_warnings(drawing) + part_warnings(drawing, faces=False) +
                 outside_threads(drawing))
