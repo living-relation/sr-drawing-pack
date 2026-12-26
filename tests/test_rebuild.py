@@ -584,8 +584,8 @@ class _Thing(object):
         self.__dict__.update(kw)
 
 
-def _design(parts, hidden=(), **typed):
-    return _Thing(allComponents=[_Thing(id=k, revisionId=v, **typed.get(k, {})) for k, v in parts.items()],
+def _design(parts, hidden=()):
+    return _Thing(allComponents=[_Thing(id=k, revisionId=v) for k, v in parts.items()],
                   rootComponent=_Thing(id='root', allOccurrences=[_Thing(isLightBulbOn=k not in hidden) for k in parts]))
 
 
@@ -597,36 +597,46 @@ def test_the_stamp_follows_every_part_and_what_is_hidden():
     assert model_stamp.stamp(object()) == ''
 
 
-def test_a_description_or_part_number_typed_in_fusion_changes_the_stamp():
+def test_a_stamp_says_whether_the_shape_or_only_the_words_changed():
     """Work Fusion, 2026-12-25: another description left the revision id as it was, so Save to vault asked for no Rebuild and
     sparkCAD got the old one."""
-    marks = {'root': 'r1', 'a': 'r1'}
-    says = [{}, {'root': {'description': 'PLATE, Y5'}}, {'root': {'description': 'PLATE, Y13'}}, {'root': {'partNumber': 'PRT-0001'}},
-            {'root': {'partNumber': 'PRT-0002'}}, {'a': {'description': 'PLATE, Y5'}}, {'a': {'partNumber': 'PRT-0001'}}]
-    stamps = [model_stamp.stamp(_design(marks, **s)) for s in says]
-    assert len(set(stamps)) == len(says) and stamps == [model_stamp.stamp(_design(marks, **s)) for s in says]
-    assert model_stamp.stamp(_design(marks, **says[1]), inside=True) == model_stamp.stamp(_design(marks), inside=True)
-
-    class Gone(_Thing):
-        """A part whose file was deleted."""
-        description = property(lambda self: 1 / 0)
-    design = _design(marks)
-    design.allComponents.append(Gone(id='g', revisionId='r1', partNumber=''))
-    assert model_stamp.stamp(design) == model_stamp.stamp(design) != ''
+    mine = model_stamp.with_words('shape', [['root', 'PRT-0001', 'PLATE, Y5']])
+    for words in (['root', 'PRT-0001', 'PLATE, Y13'], ['root', 'PRT-0002', 'PLATE, Y5']):
+        assert model_stamp.differs(mine, model_stamp.with_words('shape', [words])) == 'words'
+    assert model_stamp.differs(mine, model_stamp.with_words('another', [['root', 'PRT-0001', 'PLATE, Y5']])) == 'model'
+    assert model_stamp.differs(mine, 'another') == 'model'
+    for same in (mine, 'shape', '', model_stamp.with_words('', [])):        # no time for the words, or nothing known
+        assert model_stamp.differs(mine, same) == ''
 
 
 def test_save_to_vault_stops_after_only_the_description_changed(tmp_path):
-    """The whole way: Fusion's own answer to the save, not a stand-in for the stamp."""
     ses, fusion = _open(tmp_path, description='PLATE, Y5')
-    design = _design({'root': 'r1'}, root={'description': 'PLATE, Y5'})
-    fusion.stamp = model_stamp.stamp(design)
+
+    def looks(number, text):
+        fusion.stamp = model_stamp.with_words('shape', [['root', number, text]])
+    looks('', 'PLATE, Y5')
     ses.command('rebuild')
     assert not ses.rebuild.changed_since()
-    for field, value in (('description', 'PLATE, Y13'), ('partNumber', 'PRT-0002')):
-        design.allComponents[0].__dict__.update({'description': 'PLATE, Y5', 'partNumber': '', field: value})
-        fusion.stamp = model_stamp.stamp(design)
-        with pytest.raises(ValueError, match='the model in Fusion changed'):
+    for number, text in (('', 'PLATE, Y13'), ('PRT-0002', 'PLATE, Y5')):
+        looks(number, text)
+        with pytest.raises(ValueError, match='a part number or a description in Fusion changed.*Click Rebuild'):
             ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+
+
+def test_a_big_assembly_is_looked_at_in_slices(tmp_path):
+    ses, fusion = _open(tmp_path)
+    looks = []
+
+    def slow(what, body, timeout=None):
+        if what == 'stamp':
+            looks.append(body['look'])
+            if len(looks) % 3:
+                return {'reading': True}
+        return fusion(what, body)
+    ses.rebuild.ask = slow
+    assert not ses.rebuild.changed_since() and len(looks) == 3 and len(set(looks)) == 1
+    fusion.stamp = 's2'
+    assert ses.rebuild.changed_since() == 'model' and len(set(looks)) == 2
 
 
 @pytest.mark.parametrize('phase', ['prepare', 'rename', 'number', 'split', 'solids', 'list', 'capture'])

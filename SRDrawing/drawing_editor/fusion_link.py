@@ -75,25 +75,29 @@ class Rebuild(object):
         return {'started': True}
 
     def summary(self):
-        return {'now': self.now, 'count': self.count, 'report': self.report, 'changed': self.behind()}
+        return {'now': self.now, 'count': self.count, 'report': self.report, 'changed': bool(self.behind())}
 
     def behind(self):
-        """True when the model in Fusion is newer than the read the drawing has, as far as anyone told."""
-        return self.session.read_moved() or self._newer(self.saved)
+        """What in Fusion is newer than the read the drawing has, as far as anyone told: 'model', 'words' (only a part number or a
+        description, model_stamp.differs) or ''."""
+        return 'model' if self.session.read_moved() else self._newer(self.saved)
 
     def _newer(self, stamp):
-        mine = self.session.read_stamp()
-        return bool(stamp and mine and stamp != mine)
+        from model_stamp import differs
+        return differs(self.session.read_stamp(), stamp)
 
     def changed_since(self):
-        """Before a save to the vault: did the design change since it was read, saved or not? Asks Fusion now. When Fusion is
-        closed, or the design is, what it told last counts. Raises ValueError while Fusion is open but cannot answer: the
+        """Before a save to the vault: what in the design changed since it was read, saved or not (`behind`)? Asks Fusion now. When
+        Fusion is closed, or the design is, what it told last counts. Raises ValueError while Fusion is open but cannot answer: the
         drawing and the model always go to the vault as one pair."""
         if self.now:
             raise ValueError('Rebuild is still running. Save again when it is done.')
         design = self.session.fusion_design()
         try:
-            got = self.ask('stamp', design)
+            look = secrets.token_hex(8)
+            got = self.ask('stamp', dict(design, look=look))
+            while got.get('reading'):       # a big assembly is read in slices
+                got = self.ask('stamp', dict(design, look=look))
             if got.get('busy') or got.get('problem'):
                 raise Held()
             self.saved = self.ask('saved', design).get('stamp') or self.saved
@@ -104,7 +108,7 @@ class Rebuild(object):
             got = {}
         if not got.get('stamp'):
             return self.behind()
-        return self._newer(got['stamp']) or self.session.read_moved()
+        return 'model' if self.session.read_moved() else self._newer(got['stamp'])
 
     # ---- the background ----
     def _run(self):

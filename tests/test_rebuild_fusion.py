@@ -163,11 +163,37 @@ def test_a_model_without_bodies_is_said(sr):
 def test_the_stamp_of_a_design_behind_another_one_is_given(sr, monkeypatch):
     import model_stamp
     module, app = sr
+    _words(monkeypatch, {'a': 'PLATE'})
     monkeypatch.setattr(model_stamp, 'stamp', lambda design: 'of ' + design.parentDocument.name)
     app.front(Doc('PRT-1 Plate v3', 'urn:plate'))
     app.front(Doc('PRT-2 Cover v1', 'urn:cover'))
-    assert module._asked('stamp', dict(ASK))[0] == {'stamp': 'of PRT-1 Plate v3'}
+    assert module._asked('stamp', dict(ASK))[0] == {'stamp': model_stamp.with_words('of PRT-1 Plate v3', [['a', '', 'PLATE']])}
     assert module._asked('stamp', dict(ASK, design_id='urn:gone'))[0] == {'stamp': ''}
+
+
+def _words(monkeypatch, parts):
+    """The parts' descriptions, which Fusion gives one in each slice."""
+    import lifecycle_fusion
+
+    def read_some(_design, known, _seconds):
+        known.update([next((k, v) for k, v in parts.items() if k not in known)])
+        return len(known), len(parts)
+    monkeypatch.setattr(lifecycle_fusion, 'read_some', read_some)
+    monkeypatch.setattr(lifecycle_fusion, 'said', lambda _design, known: [[k, '', v] for k, v in known.items()])
+
+
+def test_two_editors_look_at_a_big_assembly_in_turns(sr, monkeypatch):
+    import model_stamp
+    module, app = sr
+    _words(monkeypatch, {'a': 'PLATE', 'b': 'COVER', 'c': 'PIN'})
+    app.front(Doc('PRT-1 Plate v3', 'urn:plate'))
+    told = [module._asked('stamp', dict(ASK, look=look))[0] for look in ('one', 'two') * 3]
+    assert told[:4] == [{'reading': True}] * 4 and told[4] == told[5] and '|' in told[4]['stamp'] and not module._looks
+    for n in range(9):                          # editors that never ask again
+        module._asked('stamp', dict(ASK, look=str(n)))
+    assert len(module._looks) == 3
+    doc = app.activeDocument
+    assert model_stamp.differs(told[4]['stamp'], module._stamp_now(doc.design, None).get('stamp') or '') == ''       # a save has one slice
 
 
 class Steady(object):
@@ -181,7 +207,8 @@ class Steady(object):
 
 
 def _side(doc):
-    return types.SimpleNamespace(design=doc.design, steady=Steady(), file=lambda: 'PRT-1 Plate', material_names=[])
+    return types.SimpleNamespace(design=doc.design, steady=Steady(), file=lambda: 'PRT-1 Plate', material_names=[],
+                                 whole_stamp=lambda shape: shape)
 
 
 def _steps(module, monkeypatch, side, states, tmp_path):
@@ -301,7 +328,7 @@ def _at_the_shop_files(module, app, tmp_path, monkeypatch):
     side = types.SimpleNamespace(
         export_shop=lambda folder, name: told.append((os.path.basename(folder), name)) or {'dxf': {'why': 'no plate'}},
         steady=types.SimpleNamespace(before=lambda phase, renaming=False: told.append('before'),
-                                     after=lambda phase: told.append('after'), end=lambda: ('s1', False)),
+                                     after=lambda phase: told.append('after'), end=lambda: ('s1', False)), whole_stamp=lambda shape: shape,
         design=app.front(Doc('PRT-1 Plate', 'urn:plate')).design)
     monkeypatch.setattr(module, '_seen', lambda doc, stamp: None)
     module._rebuilding = side
