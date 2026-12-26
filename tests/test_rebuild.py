@@ -718,7 +718,7 @@ def test_a_rebuild_that_only_brings_the_cut_file_says_so_and_checks_names_a_miss
     assert not [c for c in ses.scene()['model_checks'] if 'Cut file' in c]             # milled: made from the STEP
     ses.command('set_process', {'text': 'LASER CUT', 'confirm': True})
     line, = [c for c in ses.scene()['model_checks'] if c.startswith('Cut file (.dxf)')]
-    assert 'not a plate cut square through' in line and 'Save to vault window' in line and ': ' not in line
+    assert 'not a plate cut square through' in line and line.endswith('Save to vault waits for it') and ': ' not in line
     assert ses.command('rebuild') == {'said': 'Nothing changed in the model.'}
     made.clear()
     made['from'] = 'the sketch "Cut file" in the model'

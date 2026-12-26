@@ -28,7 +28,10 @@ def test_the_same_model_written_twice_is_one_model(tmp_path):
     a = _step(tmp_path / 'a.step')
     assert same_model(a, _step(tmp_path / 'b.step', at='11:00', version=' v2'))
     assert not same_model(a, _step(tmp_path / 'c.step', z='2.'))
-    assert not same_model(a, _step(tmp_path / 'd.step', desc='BRACKET'))
+    d = _step(tmp_path / 'd.step', desc='BRACKET')
+    assert not same_model(a, d)
+    assert same_model(a, d, 'PRT-0001') and not same_model(a, d, 'PRT-0002')          # only the part's own words (ADR-339)
+    assert not same_model(a, _step(tmp_path / 'e.step', desc='BRACKET', z='2.'), 'PRT-0001')
 
 
 def test_a_description_gone_or_typed_in_fusion_is_not_a_changed_model(tmp_path):

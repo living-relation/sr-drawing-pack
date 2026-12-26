@@ -1048,7 +1048,7 @@ ADR-311; ADR-211 by ADR-213.
   - **Every part starts at Rev A.** A new part with an old drawing at Rev C never happens, so there is no setting for a first rev.
   - **A bought part** needs its own model in the Fusion hub, not in the vault. An SR Fastener needs neither: it is a parts-list row.
   - **Words:** "There's no such thing as slanted holes": it is the face that is angled (ADR-305). Older entries still say slanted; new text and screens don't.
-- How SR Tools does it: shop files ADR-335, copies ADR-337, the version Open from vault opens ADR-338, the confirmation at every save ADR-339 (not in yet, 2026-12-26).
+- How SR Tools does it: shop files ADR-335, copies ADR-337, the version Open from vault opens ADR-338, the confirmation at every save ADR-339.
 - Shop files: where ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-127 or ADR-151 names sliced, nested, G-code or NC files as something the vault takes, ADR-311 counts.
 - Rejected: leaving them in the notes (the repo is where rules live).
 - Reopen if: the owner changes one of them.
@@ -1064,3 +1064,24 @@ ADR-311; ADR-211 by ADR-213.
 - Rejected: telling letters by their small size or many edges (a guess, ADR-301).
 - Tests: `tests/test_letters.py`.
 - Reopen if: a text on a part needs its position given on the drawing.
+
+## ADR-339: Every Save to vault starts with what is being saved, and every file says the same part number and description (2026-12-25, Daniel in words; adds to ADR-072, ADR-337)
+- Context: Daniel: "The pop-up should show not only for new parts but for ones you are revising also it's just a good confirmation so that the user is forced to double check the actual file
+  they're saving before they do it", "And it has to happen in such a way so that the model and the drawing both always have the same part number and description", "And any other required files".
+- Decision:
+  - The top of the Save to vault window shows the Fusion file's name, the part number, the description, the revision, and "New part" or "Revision of ...". No second window.
+  - The description can be changed there, and so can the number of a part nothing is saved under yet. Another number must come from the vault and be free; the refusal names the part's own free one. A part
+    that is in the vault keeps its number.
+  - A change, or a file name that is not `<part number> <description>`, goes into Fusion first (file name, then the properties, because a rename wipes values written just before), is read back, and the design is
+    read again: STEP, F3D, DXF, BOM, title block, PDF and file names are all made new. Then the save goes on by itself. It is a Rebuild with words (`fusion_link.Rebuild.start`), one path.
+  - Right before anything is sent, `srdp_lifecycle/one_name.py` opens the drawing file, the parts list and the STEP and compares their own words with the record, and every file's name with the number. The first
+    difference stops the save and names the file. What was read goes into the record beside each file's fingerprint, so the vault can refuse a mismatch too.
+  - Drawing, PDF and parts list have the part number as their name in the vault, whatever the drawing is called on the PC.
+  - Nothing is saved when Fusion was changed while the window was open, is closed or busy, or did not keep a value. Fusion may then hold the new file name already; the next save writes the rest.
+  - A new description on a released part gives a new STEP and F3D too. The shape is the same, so it stays a change of words (A.01): only the part's own words inside the STEP differ. With no new words the
+    released STEP goes again, as before (ADR-191).
+  - The Drawing PDF tick is gone (it left the PDF out of the vault). Drawing and PDF always go, and an assembly's parts list too.
+- Needs the vault (step 0324) to compare the shape, not the file's bytes, before it asks for a new letter; until then a new description on a released part takes one. sparkCAD's answer counts: it is asked about the new STEP itself.
+- An assembly's save sends no part along, so the window has one row.
+- Tests: `tests/test_confirm_before_save.py`.
+- Reopen if: Fusion writes something else than the file's name as the product name of a part's STEP.

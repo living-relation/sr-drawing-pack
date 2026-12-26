@@ -312,7 +312,7 @@ def test_save_to_vault_uploads_the_editor_outputs(tmp_path):
                              str(tmp_path / 'packages'), vault)
     assert res['upload']['status'] == 'in work'
     assert sorted(os.listdir(res['folder'])) == sorted(
-        [number + '.step', number + '.bom.json', 'drawing.pdf', number + '.dxf', number + '.sparkcad.json'])
+        [number + '.step', number + '.bom.json', number + '.pdf', number + '.dxf', number + '.sparkcad.json'])
 
 
 def test_save_to_vault_refuses_a_draft_and_keeps_the_package_without_upload(tmp_path):

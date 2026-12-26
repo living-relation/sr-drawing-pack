@@ -11,6 +11,8 @@ from srdp_lifecycle import naming
 CMD_ID = 'srDrawingRename'
 PICK = 'Choose'
 MORE = 'More materials...'
+WRITE_S = 6             # what Fusion needs per part for its number and description (30 parts in 3 min 9 s, work Fusion 2026-12-26)
+SAY_FROM = 5            # parts; fewer are done before anybody wonders
 _handlers = []          # the open window's event handlers, kept alive
 _answer = None          # {component id: {'description', 'material'}} once approved
 
@@ -76,7 +78,7 @@ def _build(cmd, rows, lists, done):
     else:
         cmd.setDialogMinimumSize(760, 360)      # in screen pixels: on a scaled screen 820 cut the names off (work Fusion)
         cmd.setDialogInitialSize(1150, 520)
-        inputs.addTextBoxCommandInput('state', '', '', 2, True)     # above the table: Fusion opens the window too short
+        inputs.addTextBoxCommandInput('state', '', '', 3, True)     # above the table: Fusion opens the window too short
         _many(inputs, rows, lists)                                  # for a line under it (work Fusion 2026-12-23)
     if len(rows) == 1:
         inputs.addTextBoxCommandInput('state', '', '', 3, True)
@@ -197,12 +199,22 @@ def _problem(inputs, rows):
     return ('%d parts still need a change. ' % len(said) if len(said) > 1 else '') + said[0] if said else ''
 
 
+def _how_long(rows):
+    """What the engineer reads before the click when the writing takes a while: Fusion does not answer meanwhile."""
+    parts = sum(1 for row in rows if row.get('rename', True))
+    if parts < SAY_FROM:
+        return ''
+    seconds = parts * WRITE_S
+    return 'Writing %d parts takes about %s, and Fusion does not answer meanwhile. ' % (
+        parts, '%d seconds' % seconds if seconds < 60 else '1 minute' if seconds < 90 else '%d minutes' % round(seconds / 60))
+
+
 def _refresh(inputs, rows):
     if inputs.itemById('new'):
         inputs.itemById('new').formattedText = '<b>%s</b>' % _plain(
             naming.new_name(rows[0]['number'], naming.tidy(inputs.itemById('d0').value)))
     inputs.itemById('state').formattedText = _plain(
-        _problem(inputs, rows) or 'Save the design in Fusion afterwards so it keeps this. ' + (
+        _problem(inputs, rows) or _how_long(rows) + 'Save the design in Fusion afterwards so it keeps this. ' + (
             'Not now makes no drawing: %s stays as it is.' % _copied(rows) if _copied(rows) else
             'Not now still makes a draft, but it cannot go to the vault.' if any(row.get('stops', True) for row in rows) else
             'Not now keeps the model as it is; Save to vault then replaces what was typed in sparkCAD.'))

@@ -114,6 +114,13 @@ def let_go(number, design_id):
             os.remove(os.path.join(folder, LINK))
 
 
+def forget(number, path):
+    """Part number `number` has no drawing at `path` any more: that part has another number now (ADR-339)."""
+    for folder in folders(number, None):
+        if read_link(folder).get('path') == os.path.abspath(path):
+            os.remove(os.path.join(folder, LINK))
+
+
 def drawn_as_other(path, number):
     """True when part number `number` has a drawing of its own on this PC, another file than `path`."""
     link = local(number, None)[0] if is_vault_number(number or '') else None
