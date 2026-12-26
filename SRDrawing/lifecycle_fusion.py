@@ -911,10 +911,13 @@ def rename_part(design, cid, new, known=None):
         return [_why(old, new, e)]
     if is_root and not on_record(design) and own_number(design) == new['number'] and _has_anothers(design, new['number'], known):
         return []       # writing it back would give this number to the other file too; shared_by could not ask here
-    for field, value in (('partNumber', new['number']), ('description', new['description'])):
-        _safe(lambda: setattr(comp, field, value))      # read back below: a shared number can be read-only
-    _ask_to_save(design)
-    kept = [_safe(lambda: comp.partNumber), _safe(lambda: comp.description)]
+    number = None if is_root else _safe(lambda: comp.partNumber)        # a new file name can take the design's own number off
+    if number != new['number']:
+        _safe(lambda: setattr(comp, 'partNumber', new['number']))       # over a second each, so not when it is there already
+        number = None
+    _safe(lambda: setattr(comp, 'description', new['description']))
+    _ask_to_save(design)        # both are read back: a shared number can be read-only
+    kept = [number or _safe(lambda: comp.partNumber), _safe(lambda: comp.description)]
     note_numbered(design, comp, kept[0])
     if known is not None:
         known[cid] = [k or '' for k in kept]
