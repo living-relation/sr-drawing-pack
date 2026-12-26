@@ -29,9 +29,8 @@ def _attr(comp, name, group=ATTR_GROUP):
 
 
 # The design's own note of the Fusion file it is and its vault number (ADR-203). Save As copies the note with the design, so
-# a copy carries another file's id. FILE_OK: the engineer said this file replaces the one sparkCAD knew; it holds that file's id
-# (ADR-325; '1' from before that).
-FILE, NUMBER, FILE_OK = 'vault_file', 'vault_number', 'vault_file_ok'
+# a copy carries another file's id.
+FILE, NUMBER = 'vault_file', 'vault_number'
 
 
 def raw_file_id(design):
@@ -60,9 +59,7 @@ def file_version(design):
 
 def file_note(design):
     root = design.rootComponent
-    replaced = _attr(root, FILE_OK)
-    return {'file': _attr(root, FILE), 'number': _attr(root, NUMBER), 'ok': bool(replaced),
-            'replaces': replaced if replaced.startswith('urn:') else ''}
+    return {'file': _attr(root, FILE), 'number': _attr(root, NUMBER)}
 
 
 def is_copy(design):
@@ -71,23 +68,30 @@ def is_copy(design):
     return bool(note['file']) and note['file'] != raw_file_id(design)
 
 
-def stamp(design, number, replaces=False, file=None):
-    """Note in the design which file it is and which vault number it has. replaces: the id of the file sparkCAD has for
-    that number, when the engineer said this one takes its place (True when it is not known). file: another file's id, for a design that is a copy of it."""
+def other_file(design):
+    """The id of the file this design was copied from, by its own note; '' when it is no copy."""
+    return file_note(design)['file'] if is_copy(design) else ''
+
+
+def typed_anew(design):
+    """True when the engineer typed another part number in a copy's properties (ADR-337): not the file's name, which Fusion fills in
+    by itself, and not a vault number that came from a file it shares its record with."""
+    from srdp_lifecycle.own_record import look
+    from srdp_lifecycle.part_numbers import is_blank, is_vault_number
+    shown = (_safe(lambda: design.rootComponent.partNumber, '') or '').strip()
+    if is_vault_number(shown):
+        if shown == file_note(design)['number']:
+            return False
+        state, model_id = (_safe(lambda: look(design.rootComponent, design)) or ('', ''))[:2]
+        return state == 'own' and bool(model_id)
+    return not is_blank(shown, design.rootComponent.name) and not is_blank(shown, file_name(design))
+
+
+def stamp(design, number, file=None):
+    """Note in the design which file it is and which vault number it has. file: another file's id, for a design that is a copy of it."""
     attributes = design.rootComponent.attributes
     attributes.add(ATTR_GROUP, FILE, file_id(design) if file is None else file)
     attributes.add(ATTR_GROUP, NUMBER, number)
-    old = attributes.itemByName(ATTR_GROUP, FILE_OK)
-    if replaces:
-        attributes.add(ATTR_GROUP, FILE_OK, '1' if replaces is True else replaces)
-    elif old:
-        old.deleteMe()
-
-
-def _replaced(design):
-    """What stamp's `replaces` is for a design that keeps its note: the file it takes the place of, False for none."""
-    note = file_note(design)
-    return not is_copy(design) and note['ok'] and (note['replaces'] or True)
 
 
 def own_number(design):
@@ -125,7 +129,7 @@ def settle(design, known=None):
     if own_number(design) not in ('', number):
         return
     if is_vault_number(number) and not (is_copy(design) and number == file_note(design)['number']):
-        stamp(design, number, replaces=_replaced(design))
+        stamp(design, number)
 
 
 NUMBERED = 'numbered_in'        # on a component of a copy: the file it got a number of its own in, and that number
@@ -406,14 +410,13 @@ def component_records(design, known=None):
             if not rec['is_root']:
                 rec['from_file'] = raw_file_id(source)      # one number on two files: preflight.clashes (ADR-310)
     if is_copy(design):
+        shown = found[0].get('part_number') or ''           # what the engineer sees in Fusion's properties
         found = as_copy(found, {cid: _numbered(design, comp) for cid, comp, is_linked, _around in parts if not is_linked})
         # The number the other file has; this one's Part Number can be another (ADR-325). Also when it got its number in SR BOM.
         copied = file_note(design)['number'] or found[0].get('copy_of')
         if copied:
-            found[0]['copy_of'] = copied
-    found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'],
-                    fusion_file_replaces=file_note(design)['replaces'], **built_as(design),
-                    **file_version(design))
+            found[0].update(copy_of=copied, copy_shows=shown)
+    found[0].update(fusion_file=file_id(design), **built_as(design), **file_version(design))
     named = file_name(design)
     if named and named != root.name and (found[0].get('part_number') or '').strip() != root.name:
         found[0]['name'] = named
@@ -686,19 +689,18 @@ def split_keep(design, cid, part):
     if comp is None:
         raise RuntimeError('the linked part was not found')
     from srdp_lifecycle.own_record import WAIT
-    if not (part['part_number'] or part['description']):
-        return True
+    values = [(field, value) for field, value in (('partNumber', part['part_number']), ('description', part['description'])) if value]
+    if all(getattr(comp, field) == value for field, value in values):
+        return True         # nothing to write, so nobody has to be asked
     shared = shared_by(design, comp, part['part_number'], moved=True)
     if shared == WAIT:
         return False
     if shared:
         raise RuntimeError(shared)
-    kept = True
-    for field, value in (('partNumber', part['part_number']), ('description', part['description'])):
-        if value and getattr(comp, field) != value:
+    for field, value in values:
+        if getattr(comp, field) != value:
             setattr(comp, field, value)
-            kept = False
-    return kept
+    return False            # looked at once more: Fusion can write over it
 
 
 def save_design(design):
@@ -752,7 +754,7 @@ def _note_refused(design, is_root, number, shared=''):
         return '%s %s' % (shared, _note_refused(design, is_root, number))
     if not is_root:
         return 'If it shares its part number with another file: ' + UNSHARE
-    stamp(design, number, replaces=_replaced(design))
+    stamp(design, number)
     return 'The drawing and sparkCAD use %s all the same. If this file shares its part number with another: %s' % (
         number, UNSHARE)
 

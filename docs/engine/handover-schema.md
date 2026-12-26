@@ -34,7 +34,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `threads` | list, optional | A made part's threads as Fusion says them: `[{"size", "dia_mm", "internal", "depth_mm" or null, "qty"}]`. Left out when they could not all be read: unknown, never "none" (ADR-319) |
 | `flat` | object, optional | Sheet metal: `{"k", "radius_mm", "thickness_mm"}` from Fusion (ADR-319) |
 | `part_type` | string, optional | sparkCAD Part type key: `part`, `assembly` or `cable`, or one sparkCAD adds (ADR-166; sparkCAD's list, ADR-109). sparkCAD sets it on the item when it is in its list for the item's kind; left out = keep the item's type (or the kind's default) |
-| `shop_files` | string, optional | Save to vault's answer: `attached` (made with this save) or `none` (not needed) (ADR-311); left out = no part. Older records may say `later` |
+| `shop_files` | string, optional | `attached` (a cut file belongs to this part) or `none` (it is made from the STEP), from how the part is made (ADR-335); left out = no part. Older records may say `later` |
 | `made_inside` | string, optional | The assembly whose Fusion file holds this part, for a part with no design file of its own (ADR-184). sparkCAD's History says it too (`Saved from inside ASY-0007`), which is how the add-in finds it back |
 | `model_read` | object, optional | With `made_inside`: Fusion's read of the part and its component records, from which Open from vault makes the first drawing |
 | `model_size` | object, optional | What Fusion measures on the item: `{volume_mm3, area_mm2, center_mm: [x, y, z]}`. sparkCAD compares it with the `model_size` an assembly's row carries for this part (ADR-202) |
@@ -43,13 +43,12 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `fusion_file` | string, optional | Fusion's own id of the file the model came from, so sparkCAD can tell a Save As copy that still carries this number (ADR-203) |
 | `fusion_version` | int, optional | The version number of that Fusion file the model was read from, so Open from vault can open the model at the version the vault holds (ADR-303). An extra key: older records lack it and stay v2 |
 | `fusion_unsaved` | true, optional | The model had changes not saved in Fusion when it was read: the next version holds them (ADR-303) |
-| `fusion_file_confirmed` | true, optional | The engineer said this file takes the place of the one saved before (ADR-203) |
 
 ### `files[]`
 
 | Field | Meaning |
 |---|---|
-| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `f3d` (Fusion's own archive of the same design, written with the STEP, P10a, ADR-110), `drawing_pdf`, `dxf` (Fusion's own DXF, written with the STEP, ADR-311; the engine writes none, ADR-127), `drawing_source`, `parts_list`, `print_3mf` (Fusion's own `.3mf`, written with the STEP, never sliced, ADR-311), `explode_copy` + `explode_states` (`<name>.explode.glb` and `<name>.explode-states.json`: the drawing's named explode states and the 3D copy they were made on, for sparkCAD's viewer, ADR-136). `nc`, `gcode` and `shop_file` are no longer sent (ADR-311) |
+| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `f3d` (Fusion's own archive of the same design, written with the STEP, P10a, ADR-110), `drawing_pdf`, `dxf` (Fusion's own DXF, written with the STEP, ADR-311; the engine writes none, ADR-127), `drawing_source`, `parts_list`, `explode_copy` + `explode_states` (`<name>.explode.glb` and `<name>.explode-states.json`: the drawing's named explode states and the 3D copy they were made on, for sparkCAD's viewer, ADR-136). `nc`, `gcode`, `shop_file` (ADR-311) and `print_3mf` (ADR-335) are no longer sent |
 | `name` | File name inside the package folder |
 | `sha256` | sha256 of that file |
 | `made_from` | The `step_sha256` it was made from; null for the STEP itself. A file whose `made_from` differs from the record's `step_sha256` fails validation |

@@ -33,18 +33,20 @@ def _again(fake, number, data):
 
 
 # ---- which version opens ----
-def test_not_checked_out_opens_the_released_rev_and_the_saved_work_when_asked(fake):
+def test_not_checked_out_opens_the_one_version_sparkcad_gives(fake):
     _saved(fake, 'PRT-0017')
     _again(fake, 'PRT-0017', b'{"drawing": 2}')
     fake.released_version = {'PRT-0017': 1}
     fake.check_in('PRT-0017')
+    fake.not_in = ('PRT-0017',)
     out = flow.open_from_vault(fake, 'prt-0017', 'never used')
     assert open(out['drawing'], 'rb').read() == b'{"drawing": 1}' and not os.path.exists('never used')
     assert out['view_only'] == {'number': 'PRT-0017', 'which': 'released', 'rev': 'A', 'held_by': '', 'change_open': True}
     assert out['message'] == ('PRT-0017 is open view only (Rev A, released). To change it, check it out in sparkCAD, then open it '
                               'from the vault again.')
-    out = flow.open_from_vault(fake, 'PRT-0017', 'never used', which='working')
-    assert open(out['drawing'], 'rb').read() == b'{"drawing": 2}' and 'saved work, not released' in out['message']
+    fake.not_in = ()
+    out = flow.open_from_vault(fake, 'PRT-0017', 'never used')
+    assert open(out['drawing'], 'rb').read() == b'{"drawing": 2}' and '(under change, last checked-in version)' in out['message']
     assert not fake._load()['checked_out']
 
 
@@ -52,9 +54,9 @@ def test_the_one_who_has_it_checked_out_gets_the_work_in_progress_to_change(fake
     _saved(fake, 'PRT-0017')
     _again(fake, 'PRT-0017', b'{"drawing": 2}')
     fake.released_version = {'PRT-0017': 1}
-    out = flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / 'open'), which='released')
+    out = flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / 'open-again'))
     assert open(out['drawing'], 'rb').read() == b'{"drawing": 2}' and out['view_only'] == {}
-    assert out['work'] == str(tmp_path / 'open' / 'PRT-0017')
+    assert out['work'] == str(tmp_path / 'open-again' / 'PRT-0017')
 
 
 def test_a_sparkcad_without_the_call_refuses_as_before(fake):
@@ -106,8 +108,6 @@ def test_a_view_only_drawing_can_be_changed_on_screen_and_never_goes_to_the_vaul
     assert not ses.dirty and not scene['model_changed'] and not scene['views_old']
     ses.command('add_sheet')
     assert ses.dirty
-    ses.command('open_vault_window')
-    assert ses.scene()['vault']['checkout'] == {'text': ses._look_only(), 'url': 'https://vault.example/spark_cad/?item=ASY-0001'}
     saves = len(fv._load()['uploads'])
     fv.check_out('ASY-0001')            # checking it out afterwards changes nothing for what is open already
     no = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']
@@ -171,6 +171,26 @@ def test_what_was_only_looked_at_leaves_nothing_on_the_pc(editor, tmp_path):
     mine = ses.work['folder']
     ses.drop_looks()
     assert not os.path.exists(look) and os.path.isfile(copy) and os.path.isdir(mine)
+
+
+def test_what_a_crash_left_goes_at_the_next_start_and_another_editors_stays(tmp_path, monkeypatch):
+    import tempfile
+    import time
+    from srdp_lifecycle import looks
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    crashed, shown = looks.new(), looks.new()
+    looks._held.pop(crashed).close()
+    fresh, old, other = tempfile.mkdtemp(prefix='sr-drawing-compare-'), tempfile.mkdtemp(prefix='sr-drawing-view-'), tempfile.mkdtemp()
+    os.utime(old, (time.time() - 2 * 24 * 3600,) * 2)
+
+    def remove(path):                       # as Windows does with a file that is open
+        if os.path.dirname(path) in looks._held:
+            raise PermissionError(path)
+        os.remove(path)
+    looks.sweep(remove)
+    assert sorted(os.listdir(str(tmp_path))) == sorted(os.path.basename(p) for p in (shown, fresh, other))
+    looks.drop(shown)
+    assert not os.path.exists(shown) and shown not in looks._held
 
 
 def test_what_was_only_looked_at_is_not_the_drawing_the_next_click_opens(editor):

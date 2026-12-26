@@ -1,9 +1,9 @@
-"""The shop files Fusion writes itself, from the open design in the same read as the STEP and the F3D (ADR-311).
+"""The cut file Fusion writes itself, from the open design in the same read as the STEP and the F3D (ADR-311).
 
 A cut file is Fusion's own DXF: of the flat pattern of a sheet metal part, or of one face of a plate that is cut square
 through, which is the whole part. Any other shape gets none by itself, because one outline would leave something out: there
-the engineer draws a sketch named "Cut file" in the model, and Fusion writes that one. A print file is Fusion's own 3MF,
-never sliced. A plate needs a sketch for it, so the add-in runs this in a command that Fusion drops: nothing stays in the design.
+the engineer draws a sketch named "Cut file" in the model, and Fusion writes that one.
+A plate needs a sketch for it, so the add-in runs this in a command that Fusion drops: nothing stays in the design.
 """
 import os
 
@@ -19,25 +19,20 @@ class NotMade(Exception):
 
 def not_made(why):
     """The answer of export_shop when it could not run at all."""
-    return {role: {'why': why} for role in ('dxf', 'print_3mf')}
+    return {'dxf': {'why': why}}
 
 
 def export_shop(design, folder, name):
-    """{'dxf': ..., 'print_3mf': ...}, each {'path', 'from'} or {'why'}. Both are tried: how the part is made is only
-    settled later, in the drawing editor."""
-    from srdp_lifecycle.shopfiles import ENDINGS
-    out = {}
-    for role, make in (('dxf', cut_file), ('print_3mf', print_file)):
-        path = os.path.join(folder, name + ENDINGS[role])
-        try:
-            made_from = make(design, path)
-            out[role] = {'path': path, 'from': made_from} if os.path.isfile(path) else {
-                'why': 'Fusion wrote no file'}
-        except NotMade as e:
-            out[role] = {'why': str(e)}
-        except Exception as e:  # noqa: BLE001 - said in the Save to vault window; the drawing is still made
-            out[role] = {'why': 'Fusion could not write it (%s)' % ((str(e).strip().splitlines() or [type(e).__name__])[0])}
-    return out
+    """{'dxf': {'path', 'from'} or {'why'}}. Always tried: how the part is made is only settled later, in the drawing editor."""
+    path = os.path.join(folder, name + '.dxf')
+    try:
+        made_from = cut_file(design, path)
+        got = {'path': path, 'from': made_from} if os.path.isfile(path) else {'why': 'Fusion wrote no file'}
+    except NotMade as e:
+        got = {'why': str(e)}
+    except Exception as e:  # noqa: BLE001 - said in the Save to vault window; the drawing is still made
+        got = {'why': 'Fusion could not write it (%s)' % ((str(e).strip().splitlines() or [type(e).__name__])[0])}
+    return {'dxf': got}
 
 
 def _solids(root):
@@ -118,20 +113,3 @@ def _sketch_dxf(design, sketch, path):
     options.isPointsExported = False        # a laser would mark every sketch point
     options.isConstructionExported = False
     _write(design, options)
-
-
-def print_file(design, path):
-    import adsk.fusion
-    root = design.rootComponent
-    solids = _solids(root)
-    if not solids:
-        raise NotMade('the design shows no solid body')
-    if len(solids) > 1 and len(solids) != root.bRepBodies.count:
-        raise NotMade('the design holds hidden bodies beside the %d that are shown. Delete the ones that are not the part, '
-                      'then click Rebuild' % len(solids))
-    options = design.exportManager.createC3MFExportOptions(solids[0] if len(solids) == 1 else root, path)
-    options.sendToPrintUtility = False
-    options.isOneFilePerBody = False
-    options.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementHigh
-    _write(design, options)
-    return "Fusion's 3MF of the model"

@@ -181,7 +181,7 @@ def drafting(doc, skip=(), slopes=None):
     from sheet2d.formedpart import repeats
 
     def name(sheet, el):
-        return _name(doc, sheet, el) or 'A label'
+        return _name(doc, sheet, el) or ('The BOM table' if el.get('type') == 'bom' else 'A label')
     try:
         found = on_3d_views(doc, name) + repeats(doc, name) + angles_not_true(doc, name, slopes) + problems(doc, name, skip)
     except Exception as exc:        # a line that says so, never an editor that does not open

@@ -101,6 +101,13 @@ def in_use(number, send=None, hub=None):
         return ''
 
 
+def _shown(comp):
+    try:
+        return comp.partNumber
+    except Exception:  # noqa: BLE001 - Fusion has none to show
+        return ''
+
+
 def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None, given=None):
     """'' when the component's record is its own, so a write stays in this file; else why nothing may be written. number: the
     part number it is about to get. A component that shares its record takes that number first, which gives it a record of
@@ -116,7 +123,9 @@ def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None, give
         if state in keeps and number == has:
             return ''
         if state == 'own':
-            used = '' if not model_id or number in ('', has) or (had is not None and had()) else _used(send, hub, number)
+            used = '' if not model_id or number in ('', has, _shown(comp)) else _used(send, hub, number)
+            if used and had is not None and had():      # asked last: it reads every part of the file, one cloud question each
+                return ''
             return used and 'The number %s is in use already %s. %s' % (number, used, OWN_FIRST)
         shares = 'It shares its part number with %s, so a change here would change that file too.' % (
             'a file that was copied from it' if state == 'first' else 'the file "%s"' % name if name else 'another file')
