@@ -341,6 +341,17 @@ def test_a_copy_of_somebody_elses_item_goes_on_as_a_new_part_and_a_first_save_is
     assert make(design, {}, token=False).in_the_vault(design) == ('', '')       # nobody can be asked: a draft, nothing written
 
 
+def test_a_copy_that_showed_no_number_while_it_opened_is_still_known():
+    """Work Fusion 2026-12-25: a hub copy was read while it still opened, its empty number was kept, and it got a new number unasked."""
+    design = Design(name='BLOCK', file='urn:two', number='')
+    lock = make(design, {'PRT-0034': dict(RELEASED, **ONE)})
+    assert lock.identity(design) == ('', False)
+    design.rootComponent.partNumber = 'PRT-0034'
+    assert lock.in_the_vault(design) == ('', '') and lf.is_copy(design)
+    noted = Design(name='BLOCK', file='urn:two', number='', vault_file='urn:one', vault_number='PRT-0034')
+    assert make(noted, {}).identity(noted) == ('PRT-0034', True)                # the note it brought along says so by itself
+
+
 def test_a_part_number_typed_in_fusion_makes_the_holders_copy_a_new_part():
     for typed, new in (('BRACKET-2', True), ('PRT-0034', False), ('', False), ('PRT-0099', False)):
         design = Design(file='urn:two', number=typed, vault_file='urn:one', vault_number='PRT-0034')
