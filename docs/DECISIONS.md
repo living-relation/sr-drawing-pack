@@ -170,7 +170,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-201: A complete first assembly sheet: exploded view, hardware rows, materials. Changed in part by ADR-205, ADR-218.
 - ADR-202: Save to vault needs the part checked out first. Changed in part by ADR-303.
 - ADR-203: SR Tools guards a vault model that is not checked out; Save As always works; what is stopped is in ADR-219. Changed in
-  part by ADR-219.
+  part by ADR-219, ADR-337.
 - ADR-204: The Spark logo is locked on Spark's own drawings.
 - ADR-205: A big assembly gets as many exploded views as it takes for a balloon on every item.
 - ADR-206: A dimension goes where its feature can clearly be seen. Changed in part by ADR-302.
@@ -187,7 +187,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-217: A part's old number goes to sparkCAD when it takes its vault number.
 - ADR-218: handbuilt-cad's new drawing style: value in a broken dimension line, the projection box under the tolerances, one
   simple tolerance block, no balloons on the assembled view. Changed in part by ADR-227.
-- ADR-219: Fusion stops only the save over a vault model that is not checked out.
+- ADR-219: Fusion stops only the save over a vault model that is not checked out. Changed in part by ADR-337.
 - ADR-220: The sparkCAD strip starts a change or checks out, by sparkCAD's own rules.
 - ADR-221: More of handbuilt-cad's template: inches to 2 places, the parts list on top of the title block, overall sizes as
   ordinates, SIZE in hole tables, asking how a part is made, the weld table, a sheet size list. Changed in part by ADR-222,
@@ -308,10 +308,11 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-320: An angled flange gets the sizes that fix its length and place, and none twice.
 - ADR-321: This file is the short list plus the entries in full below; a new entry goes at the end in full, and `python
   tools/decisions/decisions.py move` writes the list again.
-- ADR-322: An SR tool never writes to a record that another file uses.
+- ADR-322: An SR tool never writes to a record that another file uses. Changed in part by ADR-337.
 - ADR-323: Two extension lines may cross; an overall size over another dimension line is listed.
 - ADR-324: Every location line runs to its feature; a rectangle cut-out is its four sides and one radius.
 - ADR-325: A part number this vault never gave out counts as none; every vault needs step 0312 before the add-in is used with it.
+  Changed in part by ADR-337.
 - ADR-326: The engineer can add zeros to any one size, and only zeros.
 - ADR-327: A bend's inside radius prints once, in the note.
 - ADR-328: A view square to an angled face stays whole and readable after a change. Changed in part by ADR-340.
@@ -1071,3 +1072,24 @@ ADR-311; ADR-211 by ADR-213.
   that is the engineer's choice. SR Drawing makes no install steps, so handbuilt-cad's rule 31a has nothing to check here.
 - Tests: `tests/test_angled_face_changes.py`, `tests/test_balloons_follow_parts.py`, `tests/test_drafting_practice.py`.
 - Reopen if: a good drawing gets one of these lines in Checks.
+
+## ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part (2026-12-25, Daniel in words; changes ADR-203, ADR-219, ADR-322, ADR-325)
+- Context: Daniel: "Copies can only "take the originals place" if the user saving it has it checked out." and "Opened without a checkout should not allow any saving back to
+  the Vault unless you have edited the file changed the part number and the description." SR Drawing drew an item nobody had checked out (the save was refused at the end), gave a
+  copy a new number without a word, and asked the holder whether a copy takes the item's place. On where the two are typed: they "should always be contained in Fusion properties and that
+  should be the preferred way to do it", and "The pop-up should appear regardless. So you can confirm what's there and edit if needed."
+- Decision:
+  - **Not checked out to you:** a click on SR Drawing in the item's own file, or Rebuild, makes no drawing. It says that the part number is already in the vault and why it is not yours to change, and
+    opens it in sparkCAD on a yes. When sparkCAD does not answer, the click makes a draft and writes nothing, as before.
+  - **Checked out to you:** every file of it goes on, also a copy. Nothing is asked: that file is the item's from then on, for as long as you have it checked out. The question of ADR-203 and ADR-325 and the two fields
+    its answer sent are gone. Your copy is a new part when you type another part number in its Fusion properties first; the status bar says so.
+  - **Somebody else's copy** becomes a new part in one window, always: it names what the file was copied from and shows the number and description from Fusion's properties. A number typed there is taken
+    when the vault gave it out and no other item or file has it; else the vault's next one is shown. The first part's description is refused. "Not now" makes no drawing.
+  - What is approved goes into the same Fusion properties and is read back. A number or description that did not stay stops Save to vault and is named.
+- The window comes at the SR Drawing click, not at Save to vault: number and description are printed on the drawing and name its file.
+- Seen in work Fusion 2026-12-25: a copy made in Fusion's web panel shares its number record with the first file until it has a number of its own, so a description typed in the copy before that shows in the first
+  file too (sparkCAD keeps the right one). Number first, then description; the window does it in that order. And a copy that was read while it still opened showed no number, which was kept for the
+  session: it got a new number unasked. An empty number is read again now, and the copy's own note counts.
+- Later: an unchanged copy with a new number is a duplicate and is stopped by the model's shape (ADR-342, not built in this step).
+- Tests: `tests/test_copy_becomes_new_part.py`, `tests/test_vault_lock.py`, `tests/test_rebuild_fusion.py`.
+- Reopen if: a file moved or restored in Fusion counts as a copy (tried 2026-12-25: a moved file keeps its id, number and drawing).

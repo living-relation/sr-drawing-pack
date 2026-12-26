@@ -160,8 +160,7 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
         'files': entries,
         'children': kids,
         'drawing_source': drawing_source,
-        **{k: item[k] for k in ('fusion_file', 'fusion_file_confirmed', 'fusion_file_replaces',     # ADR-203, ADR-325: which
-                                 'fusion_version', 'fusion_unsaved') if item.get(k)},     # Fusion file; ADR-303: its version
+        **{k: item[k] for k in ('fusion_file', 'fusion_version', 'fusion_unsaved') if item.get(k)},     # ADR-203: which Fusion file; ADR-303: its version
     }
     if size:
         out['model_size'] = size

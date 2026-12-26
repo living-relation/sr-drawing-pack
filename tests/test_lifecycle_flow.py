@@ -315,23 +315,6 @@ def test_save_to_vault_uploads_the_editor_outputs(tmp_path):
         [number + '.step', number + '.bom.json', 'drawing.pdf', number + '.dxf', number + '.sparkcad.json'])
 
 
-def test_this_file_takes_its_place_is_sent_with_one_save_only(tmp_path):
-    """An editor left open must not answer for a later save, after a roll back for example (ADR-325)."""
-    vault = FakeVault(str(tmp_path / 'vault'))
-    number = vault.reserve('PRT', 1, 'dan')[0]
-    work = _work(tmp_path, [dict(id='r', name=number + ' BRACKET', part_number=number, description='Bracket', material='Al',
-                                 material_soft=False, is_root=True, has_children=False, source_override='', kind_override='',
-                                 fusion_file='urn:two', fusion_file_confirmed=True, fusion_file_replaces='urn:one')])
-    pdf = tmp_path / 'drawing.pdf'
-    pdf.write_text('%PDF')
-    first, second = (flow.save_to_vault(work, {'drawing_pdf': str(pdf)}, ['drawing_pdf'], {}, str(tmp_path / 'p'), vault)['handover']
-                     for _n in range(2))
-    assert first['fusion_file_replaces'] == 'urn:one' and first['fusion_file_confirmed']
-    assert second['fusion_file'] == 'urn:two' and not {'fusion_file_replaces', 'fusion_file_confirmed'} & set(second)
-    step = {'step': work['step']}
-    assert 'fusion_file_replaces' not in flow.handover_record(dict(step, handover=first))       # opened from the vault
-
-
 def test_save_to_vault_refuses_a_draft_and_keeps_the_package_without_upload(tmp_path):
     # a legacy number read from the name passes the name rule but is no vault number, so the item is a draft
     draft = _work(tmp_path, [dict(id='r', name='FH-200 FRAME v3', part_number='', description='Frame', material='Al', is_root=True)])
