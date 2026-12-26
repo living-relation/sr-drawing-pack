@@ -44,9 +44,8 @@ when it differs.
 
 The block tolerance is set by the decimals on a dimension (mm: X, X.X, X.XX;
 inch: .X, .XX, .XXX). The tiers are configurable and print in their own box
-joined to the title block. A metric drawing prints ISO 2768-1 and its class's
-rows instead (ADR-155); an inch drawing of a 3D-printed part prints the class c
-rows in inches (ADR-168). The sheet size letter has its own box.
+joined to the title block. Their values follow how the part is made, the same
+in both units, and the box names no standard (ADR-218, ADR-222, ADR-333). The sheet size letter has its own box.
 
 Sheets 2 and on carry one thin strip (10 mm) in place of the title and
 tolerance blocks: company, drawing number, REV, SIZE, SCALE, UNITS, SHEET and

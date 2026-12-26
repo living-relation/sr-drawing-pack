@@ -122,7 +122,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-155: Sheets 2 and on carry one thin strip; metric drawings print the ISO 2768 rows. Changed in part by ADR-218, ADR-258.
 - ADR-156: SR Export writes a BOM file only for assemblies.
 - ADR-158: Sheet metal drawings follow the handbuilt-cad template. Changed in part by ADR-218, ADR-266, ADR-268, ADR-269, ADR-271,
-  ADR-273, ADR-281, ADR-282, ADR-295, ADR-304, ADR-308, ADR-313, ADR-319, ADR-324.
+  ADR-273, ADR-281, ADR-282, ADR-295, ADR-304, ADR-308, ADR-313, ADR-319, ADR-324, ADR-331.
 - ADR-159: SR Tools updates itself when Fusion closes, the same on every PC. Changed in part by ADR-223.
 - ADR-160: Part drawings get a Dimensions sheet with named ordinates. Changed in part by ADR-221, ADR-285, ADR-295, ADR-304,
   ADR-324.
@@ -172,12 +172,12 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-203: SR Tools guards a vault model that is not checked out; Save As always works; what is stopped is in ADR-219. Changed in
   part by ADR-219, ADR-337.
 - ADR-204: The Spark logo is locked on Spark's own drawings.
-- ADR-205: A big assembly gets as many exploded views as it takes for a balloon on every item.
+- ADR-205: A big assembly gets as many exploded views as it takes for a balloon on every item. Changed in part by ADR-332.
 - ADR-206: A dimension goes where its feature can clearly be seen. Changed in part by ADR-302.
 - ADR-207: A design keeps the part numbers it was given, saved or not.
 - ADR-208: A tolerance block for every process. Changed in part by ADR-218.
 - ADR-209: A parent view drives its children; each sheet has its own scale; the title block has a DATE box. Changed in part by
-  ADR-289, ADR-306.
+  ADR-289, ADR-306, ADR-332.
 - ADR-210: A part number Fusion shares between files never changes a vault part's own number.
 - ADR-212: The PC remembers the sparkCAD sign-in, so the password is typed once.
 - ADR-213: Save to vault takes only a file built the vault's way; the preferences are put back silently.
@@ -194,7 +194,7 @@ The decisions below this list are in full because no test holds them yet, or bec
   ADR-229, ADR-279, ADR-281, ADR-282, ADR-295, ADR-301, ADR-314.
 - ADR-222: handbuilt-cad 0104 to 0108 and the next editor items: tolerance block values from ISO tables, no caption under an
   exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again
-  after a sheet size change. Changed in part by ADR-228.
+  after a sheet size change. Changed in part by ADR-228, ADR-333.
 - ADR-223: An SR Tools update no longer waits half a day for a drawing editor nobody is looking at.
 - ADR-224: A material changed on sparkCAD's Data Card is set in the Fusion part. Changed in part by ADR-260.
 - ADR-225: One setup file for an engineer's PC instead of 14 typed steps.
@@ -260,19 +260,20 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-279: Inch weldments print two decimals, weld sizes and stock sizes three.
 - ADR-280: Counterbores and countersinks name the face they are cut from, and none is left out. Changed in part by ADR-285.
 - ADR-281: Metric drawings print every size with its zeros, one decimal at least; a size with its own tolerance gets the decimals
-  that needs. Changed in part by ADR-282, ADR-295.
+  that needs. Changed in part by ADR-282, ADR-295, ADR-331.
 - ADR-282: Sheet metal prints 2 decimals in inches and 1 in mm, rounded once from the model's own value, a half going up. Changed
-  in part by ADR-295.
+  in part by ADR-295, ADR-331.
 - ADR-283: Views move off a cut list that is taller than the BOM.
 - ADR-285: A hole in an angled face is read like any other and never left out; what no view can size is a line in Checks. Changed
   in part by ADR-302, ADR-304, ADR-305.
 - ADR-288: THRU only on a hole that goes through.
-- ADR-289: Nothing on the title block goes to the vault; the sign-off boxes hold initials only. Changed in part by ADR-306.
+- ADR-289: Nothing on the title block goes to the vault; the sign-off boxes hold initials only. Changed in part by ADR-306,
+  ADR-336.
 - ADR-290: Update views leaves no second callout and no lost centre mark.
 - ADR-291: Bought parts are read as they come: a file named by its maker's number, stand-ins, and parts of many pieces.
-- ADR-292: A big assembly's first sheet stays readable, and a part goes by its number.
+- ADR-292: A big assembly's first sheet stays readable, and a part goes by its number. Changed in part by ADR-336.
 - ADR-293: The BOM's CSV holds text in every column but ITEM and QTY.
-- ADR-295: A size prints as it was modeled, with the decimals typed in Fusion. Changed in part by ADR-326.
+- ADR-295: A size prints as it was modeled, with the decimals typed in Fusion. Changed in part by ADR-326, ADR-331.
 - ADR-296: File name, part number and description are three separate properties; a blank Description stops Save to vault.
 - ADR-297: The part number tells a drawing's BOM rows apart; the name counts only where a part has no number. Changed in part by
   ADR-296.
@@ -313,7 +314,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-324: Every location line runs to its feature; a rectangle cut-out is its four sides and one radius.
 - ADR-325: A part number this vault never gave out counts as none; every vault needs step 0312 before the add-in is used with it.
   Changed in part by ADR-337.
-- ADR-326: The engineer can add zeros to any one size, and only zeros.
+- ADR-326: The engineer can add zeros to any one size, and only zeros. Changed in part by ADR-331.
 - ADR-327: A bend's inside radius prints once, in the note.
 - ADR-328: A view square to an angled face stays whole and readable after a change. Changed in part by ADR-340.
 - ADR-329: On the flat pattern, leaders keep off bend lines and each bend has its own radius.
@@ -1131,3 +1132,60 @@ ADR-311; ADR-211 by ADR-213.
 - Rejected: a version number in the file with old code kept for each version; storing the finished sheet, which the engineer could not edit.
 - Tests: `tests/test_saved_words.py`, `tests/test_rebuild.py`.
 - Reopen if: a change in the title block's layout must not reach a released drawing that is opened to look at.
+
+## ADR-331: A size prints with the decimals the model shows, and no zero is added (2026-12-25, coordinator, from the owner's words in handbuilt-cad's project; its rules 50a and 50c, template 5e15b5ad1dd0, PR 251; changes ADR-158, ADR-281, ADR-282, ADR-295, ADR-326)
+- Context, the owner's words there: "the number of decimals used on that feature in the model determines which row from the default tolerance block applies to it", and "Your job isn't to guess or assume". Until now
+  the drawing filled a plain 10 up to 10.0 mm or 10.00 in, and so picked a tolerance row nobody had asked for.
+- Decision:
+  - A plain 10 prints 10, and half an inch .5. The first of these that applies gives the decimals: the ones the engineer typed in Fusion, end zeros too; the model's exact number with no zero added, up to 3 places
+    in mm and 4 in inches. The engineer can add zeros in the editor, and only zeros (ADR-326).
+  - No exact number (from an angle, a formula or a bend): 1 place in mm, 2 in inches, as before. So do the places on a flat pattern that depend on a bend. A bend's allowance and deduction keep one more. A size
+    that is exact only in the other unit keeps its row of the block and never prints fewer than those places: 5 mm is .20 in.
+  - A size whose decimals have no row in the tolerance block, such as a whole number on an inch sheet, prints as it is and has no tolerance from the block. Checks lists it.
+  - Checks also lists the sizes nobody typed, in one line, so the engineer can add zeros where a size needs a closer row.
+- A drawing saved before this keeps its printed words until Rebuild, Update views or a change of that size (ADR-330). Checks judges such a size by what it prints.
+- With it: two bend places at one spot, one exact and one not, are still one line (1 and 1.00 are the same number); and a new view keeps off the line `THE 3D MODEL DEFINES EVERY SIZE NOT SHOWN.`
+- Not here: the decimals Fusion shows on screen (its General Precision) are a setting of the person, not of the file, so SR Drawing never reads them.
+- A size finer than the last row (.1875) prints as it is and gets no tolerance from the block; the engineer types one on it when needed (the owner's answer in handbuilt-cad, 2026-12-25). The block's starting rows: ADR-333.
+- Tests: `tests/test_plain_sizes.py`, `tests/test_typed_sizes.py`, `tests/test_added_zeros.py`, `tests/test_part_dimensions.py`.
+- Reopen if: Fusion's API gives the decimals shown on one dimension.
+
+## ADR-332: The SCALE box prints the scale of its sheet, never words (2026-12-25, coordinator, from the owner's words in handbuilt-cad's project; its rule 44a, PR 250; adds to ADR-201; changes ADR-205, ADR-209)
+- Context, the owner's words there on "scale as shown": "It should not be permitted", and "It must show the scale used by that sheet. Any views that differ from the sheet scale setting must have the view scale
+  on the view label". Here the editor only offered ratios already. But a sheet with no scale printed a dash, the engine took words such as AS SHOWN, and exploded views were each as large as fitted, so the box of
+  such a sheet showed the first sheet's scale, which no view on it had.
+- Decision:
+  - Every sheet's SCALE box prints a ratio: the sheet's own scale; else its first view's when every view on it has its own; else sheet 1's; else 1:1. Words, NTS and the like are refused when set.
+  - Any view at another scale prints `SCALE n:n` under it. No view says that it is not to scale.
+  - Two exploded views on one sheet stay as large as each fits (ADR-205): the box prints the first one's scale, and the other prints its own. Kept difference: handbuilt-cad gives the install steps on one sheet one
+    scale (its own pick). Those show one machine step by step. Here two views on a sheet are two different subassemblies; tried at one scale, the smaller one shrank to a third and its balloons ran together.
+  - A sheet with one view only: that view's scale is the sheet's, for an exploded view and a flat pattern too. Before, only for a front, top or side view (ADR-209).
+  - A sheet with tables only follows sheet 1's scale, also when that changes later (handbuilt-cad's pick).
+  - Checks says which view got another scale with the last Rebuild, from what to what, until the engineer gives it another scale or closes the editor.
+- A drawing saved before this keeps what its box printed until Rebuild, Update views or a change of that scale (ADR-330). The box of a sheet with two exploded views then goes from sheet 1's scale to the first view's.
+- Tests: `tests/test_sheet_scale.py`, `tests/test_first_explode.py`, `tests/test_view_labels_tolerances.py`.
+- Reopen if: engineers want one scale for all exploded views of a sheet, or SR Drawing gets install step sheets.
+
+## ADR-333: The tolerance block starts with CAD program numbers on machined metal and assemblies (2026-12-25, coordinator, from the owner's answer in handbuilt-cad's project; its rules 43, 58 and 77, template 2ad4a1c7a2c1, PR 252; changes ADR-222)
+- Context: the owner there: "Research what block tolerance settings fusion allows, and Solidworks and other CAD software to get a good sample size. That's what our tolerance block defaults should start with by default",
+  and on where they go: "CAD numbers, metal and general". handbuilt-cad read the programs' help pages: Onshape ships .XX ±.01, .XXX ±.005 and ±1°; Creo's ANSI default is ±1 in the last place; SOLIDWORKS ships its rows
+  blank and Fusion has no such table.
+- Decision:
+  - Milled, turned and sawn metal, assemblies and parts with no process named: `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, angles ±1°; in mm `X ±2`, `X.X ±0.3`, `X.XX ±0.13`. Only the finest row changed (it was ±.008 and ±0.20).
+    These numbers are shop practice, not a standard's.
+  - Every other process keeps its looser rows from its standard (ADR-222). A note naming several takes the loosest of each row, so a part both laser cut and machined keeps `.XXX ±.008`. Machined plastic and wood keep theirs.
+  - The rows the engineer typed on a drawing stay as typed.
+- A drawing saved before this keeps its printed block until Rebuild or Update views (ADR-330).
+- Tests: `tests/test_process_blocks.py`, `tests/test_details_tables_tiers.py`, `tests/test_cut_only_block.py`.
+- Reopen if: handbuilt-cad changes a value; it changes there first.
+
+## ADR-336: Nothing is drawn over a table (2026-12-25, coordinator; handbuilt-cad's rule 13a, template fdb725f308ed, PR 253; changes ADR-289, ADR-292)
+- Context: another project's sheet had views over the last row of a BOM, and handbuilt-cad's check said nothing. Tried here with a view over the parts list: Checks named it only when a line went through
+  the table's words, and said nothing when it went through an empty cell.
+- Decision:
+  - A BOM, cut list, hole, bend or weld table is solid, empty cells too. A view, line, word or arrowhead of another item on it is named in Checks and stops Save to vault, as on the title block (ADR-289).
+    It goes by the printed lines and letters, so the empty corner of a view over a table is no hit, nor is a line along the table's edge (0.3 mm).
+  - A balloon's line over the BOM table was a line in Checks only (ADR-292). It is named by this check now, once.
+- Nothing SR Drawing places by itself was on a table in any drawing of the tests, so no placement changed.
+- Tests: `tests/test_sheet_checks.py`.
+- Reopen if: a good drawing is stopped.

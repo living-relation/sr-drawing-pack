@@ -106,7 +106,8 @@ class Sheet:
         self.rects = []
         self.sizes = []         # the sizes an item wrote by itself, for the editor to pick (ownsize.hit, ADR-295)
         self.ordinates = []     # indexes of the ordinates' lines in items (ordlines)
-        self.tables = []        # (x0, y0, x1, y1) of each ruled table: solid for a rev triangle, empty cells too
+        self.tables = []        # (x0, y0, x1, y1) of each ruled table: solid, empty cells too (ADR-336)
+        self.table_of = []      # the sheet element that drew each of `tables`
         self.drawn = []         # (index of its first item, sheet element) in drawing order; None: what comes after them
         self.page_size = (PW, PH)
 
