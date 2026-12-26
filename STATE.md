@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 26743be
+Last_Verified_SHA: a6a8d42
 Updated: 2026-12-26 -- Claude Code: release 2 is out; the owner's vault rules (334); a copy is a new part, or the item of whoever has it checked out (337); HB's newest rules (331 to 333, 336); a drawing follows its split (317); every save confirms number and description (339)
 
 ## Current Goal
