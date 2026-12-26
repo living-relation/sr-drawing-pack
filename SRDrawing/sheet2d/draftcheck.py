@@ -17,7 +17,7 @@ this looks at what the engineer added or moved, for the editor's Checks tab. It 
     72  text closer than ANGLE_MM to an angle's text
 
 Sections and details are left out of 48 to 50 and 62 to 63: they show what a standard view cannot. A note about a floor is not
-tested (63): the drawing keeps lines, not the depth of a face. Plain Python."""
+tested (63): the drawing keeps lines, not the depth of a face. On an assembly only 13a is looked at. Plain Python."""
 import math
 import re
 
@@ -410,8 +410,9 @@ def _cells(x0, y0, x1, y1):
 def _overprint(doc, name, listed, canvases):
     """Rule 13a: text over other text and lines through a text, on the sheets as they print. One line for each item and kind.
     One-letter marks sit on lines on purpose, a text with its own white ground hides what is under it, and text round an angle
-    is rule 72's. listed: ids of items on the part already (rule 49), whose text the part's own lines are bound to run through."""
+    is rule 72's. A view that prints "Out of date" is listed for that. listed: ids of items on the part already (rule 49), whose text the part's own lines are bound to run through."""
     from .auxview import _meet
+    from .render import EXPLODE_OUT_OF_DATE, OUT_OF_DATE
     out = []
     for sheet, canvas in zip(doc.sheets, canvases):
         views = {e.get('id'): e for e in sheet.get('elements') or [] if e.get('type') == 'view'}
@@ -420,14 +421,14 @@ def _overprint(doc, name, listed, canvases):
             for it in canvas.items[first:end]:
                 if it[0] == 'pl' and len(it[1]) > 1:
                     lines.append((el, it[1] + it[1][:1] if it[3] else it[1]))
-                elif it[0] == 'tx' and it[3].strip() and not it[9] and el.get('measure') != 'angle':
+                elif it[0] == 'tx' and it[3].strip() and not it[9] and el.get('measure') != 'angle' and it[3] not in (OUT_OF_DATE, EXPLODE_OUT_OF_DATE):
                     texts.append((el, ' '.join(it[3].split()), _printed(it), _letters(it)))
         for n, (_el, _text_, box, _pts) in enumerate(texts):
             for c in _cells(*box):
                 grid.setdefault(c, []).append(n)
 
         def say(el, text):
-            shown = el if el.get('type') in ('dim', 'hole', 'text_note') else views.get(el.get('view'), el)
+            shown = el if el.get('type') in ('dim', 'hole', 'text_note', 'balloon', 'note_flag') else views.get(el.get('view'), el)
             return (name(sheet, el) if shown is el and el.get('type') != 'view' else '"%s"' % text), shown
         over, through = {}, {}
         for n, (el, text, a, pts) in enumerate(texts):
@@ -451,7 +452,7 @@ def _overprint(doc, name, listed, canvases):
             rows = [rows[n] for n in sorted(rows)]
             what, shown = say(*rows[0][:2])
             fix = 'put that size or leader on another side of the view' if rows[0][0].get('type') == 'view' else (
-                'move the text or the leader clear, or draw the view larger')
+                'make its text smaller' if rows[0][0].get('type') == 'bom' else 'move the text or the leader clear, or draw the view larger')
             out.append(('%s has a line through it%s: %s' % (what, _more(len(rows)), fix), sheet, shown))
     return out
 
@@ -590,11 +591,11 @@ def _model_note(doc):
 
 
 def problems(doc, name, skip=()):
-    """[(line, sheet or None, item or None)] for a part drawing; an assembly's gives none. name(sheet, item): what the editor
-    calls an item. skip: ids of overall sizes the caller already lists for their extension lines."""
-    if doc.bom:
-        return []
+    """[(line, sheet or None, item or None)] for a part drawing; an assembly's gives only text over text and lines through a text.
+    name(sheet, item): what the editor calls an item. skip: ids of overall sizes the caller already lists for their extension lines."""
     from .render import render_sheets
+    if doc.bom:
+        return _overprint(doc, name, (), render_sheets(doc))
     out, rows, listed = [], [], set()
     for sheet in doc.sheets:
         def say(el, sheet=sheet):

@@ -23,7 +23,6 @@ SEED_PART_TYPES = [
 ROLE_LABELS = {
     'drawing_pdf': 'Drawing PDF',
     'dxf': 'Cut file (.dxf)',
-    'print_3mf': '3D print file (.3mf)',
     'parts_list': 'Parts list',
     'drawing_source': 'Editable drawing file',
 }
@@ -34,14 +33,12 @@ ROLE_EXT = {
     'f3d': ('.f3d',),
     'drawing_pdf': ('.pdf',),
     'dxf': ('.dxf',),               # Fusion's own DXF export, never made by our engine (ADR-127)
-    'print_3mf': ('.3mf',),         # Fusion's own 3MF, never a sliced .gcode.3mf (ADR-311)
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
     'explode_copy': ('.glb',),      # the engine's 3D copy the explode states were made on (ADR-136)
     'explode_states': ('.json',),   # the drawing's named explode states for sparkCAD's viewer (ADR-136)
 }
-SHOP_ROLES = ('dxf', 'print_3mf')       # Fusion writes them with the STEP (shopfiles)
-CHECKLIST_ROLES = ('drawing_pdf',) + SHOP_ROLES + ('parts_list', 'drawing_source')
+CHECKLIST_ROLES = ('drawing_pdf', 'dxf', 'parts_list', 'drawing_source')       # Fusion writes the DXF with the STEP (shopfiles)
 
 
 class PackageError(Exception):
@@ -109,7 +106,7 @@ def _paths(value):
 
 def role_fits(role, path):
     name = (path or '').lower()
-    return os.path.splitext(name)[1] in ROLE_EXT.get(role, ()) and not name.endswith('.gcode.3mf')
+    return os.path.splitext(name)[1] in ROLE_EXT.get(role, ())
 
 
 def build_package(out_root, handover, files, wanted):

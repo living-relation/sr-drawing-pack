@@ -433,6 +433,22 @@ def test_not_now_answers_none_and_several_parts_share_one_window(dialog):
     assert answers == [None]
 
 
+def test_the_parts_that_need_a_change_are_on_top_and_the_message_is_plain_text(dialog):
+    """Work Fusion 2026-12-25: with 55 parts the one that greyed out Rename was row 44, and the message showed &quot;."""
+    good = [dict(ROW, id='g%d' % i, number='PRT-00%d' % (40 + i), description='FRAME') for i in range(3)]
+    window, answers = _open(dialog, good + [dict(ROW, id='u', old='UNIT, UPPER', number='SUB-0155', description='UNIT, UPPER')])
+    assert 'SUB-0155' in window.commandInputs['n0'].value and not _valid(window)
+    assert window.commandInputs['state'].formattedText == 'SUB-0155: "UNIT, UPPER" does not say what the part is.'
+    window.commandInputs['d0'].value = window.commandInputs['d1'].value = ''
+    window.inputChanged.fire(_Changed(window, 'd0'))
+    assert window.commandInputs['state'].formattedText.startswith('2 parts still need a change. SUB-0155: ')
+    window.commandInputs['d0'].value, window.commandInputs['d1'].value = 'FRAME, UPPER', 'FRAME'
+    assert _valid(window)
+    window.execute.fire()
+    window.destroy.fire()
+    assert answers[0]['u']['description'] == 'FRAME, UPPER' and answers[0]['g0']['description'] == 'FRAME'
+
+
 BARE = {'id': 'b', 'old': 'PRT-0035 LID', 'number': 'PRT-0035', 'description': 'LID', 'rename': False, 'needs_material': True}
 
 

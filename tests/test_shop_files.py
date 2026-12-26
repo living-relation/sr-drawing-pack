@@ -1,5 +1,5 @@
-"""ADR-311 (Daniel 2026-12-24): a shop file is made by Fusion from the model in the same read as the STEP. Nobody attaches
-one, and it cannot come later."""
+"""ADR-311 (Daniel 2026-12-24): a cut file is made by Fusion from the model in the same read as the STEP. Nobody attaches
+one, and it cannot come later. ADR-335 (Daniel 2026-12-25): how the part is made decides alone, and there is no 3MF."""
 import os
 from types import SimpleNamespace as NS
 
@@ -18,73 +18,46 @@ def _own_settings(monkeypatch, tmp_path):
 
 # ---- which file a part needs ----
 
-@pytest.mark.parametrize('note, role', [
-    ('PROCESS: LASER CUT', 'dxf'), ('PROCESS: PLASMA CUT', 'dxf'), ('PROCESS: CNC ROUTED', 'dxf'),
-    ('PROCESS: LASER CUT, CNC MACHINED', 'dxf'), ('PROCESS: 3D PRINTED, MJF', 'print_3mf'), ('PROCESS: FFF, PLA', 'print_3mf'),
-    ('PROCESS: CNC MILLED', ''), ('PROCESS: TUBE LASER CUT', ''), ('PROCESS: SAW CUT', ''), ('PROCESS: LASER ENGRAVED', ''),
-    ('PROCESS: CNC MILLED, WATERJET CUT', 'dxf'), ('PROCESS: 3D PRINTED, MJF, CNC MILLED', 'print_3mf'),     # several steps (ADR-314)
-    ('PROCESS: SAW CUT, CNC MILLED', ''), ('PROCESS: TUBE LASER CUT, CNC MILLED', ''),
-    ('', '')])
-def test_the_process_note_decides_the_file(note, role):
-    assert shopfiles.role_for(note) == role
-    assert shopfiles.role_for(note, sheet_metal=True) == 'dxf'
+@pytest.mark.parametrize('note, needs', [
+    ('PROCESS: LASER CUT', True), ('PROCESS: PLASMA CUT', True), ('PROCESS: CNC ROUTED', True),
+    ('PROCESS: LASER CUT, CNC MACHINED', True), ('PROCESS: 3D PRINTED, MJF', False), ('PROCESS: FFF, PLA', False),
+    ('PROCESS: CNC MILLED', False), ('PROCESS: TUBE LASER CUT', False), ('PROCESS: SAW CUT', False), ('PROCESS: LASER ENGRAVED', False),
+    ('PROCESS: CNC MILLED, WATERJET CUT', True), ('PROCESS: 3D PRINTED, MJF, CNC MILLED', False),     # several steps (ADR-314)
+    ('PROCESS: SAW CUT, CNC MILLED', False), ('PROCESS: TUBE LASER CUT, CNC MILLED', False)])
+def test_how_the_part_is_made_decides_alone(note, needs):
+    assert shopfiles.needs_cut_file(note) is needs
+    assert shopfiles.needs_cut_file(note, sheet_metal=True) is True
 
 
 # ---- what Save to vault does ----
 
-def _work(tmp_path, **shop):
-    step = tmp_path / 'PRT-0001.step'
+def _work(tmp_path, dxf=True):
+    step, path = tmp_path / 'PRT-0001.step', tmp_path / 'PRT-0001.dxf'
     step.write_text('ISO-10303-21;')
-    made = {}
-    for role, ending in shopfiles.ENDINGS.items():
-        if shop.get(role, True) is True:
-            path = tmp_path / ('PRT-0001' + ending)
-            path.write_text(role)
-            made[role] = {'path': str(path), 'from': 'the model'}
-        else:
-            made[role] = {'why': shop[role]}
+    path.write_text('dxf')
+    made = {'dxf': {'path': str(path), 'from': 'the model'} if dxf is True else {'why': dxf}}
     return {'folder': str(tmp_path), 'step': str(step), 'shop': shopfiles.note_made(made, str(step))}
 
 
-def test_a_cut_part_sends_its_cut_file_and_a_printed_one_its_print_file(tmp_path):
+def test_a_cut_part_always_sends_its_cut_file_and_a_printed_one_nothing(tmp_path):
     work = _work(tmp_path)
     cut = shopfiles.state(work, 'LASER CUT', prove=True)
     assert (cut['answer'], os.path.basename(cut['path']), cut['problem']) == ('attached', 'PRT-0001.dxf', '')
-    assert os.path.basename(shopfiles.state(work, 'MJF', prove=True)['path']) == 'PRT-0001.3mf'
+    for note in ('MJF', 'CNC MILLED', None):        # None: a weldment
+        found = shopfiles.state(work, note, prove=True)
+        assert (found['answer'], found['path'], found['problem']) == ('none', '', ''), note
 
 
-def test_a_milled_part_needs_none_unless_the_engineer_wants_the_outline(tmp_path):
-    work = _work(tmp_path)
-    assert shopfiles.state(work, 'CNC MILLED')['answer'] == 'none'
-    assert shopfiles.state(work, 'CNC MILLED', picked='attached')['path'].endswith('.dxf')
-    no_plate = _work(tmp_path, dxf='the part is not a plate')
-    assert shopfiles.state(no_plate, 'CNC MILLED', picked='attached') == dict(
-        shopfiles.state(no_plate, 'CNC MILLED'), answer='none')
-
-
-def test_a_file_that_is_needed_and_not_there_stops_the_save_until_not_needed(tmp_path):
+def test_a_needed_file_that_is_not_there_stops_the_save_with_no_way_around(tmp_path):
     work = _work(tmp_path, dxf='the model has no flat pattern')
-    stop = shopfiles.blockers(shopfiles.state(work, 'LASER CUT'))
-    assert stop and 'the model has no flat pattern' in stop[0] and 'Not needed' in stop[0]
-    assert shopfiles.blockers(shopfiles.state(work, 'LASER CUT', picked='none')) == []
+    for note, sheet in (('LASER CUT', False), ('', True)):
+        stop = shopfiles.blockers(shopfiles.state(work, note, sheet))
+        assert stop and 'the model has no flat pattern' in stop[0] and 'Not needed' not in stop[0]
     assert 'Rebuild' in shopfiles.blockers(shopfiles.state({'step': work['step']}, 'LASER CUT'))[0]     # an older read
 
 
-def test_a_cut_or_printed_part_never_goes_without_its_file_silently(tmp_path):
-    work = _work(tmp_path)
-    for note, sheet, words in (('LASER CUT', False, 'is cut, but no cut file'), ('MJF', False, 'is printed, but no 3D print file'),
-                               ('', True, 'is bent, but no cut file')):
-        assert shopfiles.state(work, note, sheet)['skipped'] == ''
-        assert words in shopfiles.state(work, note, sheet, picked='none')['skipped']
-    assert 'process note is empty' in shopfiles.state(work, '')['skipped']
-    assert shopfiles.state(work, 'CNC MILLED')['skipped'] == ''
-
-
-def test_coming_later_is_no_answer_any_more(tmp_path):
-    assert shopfiles.state(_work(tmp_path), 'LASER CUT', picked='later')['answer'] == 'attached'
-    assert shopfiles.state(_work(tmp_path), 'CNC MILLED', picked='later')['answer'] == 'none'
-    with pytest.raises(ValueError, match='Made with this save, Not needed'):
-        shopfiles.check_answer('later')
+def test_a_part_nobody_said_how_it_is_made_is_not_saved(tmp_path):
+    assert 'how the part is made' in shopfiles.blockers(shopfiles.state(_work(tmp_path), ''))[0]
 
 
 def test_a_swapped_file_or_another_model_is_refused(tmp_path):
@@ -127,12 +100,11 @@ def test_the_files_are_made_in_the_same_read_as_the_step(tmp_path):
         path = os.path.join(folder, name + '.dxf')
         with open(path, 'w') as f:
             f.write('DXF')
-        return {'dxf': {'path': path, 'from': "Fusion's flat pattern"}, 'print_3mf': {'why': 'no'}}
+        return {'dxf': {'path': path, 'from': "Fusion's flat pattern"}}
     part = dict(id='r', name='PRT-0001 PLATE', part_number='PRT-0001')
     got = _read(tmp_path, part, shop)
     assert got['shop']['dxf']['step_sha256'] == sha256_file(got['step'])
     assert got['shop']['dxf']['sha256'] == sha256_file(got['shop']['dxf']['path'])
-    assert got['shop']['print_3mf'] == {'why': 'no'}
     assert _read(tmp_path, dict(part, has_children=True), shop)['shop'] == {}      # an assembly has none
 
 
@@ -191,9 +163,6 @@ class Manager(object):
     def createDXFSketchExportOptions(self, path, sketch):
         return self._options('sketch', path, sketch)
 
-    def createC3MFExportOptions(self, what, path):
-        return self._options('3mf', path, what)
-
     def execute(self, options):
         with open(options.path, 'w') as f:
             f.write('x')
@@ -216,8 +185,7 @@ def _design(body, flat=None, more=(), sketches=()):
 def _adsk(monkeypatch):
     import sys
     core = NS()
-    fusion = NS(MeshRefinementSettings=NS(MeshRefinementHigh=0),
-                FeatureHealthStates=NS(WarningFeatureHealthState=1, ErrorFeatureHealthState=2))
+    fusion = NS(FeatureHealthStates=NS(WarningFeatureHealthState=1, ErrorFeatureHealthState=2))
     for name, module in (('adsk', NS(core=core, fusion=fusion)), ('adsk.core', core), ('adsk.fusion', fusion)):
         monkeypatch.setitem(sys.modules, name, module)
 
@@ -256,16 +224,6 @@ def test_the_engineers_own_cut_file_sketch_goes_first(_adsk, tmp_path):
     assert '2 sketches' in shop_export.export_shop(_design(pocket, sketches=(own, own)), str(tmp_path), 'd')['dxf']['why']
 
 
-def test_a_print_file_never_holds_hidden_bodies(_adsk, tmp_path):
-    hidden = _plate()[0]
-    hidden.isLightBulbOn = False
-    one = _design(_plate()[0], more=(hidden,))
-    assert 'path' in shop_export.export_shop(one, str(tmp_path), 'a')['print_3mf']
-    assert one.exportManager.asked[-1] == ('3mf', one.rootComponent.bRepBodies.item(0))
-    two = _design(_plate()[0], more=(_plate()[0], hidden))
-    assert 'hidden bodies' in shop_export.export_shop(two, str(tmp_path), 'b')['print_3mf']['why']
-
-
 # ---- the editor ----
 
 def _session(monkeypatch, work, note='', **props):
@@ -281,19 +239,18 @@ def _session(monkeypatch, work, note='', **props):
 def test_the_window_names_the_file_or_says_what_is_missing(monkeypatch, tmp_path):
     ses = _session(monkeypatch, _work(tmp_path), 'LASER CUT')
     shop = ses._shop_panel(ses._process())
-    assert (shop['answer'], shop['file'], shop['from'], shop['problem']) == ('attached', 'PRT-0001.dxf', 'the model', '')
-    assert [label for _k, label in shop['choices']] == ['Made with this save', 'Not needed']
-    ses.command('set_shop_files', {'answer': 'none'})
-    assert ses._shop_panel(ses._process())['answer'] == 'none' and ses.doc['properties']['shop_files'] == 'none'
+    assert shop == {'file': 'PRT-0001.dxf', 'from': 'the model', 'kept': False, 'problem': ''}
+    gone = _session(monkeypatch, _work(tmp_path, dxf='the model has no flat pattern'), 'LASER CUT', shop_files='none')
+    assert 'no flat pattern' in gone._shop_panel(gone._process())['problem']        # an older drawing's Not needed says nothing
     milled = _session(monkeypatch, _work(tmp_path, dxf='not a plate'), 'CNC MILLED')
-    assert milled._shop_panel(milled._process())['choices'] == []
+    assert milled._shop_panel(milled._process()) == {'file': '', 'from': '', 'kept': False, 'problem': ''}
 
 
 def test_a_bent_part_that_is_also_milled_keeps_its_flat_pattern(monkeypatch, tmp_path):
     """Its note says only what else is done to it (ADR-314), so it never decides the file."""
     for note in ('', 'CNC MILLED'):
         shop = _session(monkeypatch, _work(tmp_path), note, sheet_metal=True)._shop()
-        assert (shop['answer'], shop['role'], shop['skipped']) == ('attached', 'dxf', '')
+        assert (shop['answer'], shop['path'][-4:], shop['problem']) == ('attached', '.dxf', '')
 
 
 def test_a_suggested_process_is_no_answer_yet(monkeypatch, tmp_path):
@@ -301,19 +258,21 @@ def test_a_suggested_process_is_no_answer_yet(monkeypatch, tmp_path):
     ses = _session(monkeypatch, _work(tmp_path))
     monkeypatch.setattr(Session, '_process', lambda self: {'text': '', 'suggested': 'PROCESS: LASER CUT'})
     shop = ses._shop_panel(ses._process())
-    assert shop['answer'] == 'none' and 'process note is empty' in shop['skipped'] and shop['choices']
+    assert 'nobody said how the part is made' in shop['problem']
+    ses.doc['properties']['process_confirmed'] = False
+    assert sum('ow the part is made' in line for line in ses.part_checks()) == 1        # Checks asks it once
 
 
-def test_the_page_has_no_way_to_attach_a_file():
+def test_the_page_has_no_way_to_attach_a_file_or_go_without_one():
     import drawing_editor
     here = os.path.join(os.path.dirname(drawing_editor.__file__), 'static')
     text = ''.join(open(os.path.join(here, n), encoding='utf-8').read() for n in ('index.html', 'editor.js'))
-    assert 'id="vault-shop-choices"' in text and "run('set_shop_files'" in text
-    for gone in ('vault-add-file', 'vault-attach', 'Coming later', 'Add file'):
+    assert 'id="vault-shop-note"' in text
+    for gone in ('vault-shop-choices', 'set_shop_files', 'Not needed', '3MF', 'vault-add-file', 'vault-attach', 'Coming later', 'Add file'):
         assert gone not in text, gone
 
 
-@pytest.mark.parametrize('note, sent_role', [('LASER CUT', 'dxf'), ('MJF', 'print_3mf'), ('CNC MILLED', None)])
+@pytest.mark.parametrize('note, sent_role', [('LASER CUT', 'dxf'), ('MJF', None), ('CNC MILLED', None)])
 def test_save_to_vault_sends_the_file_of_this_read(monkeypatch, tmp_path, note, sent_role):
     from drawing_editor import exports
     ses = _session(monkeypatch, _work(tmp_path), note)
