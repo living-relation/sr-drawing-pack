@@ -12,6 +12,8 @@ from .drawingfile import as_saved
 
 DRAWN = ('bolt_circle', 'flat_item', 'part_dims', 'part_tables', 'weld', 'weld_table', 'weld_key')      # drawn as one: kept as one
 
+ORDER = 'parts list order'      # 'down'; 'up' in a drawing saved before ADR-346, whose list on the title block has its header at the bottom
+
 
 def keep(doc, key, made):
     """What prints for `key`: the saved words while this version still makes `made` as it did at opening, else `made`."""
@@ -78,6 +80,8 @@ def for_file(document):
 def differences(document, saved):
     """{key: [what this version makes, what was saved, True when another version saved it]} where the two differ, for a drawing
     just read with its views."""
+    if any(el.get('type') == 'bom' for s in document.get('sheets') or [] for el in s.get('elements') or []):
+        saved = dict({ORDER: ['up']}, **(saved or {}))
     if not saved:
         return {}
     now = printed(dict(document, words={}))

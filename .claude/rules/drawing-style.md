@@ -95,8 +95,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   one size typed two ways each print their own. An angle prints up to 2 decimals when that is exact, else the nearest whole degree; a bend radius that is not exact 3 places in inches, 2 in mm. SR Drawing adds
   no decimals and no tolerance of its own; the engineer can add zeros to any one size, never take one away or change a digit, and an agent only when
   asked (ADR-326). Only a bend's allowance and deduction, worked out here, get one more. On an inch weldment a weld size, a root gap and a stock size keep 3.
-- An assembly's BOM sits on top of the title block as a parts list (header at the bottom, item 1 above it, growing up) and
-  stops 25 mm under the rev log; the views keep clear of it (ADR-221).
+- An assembly's BOM sits on top of the title block as a parts list (header on top, item 1 under it, `BOM CONTINUED ON SHEET n` under
+  the last row, ADR-346) and stops 25 mm under the rev log; the views keep clear of it (ADR-221).
 - An exploded view has no `EXPLODED VIEW` caption; only a name the engineer typed prints. A long MATERIAL breaks onto two
   lines before it shrinks. Checks lists a flat face with no size and part-drawing text that names a wire or mating part (ADR-222).
 - One dimensioning method per drawing: a part's overall sizes are the far ordinate lines of its Dimensions sheet, not plain

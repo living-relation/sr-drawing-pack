@@ -34,13 +34,14 @@ def _size(geom):
 def update_views(doc, step, workers=None, features=None):
     """Draw every view of `doc` (a DrawingDocument) again from `step`. Returns {'redrawn': [view ids], 'waiting':
     [exploded view ids], 'kept': [...], 'moved': [...], 'lost': [...], 'step_sha256'}."""
+    from .commands import take_new_words
     from .drawingfile import step_fingerprint
     from .engines import display_of, get_engine, small_part_pct
     from .project import is_view_name
     from .section import project_section, section_plane
     from .partpick import balloon_tip, put_back, rejoin
     from .viewsheet import mark_view_stale, register_view_geometry, view_geometry
-    doc.words = {}          # this version's words from here on (savedwords)
+    take_new_words(doc)
     pct = small_part_pct(doc.properties.get('small_part_pct'))
     frames = _frames(doc)
     old_sizes, old_idx = {}, {}
