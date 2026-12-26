@@ -1,6 +1,7 @@
 """Letters cut into a part get no sizes, and what is no letter keeps its own (ADR-341)."""
 import json
 import os
+from types import SimpleNamespace as NS
 
 import pytest
 
@@ -10,11 +11,13 @@ from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder  # noqa: E402
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt  # noqa: E402
 
 import bent_parts as B  # noqa: E402
+import fusion_read  # noqa: E402
 import thread_parts as tp  # noqa: E402
 from sheet2d import letters, partdims  # noqa: E402
 from sheet2d.commands import execute  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
 from sheet2d.tapped import with_threads  # noqa: E402
+from test_tapped_and_hidden import _Coll, _pt, stub  # noqa: E402, F401
 from vieweng.features3d import model_features  # noqa: E402
 from vieweng.holes import step_faces_of  # noqa: E402
 
@@ -76,3 +79,52 @@ def test_the_dimensions_sheet_sizes_the_part_and_not_its_text(tmp_path):
     d = DrawingDocument.from_dict(said)
     assert not partdims.missing_sizes(d)                                            # and Checks asks for none of them
     assert ordinates(json.loads(json.dumps(said))) == after
+
+
+def _face(*box):
+    return NS(boundingBox=NS(minPoint=_pt(*box[:3]), maxPoint=_pt(*box[3:])))
+
+
+def _feature(kind, faces, **more):
+    return NS(objectType='adsk::fusion::' + kind, isSuppressed=False, faces=_Coll(faces), **more)
+
+
+class _Rolled:
+    """An extrude whose profile Fusion gives only with the timeline rolled back."""
+    objectType, isSuppressed = 'adsk::fusion::ExtrudeFeature', False
+
+    def __init__(self, faces):
+        self.faces = _Coll(faces)
+
+    @property
+    def profile(self):
+        raise RuntimeError('roll the timeline back')
+
+
+def _part(extrudes, embosses=(), places=()):
+    """A component with one text, 1 cm up in its sketch: its letters stand from 3,3 to 5,4 cm."""
+    line = NS(evaluator=NS(getParameterExtents=lambda: (True, 0.0, 1.0), getPointAtParameter=lambda t: (True, _pt(3 + 2 * t, 3 + t, 0))))
+    sketch = NS(sketchTexts=_Coll([NS(asCurves=lambda: [line])]), modelToSketchSpace=lambda p: _pt(p.x, p.y, p.z - 1.2))
+    comp = NS(id='c1', bRepBodies=NS(count=1), sketches=_Coll([sketch]), features=NS(extrudeFeatures=_Coll(extrudes), embossFeatures=_Coll(embosses)))
+    if not places:
+        comp.allOccurrences = _Coll()
+        return NS(rootComponent=comp)
+    root = NS(id='r', bRepBodies=NS(count=0), sketches=_Coll(), features=NS(extrudeFeatures=_Coll()))
+    root.allOccurrences = _Coll([NS(component=comp, transform2=NS(asArray=lambda m=m: m)) for m in places])
+    return NS(rootComponent=root)
+
+
+def test_fusion_names_the_faces_of_a_text(stub):  # noqa: F811
+    text, shape = NS(objectType='adsk::fusion::SketchText'), NS(objectType='adsk::fusion::Profile')
+    letter, pocket = _face(3, 3, 1.1, 4, 4, 1.2), _face(3.2, 3.2, 0.5, 3.8, 3.8, 1.2)
+    boxes = [[30, 30, 11, 40, 40, 12]]
+    assert fusion_read.letter_boxes(_part([_feature('ExtrudeFeature', [letter], profile=text), _feature('ExtrudeFeature', [pocket], profile=shape)])) == boxes
+    several = NS(objectType='adsk::core::ObjectCollection', count=2, item=lambda i: text)
+    assert fusion_read.letter_boxes(_part([_feature('ExtrudeFeature', [letter], profile=several)])) == boxes
+    turned = (0, -1, 0, 10, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+    assert fusion_read.letter_boxes(_part([_feature('ExtrudeFeature', [letter], profile=text)], places=[turned])) == [[60, 30, 11, 70, 40, 12]]
+
+
+def test_a_feature_with_no_named_text_counts_by_its_place_on_the_text(stub):  # noqa: F811
+    on, beside = _face(3, 3, 1.1, 4, 4, 1.2), _face(3, 3, 1.1, 7, 4, 1.2)
+    assert fusion_read.letter_boxes(_part([_Rolled([on, beside])], [_feature('EmbossFeature', [on, beside])])) == [[30, 30, 11, 40, 40, 12]] * 2

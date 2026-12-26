@@ -318,6 +318,9 @@ def build_drawing(out_dir, wait=None):
     if occurrences.get('tapped_error'):
         note_problem(out_dir, 'The threads of tapped holes could not be read from Fusion (%s): check every hole callout.'
                      % occurrences['tapped_error'])
+    if part and occurrences.get('letters_error'):
+        note_problem(out_dir, 'Engraved text could not be read from Fusion, so its letters may have sizes on the Dimensions sheet: %s'
+                     % occurrences['letters_error'])
     if part and occurrences.get('typed_error'):
         note_problem(out_dir, 'The decimals typed in Fusion could not be read (%s): check the decimals of every size.'
                      % occurrences['typed_error'])

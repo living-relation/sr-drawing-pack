@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-26 · ADR-341 · letters of a text get no sizes
+- Folder: `2026-12-26-letters/`: `dimensions-sheet.png` (before and after, a made-up plate with PRO 42 engraved, a pocket and four holes).
+- Result: 13 sizes on the strokes of the letters are gone, and the Checks line about their decimals; the pocket and the holes keep theirs. Cloud, not tried in Fusion.
+
 ## 2026-12-25 · ADR-329 · leaders and bend radii on the flat pattern sheet
 - Folder: `2026-12-25-flat-leaders-radii/`: `flat-pattern-sheet.png` (before and after, a made-up bent part with bends of R2.0 and R5.0).
 - Result: no leader over a bend line, words or another leader on seven made-up parts (6 crossed a bend line before); the bend table gives R2.0 and R5.0 with their allowances. Found in work Fusion on 2026-12-25, fixed in the cloud, second look in Fusion to come.
