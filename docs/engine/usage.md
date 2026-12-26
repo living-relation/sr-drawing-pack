@@ -53,10 +53,15 @@ part checked out until you check it in.
 **Fusion holds you to it (ADR-219).** Open and edit any model you like. For a vault model, Fusion's status bar (bottom of the
 window) says how it stands: `PROTECTED` and why, or checked out by you. Only the save is held: saving over a vault model works
 while it is checked out to you. A stopped save says why and offers the ways on: **Save As** (your work becomes a file of your own,
-and the next SR Drawing click gives it its own number), open the part in sparkCAD to check it out and save again, or keep
+and the next SR Drawing click makes a new part of it), open the part in sparkCAD to check it out and save again, or keep
 working. To drop your changes, close the file without saving. Fusion saves an assembly together with the parts changed inside it, so that save is
-stopped while one of those files is someone else's. If only your own parts changed, the message offers to save just those. If you have the first model checked out, SR Drawing asks whether a copy takes its
-place. When sparkCAD cannot be reached, a model you had out in this Fusion session can still be saved; others stay protected.
+stopped while one of those files is someone else's. If only your own parts changed, the message offers to save just those. When sparkCAD cannot be reached, a model you had out in this Fusion session can still be saved; others stay protected.
+
+**A part number belongs to whoever has it checked out (ADR-337).** Without the check-out SR Drawing makes no drawing of a part that is in
+the vault; it says why and opens the part in sparkCAD. With the check-out any file of that part goes on, also a copy. A copy of a part you have not
+checked out becomes a new part: one window shows its number and description from Fusion's properties to confirm or edit, and they go back into those same
+properties. The new part needs its own description. To make a new part from a copy while you have the first part checked out, type another part number in the copy's
+properties in Fusion first, and then its description: until a copy made in Fusion's web panel has its own number, its description is the first part's too.
 
 **The sparkCAD strip (ADR-215).** When a vault model comes to the front, a slim panel named sparkCAD opens on Fusion's right. It
 shows the part's number, rev and state, who has it checked out, its data card, its linked documents, who saved it last, and which
@@ -103,8 +108,8 @@ too (ADR-303). After a model opened the window stays, so the next part can be pi
 
 - **Checked out to you** in sparkCAD first (start a change there if there is none): it opens so you can change it, and Save to
   vault takes it (ADR-202).
-- **Anything else opens view only.** You see the released rev, or the saved work not released yet when you pick that. A yellow
-  bar says which it is, who has it, and what to do. You can change it on screen; Save to vault, Rebuild and a save over the
+- **Anything else opens view only.** You see what every engineer sees: the last checked-in version while the item is under
+  change, else the released rev (ADR-338). A yellow bar says which it is, who has it, and what to do. You can change it on screen; there is no Save to vault, and Rebuild and a save over the
   Fusion file are stopped. Checking it out afterwards does not change that: open it from the vault again. Save as (the drawing)
   and Save As (the model) keep a copy of your own.
 - The model opens at the version the vault's copy was read from. For an item last saved before 2026-12-24 that version is not

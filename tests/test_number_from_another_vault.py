@@ -105,7 +105,7 @@ def test_the_designs_own_note_takes_the_new_number(monkeypatch):
     monkeypatch.setattr(lf, 'components_by_id', lambda d: {'root': d.rootComponent})
     design = Design(OLD + ' LID', 'urn:lid', OLD, vault_file='urn:lid', vault_number=OLD, vault_file_ok='urn:old')
     assert lf.write_numbers(design, {'root': 'PRT-0001'}) == []
-    assert lf.file_note(design) == {'file': 'urn:lid', 'number': 'PRT-0001', 'ok': False, 'replaces': ''}
+    assert lf.file_note(design) == {'file': 'urn:lid', 'number': 'PRT-0001'}
 
 
 class LidSide(Side):
@@ -301,9 +301,8 @@ def test_a_linked_part_is_saved_from_its_own_file_and_never_as_the_assemblys():
 def test_a_number_given_to_another_file_and_not_saved_yet_is_seen_before_the_save():
     design = Design(file='urn:two')
     lock = make(design, {'PRT-0034': {'known': False, 'mine': False, 'fusion_file': 'urn:one'}})
-    lock._yes = lambda _text: pytest.fail('nothing is saved yet, so no file can take its place')
-    lock.sort_out_copy(design)
+    lock.in_the_vault(design)
     assert lf.is_copy(design)               # SR Drawing gives it a number of its own at this click
     first = Design(file='urn:one')
-    make(first, {'PRT-0034': {'known': False, 'mine': False, 'fusion_file': 'urn:one'}}).sort_out_copy(first)
+    make(first, {'PRT-0034': {'known': False, 'mine': False, 'fusion_file': 'urn:one'}}).in_the_vault(first)
     assert not lf.is_copy(first)

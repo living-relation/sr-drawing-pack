@@ -67,7 +67,7 @@ class Side(tdj.Side):
 
 
 class NowACopy(Side):
-    """The same Fusion file after No to "this file takes its place": the item's number is taken off (lifecycle_fusion.as_copy)."""
+    """The same Fusion file once the item is not checked out to the engineer any more (ADR-337): the item's number is taken off (lifecycle_fusion.as_copy)."""
 
     first = 'PRT-0001'
 

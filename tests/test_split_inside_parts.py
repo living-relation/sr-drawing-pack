@@ -353,6 +353,12 @@ def test_the_numbers_are_written_again_until_fusion_leaves_them(tmp_path, monkey
     assert data['number_problems'] == [] and 'SR Drawing: putting the part numbers into the new files' in said
 
 
+def test_a_file_that_has_its_number_is_not_looked_at_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(KeepSide, 'split_keep', lambda self, at: self.calls.append('keep %d' % at) or at == 0 or self.calls.count('keep 1') > 3)
+    side, data, _said = _kept(tmp_path, monkeypatch)
+    assert side.calls.count('keep 0') == 1 and side.calls.count('keep 1') == 4 and data['number_problems'] == []
+
+
 def test_a_number_fusion_never_keeps_or_refuses_is_said_and_the_drawing_is_still_made(tmp_path, monkeypatch):
     _side, data, _said = _kept(tmp_path, monkeypatch, again=99, broken=('PRT-0001 BRACKET',))
     refused, lost = data['number_problems']

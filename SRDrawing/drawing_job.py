@@ -27,7 +27,7 @@ import os
 import time
 
 import sheet_job
-from srdp_lifecycle import existing, flow, materials, naming, part_numbers, preflight, shopfiles, vault_sync
+from srdp_lifecycle import copies, existing, flow, materials, naming, part_numbers, preflight, shopfiles, vault_sync
 from srdp_lifecycle.own_record import WAIT
 from srdp_lifecycle.vault_client import VaultError
 
@@ -87,6 +87,12 @@ def fresh_state():
     return {'phase': 'prepare', 'start': 0}
 
 
+def a_copy(state):
+    """True when the approval window is for a copy of a vault model that is to become a new part (ADR-337). Without a yes there is
+    no drawing."""
+    return any(row.get('copy_of') for row in state.get('rows') or [])
+
+
 def answered(state, answer):
     """The state after the engineer answered 'approve'. answer: {component id: {'description', 'material'}}, or None when
     they said no: the drawing is still made, and its checks say what stops Save to vault."""
@@ -132,6 +138,14 @@ def _written(state, done, problems):
 def _records(side, data):
     """The parts as they stand in Fusion now; a number this vault never gave out still counts as none (ADR-325)."""
     return part_numbers.with_name_fields(part_numbers.without(side.records(), data.get('not_given') or ()))
+
+
+def _not_kept(records, wanted):
+    """What stops Save to vault when Fusion's properties do not read back as they were written (ADR-337). A number that did not
+    stay stops it already (part_numbers.shared_notes). wanted: {part id: description}."""
+    return ['%s: the description in Fusion\'s properties is "%s", not "%s". Type it there, then click SR Drawing again' % (
+        r.get('name') or '', r.get('description') or '', wanted[r['id']])
+        for r in records if r.get('id') in wanted and naming.tidy(r.get('description')) != wanted[r['id']]]
 
 
 def _renumbered(records, numbers):
@@ -221,7 +235,8 @@ def split_stopped(parts, at, why):
 
 def _keep_numbers(state, side):
     """One step of putting each part's number and description into its new file: the next state, or None when all are
-    in. A look goes through every new file and writes what is not there; done after a look that wrote nothing."""
+    in. The first look goes through every new file and writes what is not there; the next ones only through the files that were
+    written in the look before (62 files took 11 minutes with every look at all of them, work Fusion 2026-12-25)."""
     names = side.split_to_keep() if hasattr(side, 'split_to_keep') else []
     keep = dict(state.get('keep') or {'at': 0, 'looks': 0, 'wrote': [], 'from': time.monotonic() + KEEP_WAIT_S})
     problems = list(state.get('problems') or [])
@@ -229,21 +244,22 @@ def _keep_numbers(state, side):
         return None
     if time.monotonic() < keep['from']:
         return dict(state, keep=keep)
-    name = names[keep['at']]
+    todo = keep.get('todo') or list(range(len(names)))
+    name = names[todo[keep['at']]]
     try:
-        if not side.split_keep(keep['at']):
-            keep['wrote'] = keep['wrote'] + [name]
+        if not side.split_keep(todo[keep['at']]):
+            keep['wrote'] = keep['wrote'] + [todo[keep['at']]]
     except Exception as e:  # noqa: BLE001 - said in the editor; the other files still get theirs
         text = ('%s: its new file did not take its part number and description (%s). Type them in that file\'s '
                 'properties in Fusion.' % (name, flow._first_line(e)))
         problems += [] if text in problems else [text]
     keep['at'] += 1
-    if keep['at'] == len(names):
+    if keep['at'] == len(todo):
         looks = keep['looks'] + 1
         if keep['wrote'] and looks >= KEEP_LOOKS:
             problems.append('Fusion kept its own part number in the new file of: %s. Type the right one in that file\'s '
-                            'properties in Fusion.' % ', '.join(keep['wrote']))
-        keep = {'at': 0, 'looks': looks, 'wrote': [], 'from': time.monotonic() + KEEP_AGAIN_S,
+                            'properties in Fusion.' % ', '.join(names[i] for i in keep['wrote']))
+        keep = {'at': 0, 'looks': looks, 'wrote': [], 'todo': keep['wrote'], 'from': time.monotonic() + KEEP_AGAIN_S,
                 'done': not keep['wrote'] or looks >= KEEP_LOOKS}
     return dict(state, keep=keep, problems=problems)
 
@@ -351,6 +367,9 @@ def step(state, work, side, render_mode='Exact Lines'):
                     'parts': [{'id': r['id'], 'name': r.get('name') or r.get('fusion_name') or '', 'solids': r['solids'],
                                'holds': r['holds_parts']} for r in ours]}
         foreign = set()
+        typed = copies.typed_number(read[0], client, design_id) if read else ''
+        if typed:                   # the engineer gave the new part its number in Fusion's properties (ADR-337)
+            read = [dict(read[0], part_number=typed)] + read[1:]
         if client is not None:
             try:
                 foreign = part_numbers.never_given(read, client, existing.numbers(design_id).values())
@@ -364,6 +383,8 @@ def step(state, work, side, render_mode='Exact Lines'):
         numbers = {} if locked else dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))
                                                  for r in read])
+        if records and records[0].get('copy_of'):
+            records = copies.mark(records, vault_sync.told(client)[0])
         said, drives, card_materials = vault_sync.card(client)
         records = vault_sync.mark(records, said, drives)
         changes = vault_sync.material_changes(records, card_materials,
@@ -398,6 +419,7 @@ def step(state, work, side, render_mode='Exact Lines'):
                 return state
             return _written(state, dict(state, start=at + 1), side.rename_part(ids[at], new))
         return {'phase': 'number', 'start': 0, 'numbers': state.get('numbers') or {}, 'problems': problems,
+                'wanted': {cid: new['description'] for cid, new in approved.items()},
                 'materials': state.get('materials') or {}, 'replace': state.get('replace') or [],
                 'cloud_late': state.get('cloud_late', False)}
     if phase == 'number':
@@ -423,6 +445,7 @@ def step(state, work, side, render_mode='Exact Lines'):
         records = vault_sync.mark_materials(records, data.get('vault_materials'))
         data.pop('folder', None)
         flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
+                                   not_kept=_not_kept(records, state.get('wanted') or {}),
                                    number_problems=data['number_problems'] + problems))
         return {'phase': 'split', 'start': 0}
     if phase == 'solids':
