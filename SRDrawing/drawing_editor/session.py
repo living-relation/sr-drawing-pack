@@ -71,7 +71,7 @@ LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 
 NOTHING_NEW = 'Nothing changed in the model.'
 NOT_SHOWN = 'The model changed, but nothing that this drawing shows.'
 TITLE_WORDS = {'pn': 'part number', 'title': 'description', 'material': 'material'}      # the title block's, from the model
-NEW_WORDS = NOTHING_NEW + ' The words are the ones this SR Tools version writes.'
+NEW_WORDS = 'The words are the ones this SR Tools version writes.'
 SKETCH_NEW = 'The "Cut file" sketch changed.'       # the shape did not (ADR-319)
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
@@ -376,7 +376,7 @@ class Session(object):
                 raise
         else:
             self.join = False
-            said = said or [NOTHING_NEW]
+            said = [NOTHING_NEW] + said if said in ([], [NEW_WORDS]) else said      # not when views are drawn again: new sizes may follow
         return ' '.join(said)
 
     @staticmethod

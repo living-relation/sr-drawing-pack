@@ -128,7 +128,7 @@ def test_a_size_that_ran_over_the_border_takes_the_other_side(models, tmp_path, 
 
 def test_what_the_engineer_moved_stays(models, tmp_path, monkeypatch):
     ses, lock = _drawing(models, tmp_path, monkeypatch)
-    ses.command('drag_view', {'id': 'v_trimetric', 'dx': 12, 'dy': -14})
+    ses.command('drag_view', {'id': 'v_trimetric', 'dx': 26, 'dy': -20})
     bid = next(b['id'] for b in ses.doc['sheets'][0]['elements'] if b.get('bom_key') == 'pn:PRT-0001')
     b, (ax, ay) = next(b for b in ses.doc['sheets'][0]['elements'] if b['id'] == bid), _tip(ses, bid)
     ses.command('move_balloon', {'id': bid, 'x': ax + 4.0, 'y': ay - 19.0, 'ax': b['ax'], 'ay': b['ay']})
@@ -223,3 +223,29 @@ def test_a_new_part_has_its_balloon_when_the_page_cannot_plan_the_exploded_view(
     ses.command('explode_plan', {'error': 'no plan'})
     got = _balloons(ses)
     assert set(got) == set(list(NUMBERS.values())[:5]) and all(v[0].startswith('v_') for k, v in got.items() if k in ('PRT-0004', 'PRT-0005'))
+
+
+@pytest.mark.parametrize('dx, dy, most', [(12, -14, (7, 2)), (12, 20, (7, 36)), (40, 0, (0.01, 16)), (0, -60, (19, 25)), (-30, -20, (49, 0.01))])
+def test_a_3d_view_moved_by_hand_goes_to_the_nearest_free_spot_when_it_grew(models, tmp_path, monkeypatch, dx, dy, most):
+    """Work Fusion, 2026-12-26: it got the smaller scale and stayed on the revision table and over the border."""
+    ses, lock = _drawing(models, tmp_path, monkeypatch)
+    ses.command('drag_view', {'id': 'v_trimetric', 'dx': dx, 'dy': dy})
+    at = _middle(ses, 'v_trimetric')
+    _rebuild(ses, lock, models['more'], ALL)
+    now = _middle(ses, 'v_trimetric')
+    assert all(abs(now[k] - at[k]) <= most[k] for k in (0, 1))           # what lies in the way there, no more
+    assert _wrong(ses) == [] and _balloons(ses) == {pn: ['v_trimetric'] for pn in list(NUMBERS.values())[:5]}
+
+
+@pytest.mark.parametrize('kept', [False, True])         # True: a drawing whose sheet has the scale from before written down
+def test_the_scale_box_follows_an_exploded_view_that_got_smaller(models, tmp_path, monkeypatch, kept):
+    """Work Fusion, 2026-12-26: sheet 1 got a smaller scale too, and sheet 2's box kept the scale from before."""
+    from sheet2d.model import sheet_scale
+    ses, lock, view = _exploded(models, tmp_path, monkeypatch)
+    before = links.shown_scales(ses.doc)
+    if kept:
+        ses.doc['sheets'][1]['scale'] = before[view]
+    _rebuild(ses, lock, models['more'], ALL)
+    now, doc = links.shown_scales(ses.doc), DrawingDocument.from_dict(ses.doc)
+    assert now['v_front'] != before['v_front'] and now[view] != before[view]
+    assert [sheet_scale(doc, s) for s in doc.sheets] == [now['v_front'], now[view]]

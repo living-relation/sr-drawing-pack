@@ -1,5 +1,5 @@
 """After a Rebuild of a model that grew (ADR-298): views that ran into each other are laid out again, and a new BOM item gets its
-balloon. What the engineer moved stays: the flat views keep their layout when one of them was moved by hand, a 3D view its middle,
+balloon. What the engineer moved stays: the flat views keep their layout when one of them was moved by hand, a 3D view its middle where it fits there,
 a balloon its distance from its part."""
 import copy
 
@@ -64,6 +64,40 @@ def _clashes(doc, sheet_id, only=None):
     return count
 
 
+def _near(doc, vid, at):
+    """View `vid` with its middle at `at`, or on the free spot nearest to it when a view, a table or the border is in the way there: with
+    room round it for its balloons where the sheet has that. Returns the drawing."""
+    from sheet2d.layoutcheck import caption_box
+    from sheet2d.model import FRAME_MARGIN, _sheet_wh
+    sheet, el = links.find_view(doc, vid)
+    el['x'], el['y'] = round(at[0] - float(el['w']) / 2.0, 4), round(at[1] - float(el['h']) / 2.0, 4)
+    if not _clashes(doc, sheet['id'], vid):
+        return doc
+    drawing = DrawingDocument.from_dict(doc)
+    index, mine = next((i, s) for i, s in enumerate(drawing.sheets) if s.get('id') == sheet['id'])
+    wide, high = _sheet_wh(drawing, mine)
+
+    def boxes(view):
+        x, y = float(view['x']), float(view['y'])
+        return [(x, y, x + float(view['w']), y + float(view['h']))] + [b for b in [caption_box(drawing, mine, view)] if b]
+    own = boxes(el)
+    x0, y0, x1, y1 = min(b[0] for b in own), min(b[1] for b in own), max(b[2] for b in own), max(b[3] for b in own)
+    taken = _blocks(drawing, index, mine) + [b for view in links.views(sheet) if view['id'] != vid and view_geometry(view.get('geom')) is not None
+                                             for b in boxes(view)]
+    for gap in (first_explode.BALLOONS, first_explode.BALLOONS / 2.0, 1.0):
+        lo, hi = FRAME_MARGIN + gap, (wide - FRAME_MARGIN - gap, high - FRAME_MARGIN - gap)
+        shifts = [[0.0, lo - a, end - b] + [q[k] - gap - b for q in taken] + [q[k + 2] + gap - a for q in taken]
+                  for k, a, b, end in ((0, x0, x1, hi[0]), (1, y0, y1, hi[1]))]         # the nearest free spot touches what is in the way
+        free = [(dx, dy) for dx in shifts[0] for dy in shifts[1]
+                if x0 + dx > lo - 1e-6 and y0 + dy > lo - 1e-6 and x1 + dx < hi[0] + 1e-6 and y1 + dy < hi[1] + 1e-6
+                and not any(_on((x0 + dx, y0 + dy, x1 + dx, y1 + dy), q, 1e-6 - gap) for q in taken)]
+        if free:
+            dx, dy = min(free, key=lambda d: d[0] ** 2 + d[1] ** 2)
+            el['x'], el['y'] = round(el['x'] + dx, 4), round(el['y'] + dy, 4)
+            break
+    return doc
+
+
 def sizes_clear(ses, doc):
     """The overall sizes of the first sheet's views that a longer BOM or revision table now covers, or that run over the border now that
     their view moved, on a side that is clear (as on a new drawing), and the program's balloons clear of them. One whose text the engineer moved stays."""
@@ -100,7 +134,7 @@ def _generated(sheet):
 
 def lay_out(doc):
     """Sheets whose generated views now lie on each other, on a table or over the border: laid out again, at a smaller scale only
-    when they no longer fit. A 3D view moved by hand keeps its middle. Returns (drawing, ids of the views laid out)."""
+    when they no longer fit. A 3D view moved by hand keeps its middle, or goes to the nearest free spot. Returns (drawing, ids of the views laid out)."""
     from sheet2d.viewsheet import fit_sheet
     moved = []
     for sheet in list(doc['sheets']):
@@ -118,9 +152,7 @@ def lay_out(doc):
         now = next(s for s in new['sheets'] if s['id'] == sheet['id'])
         for el in mine.values():
             if el.get(BY_HAND):
-                own = links.find_view(new, el['id'])[1]
-                (cx, cy), (x, y) = links.centre(el), links.centre(own)
-                own['x'], own['y'] = round(own['x'] + cx - x, 4), round(own['y'] + cy - y, 4)
+                new = _near(new, el['id'], links.centre(el))
         for el in mine.values():            # a view the engineer added goes along with the one it is lined up with
             was, at = links.centre(el), links.centre(links.find_view(new, el['id'])[1])
             for child in links.children(now, el['id']):

@@ -113,7 +113,7 @@ def test_a_rebuild_is_one_step_to_undo_and_undo_says_the_drawing_is_behind(tmp_p
     assert 'KEEP ME' not in _texts(ses.doc)
 
 
-def test_rebuild_takes_the_words_of_a_newer_version_in_one_step_to_undo(tmp_path):
+def test_rebuild_takes_the_words_of_a_newer_version_in_one_step_to_undo(tmp_path, monkeypatch):
     """ADR-330: a saved drawing keeps its words until the engineer asks for new ones."""
     from sheet2d.savedwords import printed
     ses, _fusion = _open(tmp_path)
@@ -124,6 +124,9 @@ def test_rebuild_takes_the_words_of_a_newer_version_in_one_step_to_undo(tmp_path
     assert 'words' not in ses.doc and 'OLD BLOCK' not in _texts_drawn(ses)
     ses.command('undo')
     assert 'OLD BLOCK' in _texts_drawn(ses)
+    with monkeypatch.context() as m:            # its views are drawn again too: new sizes may follow, so not "Nothing changed"
+        m.setattr(type(ses), 'views_old', lambda self: True)
+        assert ses.command('rebuild')['said'] == 'The words are the ones this SR Tools version writes.'
     ses.doc['words'] = {'tolerances': [now, 'OLD BLOCK', False]}       # the same version, a rounded digit: nothing to say
     assert ses.command('rebuild')['said'] == 'Nothing changed in the model.'
 

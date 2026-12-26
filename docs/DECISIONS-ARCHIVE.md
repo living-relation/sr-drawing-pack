@@ -4566,8 +4566,9 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
   - A model that grew (seen in work Fusion 2026-12-25: two parts added, the views lay on each other, no balloon on the new parts): only where a view now lies on another view, on a
     table or over the border are the sheet's own views laid out again, smaller only when they no longer fit. An exploded view that outgrew its sheet gets the scale and place a new
     one gets; moved by hand, it gets a smaller scale too and stays as near its place as it fits (seen in work Fusion 2026-12-26: it grew over the border and the title block).
-    A scale the engineer gave a view or its sheet stays, and Checks says what no longer fits. An overall size that a longer BOM covers, or that runs over the border after its view moved, goes to the other side. Every new BOM item gets one balloon, on the exploded view when there is one. What the engineer moved stays: a front, top or right view moved by
-    hand keeps all three where they are (Checks says what lies on what), a 3D view keeps its middle, a balloon its distance from its part. A deleted balloon does not come back.
+    A scale the engineer gave an exploded view or its sheet stays, and Checks says what no longer fits. An overall size that a longer BOM covers, or that runs over the border after its view moved, goes to the other side. Every new BOM item gets one balloon, on the exploded view when there is one. What the engineer moved stays: a front, top or right view moved by
+    hand keeps all three where they are (Checks says what lies on what), a 3D view keeps its middle, or goes to the nearest free
+    spot when something is in the way there (seen in work Fusion 2026-12-26: it stayed on the revision table), a balloon its distance from its part. A deleted balloon does not come back.
   - A balloon that was put back on its part after the model changed goes along when its view is dragged (it stayed behind).
   - Only the drawing's own design is read, known by its Fusion file, else by its open document, else by its part number in sparkCAD. A Save As copy is another design. Not open, not in
     front, a command open, or no Fusion: the editor says what to do. What the last read still had to bring in is done anyway.
@@ -4594,6 +4595,7 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
   between two steps is the engineer's. One exception: after the names window Fusion gives the design its new file name a second later, between two steps (every new assembly opened with "The model
   changed", 2026-12-25). While SR Drawing waits for that name, the design's own mark may change; a part's mark may not.
 - After a save that stopped because the model changed, Rebuild never says "Nothing changed in the model": when no view, BOM row or property differs it says that nothing this drawing shows changed.
+  Nor does it say so when it draws the views again: new sizes may follow in the same message.
 - Tests: `tests/test_rebuild.py`, `tests/test_rebuild_fusion.py`, `tests/test_grown.py`.
 - Reopen if: engineers want it to rebuild after each save, or the stamp misses a change in real use.
 
@@ -5332,7 +5334,8 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
   - Any view at another scale prints `SCALE n:n` under it. No view says that it is not to scale.
   - Two exploded views on one sheet stay as large as each fits (ADR-205): the box prints the first one's scale, and the other prints its own. Kept difference: handbuilt-cad gives the install steps on one sheet one
     scale (its own pick). Those show one machine step by step. Here two views on a sheet are two different subassemblies; tried at one scale, the smaller one shrank to a third and its balloons ran together.
-  - A sheet with one view only: that view's scale is the sheet's, for an exploded view and a flat pattern too. Before, only for a front, top or side view (ADR-209).
+  - A sheet with one view only: that view's scale is the sheet's, for an exploded view and a flat pattern too. Before, only for a front, top or side view (ADR-209). A Rebuild that gives
+    the view a smaller scale changes the box with it (seen in work Fusion 2026-12-26: the box kept the scale from before).
   - A sheet with tables only follows sheet 1's scale, also when that changes later (handbuilt-cad's pick).
   - Checks says which view got another scale with the last Rebuild, from what to what, until the engineer gives it another scale or closes the editor.
 - A drawing saved before this keeps what its box printed until Rebuild, Update views or a change of that scale (ADR-330). The box of a sheet with two exploded views then goes from sheet 1's scale to the first view's.

@@ -334,6 +334,10 @@ def finish(doc, vid, parts, near=None):
     if near:
         room += (float(el['w']) / max(u1 - u0, 1e-6),)          # never larger than it was
     el['scale'] = next((name for value, name in STD_SCALES if value <= min(room)), STD_SCALES[-1][1])
+    if sheet.get('scale') and all(v.get('kind') == 'exploded' for v in links.views(sheet)):
+        for v in links.views(sheet):            # the SCALE box goes by the views (ADR-332), not by what the sheet had before
+            v['scale'] = v.get('scale') or sheet['scale']
+        sheet.pop('scale')
     links._resize(doc, sheet, el)
     for at, side, lo, hi, want in (('x', 'w', x0, x1, near and near[0]), ('y', 'h', y0, y1, near and near[1])):
         size = float(el[side])

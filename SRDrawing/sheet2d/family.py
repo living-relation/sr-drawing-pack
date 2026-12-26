@@ -131,13 +131,16 @@ def _follow_scale(doc, vid):
 
 
 def _put_sheet_scale(doc, sheet, text):
-    """This sheet's scale. Sheet 1's is also the drawing's (what a new sheet starts at); the other sheets keep theirs."""
+    """This sheet's scale. Sheet 1's is also the drawing's (what a new sheet starts at); the other sheets keep theirs: written down only
+    where they took it from sheet 1, as one whose views say it goes on following them."""
     if doc.sheets and sheet is doc.sheets[0]:
-        for other in doc.sheets[1:]:
-            if not other.get('scale') and views_on(other):         # a sheet with only tables prints sheet 1's (ADR-332)
-                other['scale'] = sheet_scale(doc, other)
+        others = [(other, sheet_scale(doc, other)) for other in doc.sheets[1:]
+                  if not other.get('scale') and views_on(other)]        # a sheet with only tables prints sheet 1's (ADR-332)
         doc.properties['scale'] = text
         sheet.pop('scale', None)
+        for other, was in others:
+            if sheet_scale(doc, other) != was:
+                other['scale'] = was
     else:
         sheet['scale'] = text
 
