@@ -1316,6 +1316,8 @@ class Session(object):
                 return failed
             got = self.explode.set_plan(a.get('plan'))
             added = first_explode.add(self) if self.explode.planned() else None
+            if not (self.views.updating or self.model_changed() or self.view_only()) and any(row.get(grown.NEW) for row in self.doc['bom']):
+                self.doc, self.dirty = grown.new_balloons(self, copy.deepcopy(self.doc)), True      # only names changed: no view is drawn again
             return dict(got, added=added) if added else got
         if name == 'place_exploded_view':
             made = self._edit(lambda d: self.explode.place(d, a))
