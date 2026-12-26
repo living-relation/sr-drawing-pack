@@ -62,6 +62,8 @@ sparkCAD's own side (what the vault refuses, whoever sends it) is in the IAP rep
 | 4.3 | Take an approved rev off | Refused | `test_same_model_keeps_letter.py::test_remove_rev_takes_the_row_and_its_markers_and_never_an_approved_rev` |
 | 4.4 | The letter after Z | AA | `test_rev_letter_rule.py::test_the_letter_after_z` |
 | 4.5 | A released drawing opened to look at says DRAFT, NOT RELEASED | It says the released rev; the mark is back when it is changed or copied | `test_view_only.py::test_a_released_rev_does_not_say_draft_until_it_is_changed` |
+| 4.6 | A part that is a different part after all keeps the first item's drawing and revision rows | It gets a drawing of its own, and Rebuild never turns the item's into it | `test_existing_drawing.py::test_a_file_that_is_a_different_part_after_all_gets_its_own_drawing`, `test_existing_drawing.py::test_rebuild_in_the_first_items_drawing_never_makes_it_the_new_parts` |
+| 4.7 | The right letter with the wrong reason | A plate that got thicker is "the model", not its thread | `test_drawing_diff.py::test_a_changed_model_is_blamed_on_a_thread_only_when_the_thread_changed`, `test_rev_letter_rule.py::test_a_shape_sparkcad_gives_no_words_for_is_said` |
 
 ## 5. The files of one save come from two models
 | # | Way | What happens | Test |

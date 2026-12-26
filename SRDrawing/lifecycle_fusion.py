@@ -407,6 +407,7 @@ def component_records(design, known=None):
                 rec['from_file'] = raw_file_id(source)      # one number on two files: preflight.clashes (ADR-310)
     if is_copy(design):
         found = as_copy(found, {cid: _numbered(design, comp) for cid, comp, is_linked, _around in parts if not is_linked})
+        found[0].setdefault('copy_of', file_note(design)['number'])     # also when it got its number in SR BOM
     found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'],
                     fusion_file_replaces=file_note(design)['replaces'], **built_as(design),
                     **file_version(design))
