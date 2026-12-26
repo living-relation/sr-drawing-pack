@@ -11,9 +11,10 @@ from srdp_lifecycle.vault_client import HANDOVER_SUFFIX, NotCheckedOut, VaultErr
 class FakeVault(object):
     """A vault stand-in in one folder: state.json (counters, issued numbers) and uploads/."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, given=()):
         self.folder = folder
         self.calls = []
+        self.given = set(given)     # numbers it handed out before the test
 
     def _state_path(self):
         return os.path.join(self.folder, 'state.json')
@@ -32,9 +33,9 @@ class FakeVault(object):
             json.dump(state, f, indent=1)
         os.replace(tmp, self._state_path())
 
-    def reserve(self, kind, count, user):
+    def reserve(self, kind, count, user, files=()):
         _check_request(kind, count)
-        self.calls.append({'kind': kind, 'count': count, 'user': user})
+        self.calls.append(dict({'kind': kind, 'count': count, 'user': user}, **({'files': list(files)} if any(files) else {})))
         state = self._load()
         start = int(state['counters'].get(kind, 0))
         numbers = ['%s-%04d' % (kind, start + i + 1) for i in range(count)]
@@ -57,6 +58,9 @@ class FakeVault(object):
 
     def old_numbers(self):
         return self._load().get('old_numbers', {})
+
+    def issued_numbers(self, numbers):
+        return {n: n in self._load()['issued'] or n in self.given for n in numbers}
 
     def issued(self):
         return dict(self._load()['issued'])

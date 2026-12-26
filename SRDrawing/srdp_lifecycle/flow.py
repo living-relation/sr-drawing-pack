@@ -26,13 +26,14 @@ from . import handover as ho
 from . import checkout, existing, materials, naming, package, part_numbers, preflight, stepcopy, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
+NOT_GIVEN = 'this sparkCAD never gave out %s; '
 LINKED_PROBLEM = 'linked component: open its own design to number it'
 UNSAFE_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 WORK_FILE = 'srdrawing-work.json'
 WORK_VERSION = 1
 
 
-def auto_part_numbers(records, client, user, write_numbers=None, design_id='', used=None):
+def auto_part_numbers(records, client, user, write_numbers=None, design_id='', used=None, foreign=()):
     """Step 2. Take vault numbers for every made component without one. write_numbers puts them into Fusion; without it
     the caller does that later, part by part (drawing_job).
 
@@ -40,14 +41,15 @@ def auto_part_numbers(records, client, user, write_numbers=None, design_id='', u
     reason comes back in 'vault_note', for the editor to show (with any numbers already taken for earlier kinds,
     refusal_note). Linked components use up no number. A part of the Fusion file `design_id` that was given a number
     before gets the same one again, whether or not the design was saved with it (ADR-207). An old number in a part's
-    name is told to the vault as that part's old number (ADR-217)."""
+    name is told to the vault as that part's old number (ADR-217). foreign: numbers this vault never gave out (ADR-325)."""
     rows = part_numbers.plan(records)
-    problems = [(r['name'], LINKED_PROBLEM) for r in rows if r.get('is_linked')]
+    problems = [(r['name'], (NOT_GIVEN % r['not_given'] if r.get('not_given') else '') + LINKED_PROBLEM)
+                for r in rows if r.get('is_linked')]
     rows = [r for r in rows if not r.get('is_linked')]
     if not rows:
         return {'numbers': {}, 'problems': problems, 'vault_note': ''}
     in_use = {r.get('part_number') for r in records}
-    given = existing.numbers(design_id)
+    given = {cid: n for cid, n in existing.numbers(design_id).items() if n not in foreign}
     numbers = {r['id']: given[r['id']] for r in rows
                if part_numbers.kind_of_number(given.get(r['id'])) == r['kind'] and given[r['id']] not in in_use}
     named = rows
@@ -377,7 +379,15 @@ def vault_blockers(work):
          for r in materials.missing(records)] + \
         ['%s: %s' % note for note in part_numbers.shared_notes(records)] + \
         ['%s: %s' % (number, text) for number, text, level in preflight.clashes(records) if level == preflight.BLOCK] + \
-        f3d_blockers(work)
+        f3d_blockers(work) + no_file_blockers(records)
+
+
+def no_file_blockers(records):
+    """A numbered design whose file Fusion's cloud did not know yet when it was read: sparkCAD must know which file a
+    number belongs to (ADR-325)."""
+    late = [r for r in records[:1] if r.get('fusion_file') == '' and part_numbers.is_vault_number(r.get('part_number'))]
+    return ['Fusion was still saving this design in its cloud when it was read. Click SR Drawing again, then Save to vault'
+            for _r in late]
 
 
 def f3d_blockers(work):
@@ -441,6 +451,7 @@ def handover_record(work, finished=True):
                     facts=_model_facts(work))
 
 
+THE_YES = ('fusion_file_confirmed', 'fusion_file_replaces')     # "this file takes its place": good for one save (ADR-325)
 def _model_facts(work):
     try:
         with open(os.path.join(work['folder'], 'occurrences.json'), encoding='utf-8') as f:
@@ -449,7 +460,7 @@ def _model_facts(work):
         return {}
 
 
-VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map', 'letter_reason', 'letter_words')   # what each save writes again
+VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map', 'letter_reason', 'letter_words') + THE_YES   # what each save writes again
 OPEN_ROOT = 'vault-work'
 VIEW_ONLY = 'view_only'         # a drawing's property: opened without a check-out, so it never goes to the vault (ADR-303)
 
@@ -578,6 +589,9 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         result = client.upload(folder, final)
     except VaultUnavailable as e:
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
+    for key in THE_YES:
+        for rec in (work.get('records') or [])[:1]:
+            rec.pop(key, None)
     message = '%s is saved as work in progress.' % final['part_number']
     if result.get('kept_out'):
         message += ' It stays checked out to you.'

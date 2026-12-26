@@ -52,8 +52,9 @@ LEVELS = ('engineer', 'readonly', 'none')
 RENEW_LEFT_S = 60                       # a session is renewed when less than this is left (they last an hour)
 LOGIN_REFUSED = (400, 401, 403, 422)    # the platform's "no" to a login or a renewal
 # The sparkCAD migration that adds each add-in call, named when the vault answers 404 for it.
-MIGRATION_OF = {'scad_addin_view': '0297', 'scad_checkout_state': '0248', 'scad_start_change': '0204', 'scad_checkout': '0204', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
+MIGRATION_OF = {'scad_addin_numbers': '0312', 'scad_addin_view': '0297', 'scad_checkout_state': '0248', 'scad_start_change': '0204', 'scad_checkout': '0204', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
                 'scad_checkin': '0211', 'scad_part_types': '0211', 'scad_reserve_numbers': '0211'}
+NUMBERS_MAX = 500                       # scad_addin_numbers takes this many at a time
 RESERVE_MAX = 50                        # scad_reserve_numbers takes 1 to 50 at a time
 CHECKIN_COMMENT = 'Saved from SR Drawing'
 STRIP_COMMENT = 'Started from Fusion'              # the reason noted for a change started in the strip (ADR-220)
@@ -481,12 +482,22 @@ class HttpVault(object):
                               % (APP_KEY, urllib.parse.quote(uid)))
         return 'readonly' if isinstance(rows, list) and rows else 'none'
 
-    def reserve(self, kind, count, user):
-        """`count` new numbers of `kind`, taken by the signed-in engineer (the vault records who, not `user`)."""
+    def reserve(self, kind, count, user, files=()):
+        """`count` new numbers of `kind`, taken by the signed-in engineer (the vault records who, not `user`). files: the Fusion
+        file each one is for, None where the part has no file of its own yet; the vault then refuses it to any other file
+        (ADR-325). A vault that cannot take them gives the numbers without."""
         _check_request(kind, count)
         out = []
         while len(out) < count:
-            answer = self._rpc('scad_reserve_numbers', {'p_kind': kind, 'p_count': min(RESERVE_MAX, count - len(out))})
+            ask = {'p_kind': kind, 'p_count': min(RESERVE_MAX, count - len(out))}
+            named = list(files or ())[len(out):len(out) + ask['p_count']]
+            try:
+                answer = self._rpc('scad_reserve_numbers', dict(ask, p_fusion_files=named) if any(named) else ask)
+            except VaultUnavailable as e:
+                if not any(named) or 'has no scad_reserve_numbers call' not in str(e):
+                    raise
+                files = ()
+                continue
             if not isinstance(answer, list) or not answer:
                 raise _odd_answer('no number list')
             for n in answer:
@@ -494,6 +505,20 @@ class HttpVault(object):
                     raise VaultError('asked the vault for %s numbers and it answered with %r' % (kind, n))
             out += answer
         return out
+
+    def issued_numbers(self, numbers):
+        """{number: True when this vault ever handed it out, also when it was never saved or is obsolete} for every number
+        asked (IAP scad_addin_numbers, ADR-325). Raises when even one is not clearly answered: "never handed out" must not
+        be a guess. Reads only."""
+        numbers, out = list(dict.fromkeys(numbers)), {}
+        for i in range(0, len(numbers), NUMBERS_MAX):
+            answer = self._rpc('scad_addin_numbers', {'p_numbers': numbers[i:i + NUMBERS_MAX]})
+            for row in answer if isinstance(answer, list) else []:
+                if isinstance(row, dict) and isinstance(row.get('issued'), bool):
+                    out[row.get('asked')] = row['issued']
+        if any(n not in out for n in numbers):
+            raise _odd_answer('no word on some part numbers')
+        return {n: out[n] for n in numbers}
 
     def part_types(self):
         """sparkCAD's Part type list (Q6a; IAP scad_part_types): [{key, label, kinds, files, active}, ...]."""

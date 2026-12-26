@@ -143,12 +143,61 @@ def with_name_fields(records):
             rec['name_rev'] = parsed['rev']
             number = (rec.get('part_number') or '').strip()
             ours = is_vault_number(parsed['pn']) and not is_vault_number(number)       # the name keeps it when Fusion lost it
-            if is_blank(number, rec.get('name')) or ours or (number == parsed['pn'] and not is_vault_number(number)):
+            if parsed['pn'] == rec.get('not_given'):
+                pass            # another vault's number in the name (ADR-325)
+            elif is_blank(number, rec.get('name')) or ours or (number == parsed['pn'] and not is_vault_number(number)):
                 rec['part_number'] = parsed['pn']
                 rec['number_from_name'] = True
             if not (rec.get('description') or '').strip() and parsed['desc']:
                 rec['description'] = parsed['desc']
                 rec['description_from_name'] = True         # the property itself is still blank (ADR-296)
+        out.append(rec)
+    return out
+
+
+def our_numbers(rec):
+    """The numbers in the vault's format that a part carries: the one it goes by, then what Fusion shows and what stands in
+    its name."""
+    named = with_name_fields([rec])[0]
+    found = [named.get('part_number'), rec.get('part_number'), rec.get('fusion_number'),
+             (parse_name(rec.get('name')) or {}).get('pn')]
+    return list(dict.fromkeys(n for n in ((f or '').strip() for f in found) if is_vault_number(n)))
+
+
+def never_given(records, client, kept=()):
+    """The numbers of these parts, and of `kept`, that this vault never handed out: they come from another vault, such as
+    the test one (ADR-325). Raises VaultError when the vault gives no clear answer, and when a part goes by such a number
+    while another number on it is a real one: which of the two is right is for the engineer to say."""
+    carried = [(rec, our_numbers(rec)) for rec in records]
+    asked = list(dict.fromkeys([n for _rec, numbers in carried for n in numbers] + [n for n in kept if is_vault_number(n)]))
+    if not asked:
+        return set()
+    issued = client.issued_numbers(asked)
+    for rec, numbers in carried:
+        real = [n for n in numbers if issued[n]]
+        if real and not issued[numbers[0]] and not (rec.get('number_typed') and real == [rec.get('fusion_number')]):
+            raise VaultError('%s goes by %s, which this sparkCAD never gave out, but it also carries %s, which it did. Put '
+                             'the right number in its Part Number and its file name' % (rec.get('name'), numbers[0], real[0]))
+    return {n for n in asked if not issued[n]}
+
+
+def without(records, foreign):
+    """The records with every number in `foreign` taken off, so the part counts as having none (ADR-325). 'not_given' keeps
+    the number, so that the one in its name does not come back. When only the design's own note has such a number and Fusion
+    shows a real one that no other file shares, the note is old: the part goes by Fusion's number ('old_note'), and
+    lost_numbers has it noted."""
+    out = []
+    for rec in records:
+        numbers = our_numbers(rec)
+        shown = rec.get('fusion_number')
+        if numbers and numbers[0] in foreign and rec.get('number_typed') and is_vault_number(shown) and shown not in foreign:
+            rec = dict(rec, part_number=shown, old_note=True)
+            for key in ('fusion_number', 'number_typed'):
+                rec.pop(key)
+        elif numbers and numbers[0] in foreign:
+            rec = dict(rec, part_number='', not_given=numbers[0],
+                       kind_override=rec.get('kind_override') or kind_of_number(numbers[0]))
+            rec.pop('fusion_number', None)
         out.append(rec)
     return out
 
@@ -162,6 +211,7 @@ def lost_numbers(records):
             and (rec.get('part_number') or '').strip() != named['part_number']}
     lost.update((rec['id'], rec['part_number']) for rec in records if 'fusion_number' in rec and not rec.get('is_linked')
                 and is_blank(rec['fusion_number'], rec.get('fusion_name') or rec.get('name')))
+    lost.update((rec['id'], rec['part_number']) for rec in records if rec.get('old_note') and not rec.get('is_linked'))
     return lost
 
 
@@ -302,7 +352,13 @@ def plan(records):
 SKIP_LIMIT = 60     # numbers of one kind passed over in one click; the longest run in the hub was 18 (2026-12-24)
 
 
-def _free(numbers, kind, client, user, used):
+def _reserve(client, kind, user, files):
+    """One number for each of `files`: the Fusion file it is for, None for a part with no file of its own yet (ADR-325)."""
+    more = (files,) if any(files) else ()
+    return list(client.reserve(kind, len(files), user, *more) or [])
+
+
+def _free(numbers, kind, client, user, used, files):
     """The numbers, with each one that a file in the Fusion hub has already replaced by the next one the vault gives: Fusion
     would tie the two files together (ADR-322). A number passed over stays unused."""
     skipped = 0
@@ -313,7 +369,7 @@ def _free(numbers, kind, client, user, used):
         skipped += len(taken)
         if skipped > SKIP_LIMIT:
             raise VaultError('the next %d %s numbers are all in use in Fusion already' % (skipped, kind))
-        more = list(client.reserve(kind, len(taken), user) or [])
+        more = _reserve(client, kind, user, [files[i] for i in taken])
         if len(more) != len(taken):
             raise VaultError('vault gave %d %s numbers for %d components' % (len(more), kind, len(taken)))
         for i, n in zip(taken, more):
@@ -334,13 +390,14 @@ def request_numbers(rows, client, user, used=None):
             raise VaultUnavailable('no vault is set up; the drawing stays DRAFT with no number')
         by_kind = {}
         for row in rows:
-            by_kind.setdefault(row['kind'], []).append(row['id'])
+            by_kind.setdefault(row['kind'], []).append((row['id'], row.get('fusion_file') or None))
         seen = set()
-        for kind, ids in by_kind.items():                   # first-seen order, so the tree order is kept
-            numbers = list(client.reserve(kind, len(ids), user) or [])
+        for kind, asked in by_kind.items():                 # first-seen order, so the tree order is kept
+            ids, files = [cid for cid, _file in asked], [name for _cid, name in asked]
+            numbers = _reserve(client, kind, user, files)
             if len(numbers) != len(ids):
                 raise VaultError('vault gave %d %s numbers for %d components' % (len(numbers), kind, len(ids)))
-            for number in _free(numbers, kind, client, user, used):
+            for number in _free(numbers, kind, client, user, used, files):
                 if kind_of_number(number) != kind:
                     raise VaultError('vault gave %r for a %s component' % (number, kind))
                 if number in seen:

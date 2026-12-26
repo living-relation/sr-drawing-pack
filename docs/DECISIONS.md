@@ -3214,7 +3214,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-178: New rev asks sparkCAD whether the last rev was approved (2026-12-22, Claude Code, pick made overnight at Daniel's word; completes ADR-148)
 
-- Where: `srdp_lifecycle/vault_client.py` `release_dates`, `drawing_editor/session.py` `_take_approvals`, `static/editor.js`.
+- Where: `srdp_lifecycle/vault_client.py` `release_dates`, `drawing_editor/session.py` `take_approvals`, `static/editor.js`.
 - Context: approval happens in sparkCAD, so the engineer's drawing never heard of it. Its newest rev stayed a draft, New
   rev was greyed out, and Rev B could never be started from the drawing that made Rev A.
 - Decision: clicking **New rev** asks sparkCAD, with the editor's own sign-in, which revs it has released. Each waiting
@@ -5206,6 +5206,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Save to vault stops, not warns, when the design changed since the read, when it was changed during the read, when an undo went back before the last Rebuild, when nobody can say which model the
     views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
 - How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed. Another description leaves that id as it was (seen in work Fusion 2026-12-25), so every part number and description go into the stamp too.
+  They are its second half, as SR Drawing read or wrote them, and are not watched during the read: Fusion loads them all again some time after the file got its new name, and the first save of every new
+  assembly said "The model changed" (2026-12-25). A number Fusion filled in itself counts as none. A big assembly's are looked at in slices of a few seconds, so Save to vault never finds Fusion busy with it.
+  Save to vault says whether the model changed or only a part number or a description.
   - A question in Fusion stops SR Tools too, so no answer comes. The editor then says to look in Fusion and goes on waiting; it says that
     Fusion is not open only when nobody listens (2026-12-25). One question then waits for the answer, for as long as the box is open. Asking anew every few
     seconds filled the line, Windows refused the next one, and the editor gave up after 40 seconds (seen in work Fusion 2026-12-25).
@@ -5484,9 +5487,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - The stamp map also gives the DATE box, and the DRAWN BY box so sparkCAD can see that it is filled. An older map has neither; sparkCAD asks for a new save then.
   - Save to vault always starts the Rev A row when the rev log has none, signs DRAWN BY with who saves when it is blank, and stops when it does not know the initials.
   - Save to vault first asks sparkCAD for approvals, so a drawing-only release (A.01) keeps Rev A's own date in its row.
+  - So does everything else that shows or goes by the open rev: opening a drawing, a click on SR Drawing, a sign-in, Rebuild and New rev. A released rev never says "(draft)" nor has a Remove button
+    (seen in work Fusion 2026-12-25: Checks advised to remove a rev that was just released). The approval is no step to undo and nothing to save.
 - Rejected: a second box for the drawn date (Daniel: not needed).
 - Order: sparkCAD must stamp DATE before drawings from this version are approved for real; its change goes in the vault's own repo.
-- Tests: `tests/test_first_rev.py`, `tests/test_title_block_signoff.py`, `tests/test_stamp_map.py`, `tests/test_drawing_job.py`.
+- Tests: `tests/test_new_rev_after_approval.py`, `tests/test_first_rev.py`, `tests/test_title_block_signoff.py`, `tests/test_stamp_map.py`, `tests/test_drawing_job.py`.
 - Reopen if: an approved PDF shows an empty box.
 
 ## ADR-307: A maker's number typed on the drawing goes in the hand-over record too (2026-12-24, Claude Code; adds to ADR-134, ADR-232)
@@ -5601,6 +5606,31 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: Fusion's own "Remove from shared part number" by script, which can act on the first file instead of the copy.
 - Tests: `tests/test_own_record.py`.
 - Reopen if: Autodesk gives every copied file a record of its own.
+
+## ADR-325: A part number this vault never gave out counts as none (2026-12-24, Claude Code; the coordinator's pick; continues ADR-207, ADR-210, ADR-322)
+- Context: test designs keep the numbers of the test vault, in Fusion, in the design's own note and in the file name. The live vault
+  starts its own count and would refuse to save them, and SR Drawing took any number that looks like ours as a real one.
+- Decision:
+  - At an SR Drawing click the vault is asked which of the design's numbers it ever gave out, saved or not (IAP step 0312). A number it never gave out
+    counts as none: a part in this file gets a new one, and its Fusion number, the design's note and the file name follow. The drawing checks say so.
+  - Only a clear answer counts. With no connection, no sign-in, an odd answer or a vault without the call, no number is taken or
+    written and the drawing checks say why. A real part must never get a second number.
+  - A linked part is not renumbered here: it is named, and Save to vault stops until it is numbered in its own design.
+  - A part that goes by such a number and also carries a real one (its Fusion number and its file name differ) stops the numbering:
+    the engineer says which is right.
+  - A number asked for the design itself is reserved for its Fusion file; one for a part inside the file is not, as that part gets a file of its own later.
+  - Every save sends the id of the file the drawing was made from. A linked part is numbered and saved from its own file, so its id is that file's
+    and never the assembly's, also while the assembly is open beside it.
+  - "This file takes its place" is noted with the file it was said about, and that file goes along with the save. That Yes is good for
+    one save. As long as the vault has another file than the open one, every SR Drawing click asks again: after a roll back it is an older file.
+  - The first save of a design can still be on its way to Fusion's cloud: SR Drawing waits up to 45 s for its id, and Save to vault stops without it.
+  - Update 2026-12-25 (seen in work Fusion): a save before the first click had noted the old number in the design, and the approved new name did not
+    replace that note, so the second click wanted the old number back. The new number now replaces the note in both ways of writing it. A design that
+    still has such a note goes by the real number Fusion shows, when no other file shares it. A real number in the note still wins (ADR-210).
+- Needs vault step 0312: on a vault without it every click on a numbered design takes no number. The test server has it since 2026-12-25; the live one gets it before the add-in is used there.
+- Rejected: taking every number that was not saved yet as free, because a colleague may have just been given it.
+- Tests: `tests/test_number_from_another_vault.py`, `tests/test_vault_lock.py`.
+- Reopen if: a second live vault is set up.
 
 ## ADR-316: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
 - Context: Daniel, on the welded frame of a real machine: "Parts of each tube leg and member need own part files". A leg there had a
