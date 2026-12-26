@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 0074822
-Updated: 2026-12-26 -- Claude Code: SR Tools release 2 is out (vault and shop files, one rev, view only, HB rules); the decisions file is split into a short list and an archive (321); the owner's vault rules are written down (334)
+Last_Verified_SHA: ef44b8a
+Updated: 2026-12-26 -- Claude Code: SR Tools release 2 is out (vault and shop files, one rev, view only, HB rules); the decisions file is split into a short list and an archive (321); the owner's vault rules are written down (334); an angled-face view with holes on its edge, placed balloons (340)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -19,12 +19,12 @@ Updated: 2026-12-26 -- Claude Code: SR Tools release 2 is out (vault and shop fi
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Three things SR Drawing does that the owner's rules of 2026-12-25 don't allow (ADR-334, BACKLOG 2026-12-26): a 3MF for a printed part, a shop file that turns into "Not needed", the released rev offered for an item under change. Then the pull requests still open after release 2.
+- [NEXT] Release 3, one pull request after another: ADR-330, HB's 331, 332, 333 and 336, and what the owner's rules of 2026-12-25 change (ADR-334): shop files (335), copies (337), the version that opens (338). Then a look in work Fusion.
 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-334 (the owner's vault rules), ADR-321 (short list and archive), ADR-329 (flat pattern leaders and radii)
+- Latest_ADR: ADR-340 (holes on an angled face's edge, placed balloons), ADR-334 (the owner's vault rules), ADR-321 (short list and archive)
 - Last_Cleanup: 2026-12-26 @ 0074822 (AGENTS, rules, SPEC, BACKLOG, DECISIONS); workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use).
 - Question_Counter: Y8

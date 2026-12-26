@@ -326,7 +326,7 @@ def test_a_copy_numbered_in_sr_bom_is_settled_by_the_next_click(pair, monkeypatc
     copy.rootComponent.partNumber = 'ASY-0007'
     lf.note_numbered(copy, copy.rootComponent, 'ASY-0007')
     top = lf.component_records(copy)[0]
-    assert top['part_number'] == 'ASY-0007' and top['numbered_here'] and lf.is_copy(copy)
+    assert top['part_number'] == 'ASY-0007' and top['numbered_here'] and lf.is_copy(copy) and top['copy_of'] == 'ASY-0001'
     lf.settle(copy)
     assert not lf.is_copy(copy) and lf.file_note(copy)['number'] == 'ASY-0007'
     side = Side(tmp_path, client=FakeVault(str(tmp_path / 'v')))

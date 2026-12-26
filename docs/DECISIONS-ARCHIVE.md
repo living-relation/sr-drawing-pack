@@ -4565,7 +4565,7 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
     Places, scales, notes, balloons, typed tolerances and typed maker's numbers stay.
   - A model that grew (seen in work Fusion 2026-12-25: two parts added, the views lay on each other, no balloon on the new parts): only where a view now lies on another view, on a
     table or over the border are the sheet's own views laid out again, smaller only when they no longer fit. An exploded view that outgrew its sheet gets the scale and place a new
-    one gets. An overall size that a longer BOM covers goes to the other side. Every new BOM item gets one balloon, on the exploded view when there is one. What the engineer moved stays: a front, top or right view moved by
+    one gets. An overall size that a longer BOM covers, or that runs over the border after its view moved, goes to the other side. Every new BOM item gets one balloon, on the exploded view when there is one. What the engineer moved stays: a front, top or right view moved by
     hand keeps all three where they are (Checks says what lies on what), a 3D view keeps its middle, a balloon its distance from its part. A deleted balloon does not come back.
   - A balloon that was put back on its part after the model changed goes along when its view is dragged (it stayed behind).
   - Only the drawing's own design is read, known by its Fusion file, else by its open document, else by its part number in sparkCAD. A Save As copy is another design. Not open, not in
@@ -4985,6 +4985,10 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
   - Update 2026-12-25 (seen in work Fusion): a save before the first click had noted the old number in the design, and the approved new name did not
     replace that note, so the second click wanted the old number back. The new number now replaces the note in both ways of writing it. A design that
     still has such a note goes by the real number Fusion shows, when no other file shares it. A real number in the note still wins (ADR-210).
+  - Update 2026-12-25 (seen in work Fusion): Yes at one click, a save, then No at the next. The new part got its own number, but took over the first item's drawing with its
+    revision rows. After a No the item keeps its drawing and this file gets a new one. Rebuild in the item's open drawing stops and says so. A number from another
+    vault that is replaced is still the same part, so its drawing goes on.
+  - Update 2026-12-25: when sparkCAD has another file for the design's number, the design is a copy and gets its own number; the drawing checks now say so, once for the design.
 - Needs vault step 0312: on a vault without it every click on a numbered design takes no number. The test server has it since 2026-12-25; the live one gets it before the add-in is used there.
 - Rejected: taking every number that was not saved yet as free, because a colleague may have just been given it.
 - Tests: `tests/test_number_from_another_vault.py`, `tests/test_vault_lock.py`.
@@ -5069,6 +5073,8 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
   - **A save without the needed letter stops**, and so does one with a letter nothing asks for.
   - Every PDF says in its document info which STEP file it was made from, so no older PDF passes for the drawing of a newer model.
   - Outside threads are read from Fusion and go in the record. No view shows them, so Checks asks for a note until the drawing gives the thread.
+- What the line in Checks and the approver read (work Fusion, 2026-12-25; the letters were right): a changed shape is "the model", also when sparkCAD gives no words for it. A thread is named beside it only when its
+  size, class, hand or own length changed, not when its hole moved or got deeper with the model. A typed weld process or quality is "a weld", not "a note".
 - The list of every way tried, with its test: `docs/engine/one-rev-test-list.md`. sparkCAD refuses the same things by itself, whoever sends them.
 - Rejected: a warning instead of a stop (Daniel: "impossible"); asking the engineer to pick the reason (a compare can't forget); the question "Did the finish change?" (it missed a changed tolerance).
 - Limits: what words mean, only the engineer knows; the approver is the second pair of eyes. Any color or name changed in the model counts as physical, since it can't be told apart safely.

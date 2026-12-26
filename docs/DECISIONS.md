@@ -88,7 +88,7 @@ The decisions below this list are in full because no test holds them yet, or bec
   ADR-132, ADR-212.
 - ADR-129: The 3D explode window edits an exploded view's steps in the drawing editor. Changed in part by ADR-136.
 - ADR-131: Hide/show and named explode states live in the editor first; every part in every view links to its BOM row. Changed in
-  part by ADR-188.
+  part by ADR-188, ADR-340.
 - ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD.
 - ADR-134: Every BOM cell is locked to the part files except MFR P/N; a model change refreshes the BOM. Changed in part by
   ADR-227.
@@ -236,7 +236,8 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-260: The file's own description and material win, and the F3D always goes with the STEP.
 - ADR-261: One shop file of a kind per item. Changed in part by ADR-311.
 - ADR-262: The program that wrote a STEP file is not a maker's number.
-- ADR-263: Checks looks at drafting practice, callouts stand beside the part, stainless by default. Changed in part by ADR-302.
+- ADR-263: Checks looks at drafting practice, callouts stand beside the part, stainless by default. Changed in part by ADR-302,
+  ADR-340.
 - ADR-264: A drawing made by an older version says so and offers Update views. Changed in part by ADR-298.
 - ADR-265: Round edges at a slant are smooth, closed and at their true size.
 - ADR-266: A slanted bend line on sheet metal is placed by both of its ends. Changed in part by ADR-268, ADR-270, ADR-272,
@@ -313,7 +314,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-325: A part number this vault never gave out counts as none; every vault needs step 0312 before the add-in is used with it.
 - ADR-326: The engineer can add zeros to any one size, and only zeros.
 - ADR-327: A bend's inside radius prints once, in the note.
-- ADR-328: A view square to an angled face stays whole and readable after a change.
+- ADR-328: A view square to an angled face stays whole and readable after a change. Changed in part by ADR-340.
 - ADR-329: On the flat pattern, leaders keep off bend lines and each bend has its own radius.
 
 ### Replaced or finished: kept as history
@@ -1018,24 +1019,30 @@ ADR-311; ADR-211 by ADR-213.
     - Under change, write access (every engineer): the last checked-in version and no other, so they can work together before approval and approve what they see. They also see that it is under change and who has it checked out.
     - Checked out: only the person who has it sees their edits since the check-out; these are on their PC until they check in. Quick check-in puts them in the vault and keeps the check-out.
     - Nothing is "waiting" before it is submitted.
-  - **No change without the check-out.** The file, the data card, a tag, anything about the item: only the person who has it checked out can change it.
+  - **sparkCAD is the viewer, SR Tools the editor.** "Sr tools shouldn't allow any avenues for viewing files outside of what the vault already allows." sparkCAD decides which version opens; SR Tools offers no choice of its own.
+  - **No change without the check-out.** The file, the data card, a tag, anything about the item: only the person who has it checked out can change it. Opened without it, or opened and not edited, nothing is offered for the vault.
+  - **Submit.** Only the person who submitted can cancel the request; every other approver approves or rejects.
+  - **Delete before the first approval.** A new listing or file can be deleted by the person who created it or a dev admin, checked in or out. After one approval never again: then it is only marked obsolete.
   - **Old revs are out of reach.** "old revs shouldn't be reached by anybody unless it gets roll back". Open from vault never offers one.
   - **Every file of a part has the same rev.** When the model changes, all of its files are made again; a part whose files have different revs can't be approved.
   - **A part's list of required files is fixed**, and nothing is approved while one is missing. A part that is to be made another way (printed, then machined) is a new part with a new number, not a new rev. So "it needed a DXF and now it doesn't"
     never happens; build nothing for it.
   - **No 3MF is made from the model:** one 3MF holds all parts of a batch and changes with every batch, so it can't be controlled.
-  - **A copy is a new file.** Saved to the vault it gets its own number and never the first one's data (as ADR-203 and ADR-322 do).
+  - **A copy that still has a vault part number can't be saved to the vault** ("simply because it's the same part number"), unless that person has the item checked out: then it is a normal save. A new part made from an old one has a
+    changed model, a new number and a new description. An unchanged model never gets a second number.
+  - **Every Save to vault shows the number and description to confirm.** Model, drawing and every required file carry the same number and description, or nothing is saved.
   - **A file keeps its type.** What the vault hands out is the file that went in, in its own type. A converted copy is only for looking at in the vault. A file name holds the number, the description and maybe the rev, no other words.
   - **"everything requires a model and a drawing at the very least".** The only exception is a customer's drawing added with Add new design in sparkCAD.
   - **Every part starts at Rev A.** A new part with an old drawing at Rev C never happens, so there is no setting for a first rev.
   - **A bought part** needs its own model in the Fusion hub, not in the vault. An SR Fastener needs neither: it is a parts-list row.
   - **Words:** "There's no such thing as slanted holes": it is the face that is angled (ADR-305). Older entries still say slanted; new text and screens don't.
-- Not built yet (BACKLOG 2026-12-26): SR Drawing still writes a 3MF for a printed part (ADR-311), a part can go from a shop file to "Not needed", and Open from vault still lets an engineer pick the released rev of an item under change (ADR-303).
+- How SR Tools does it: shop files ADR-335, copies and the confirmation ADR-337, the version Open from vault opens ADR-338. Until those are in: SR Drawing still writes a 3MF for a printed part and offers "Not needed" (ADR-311), asks whether a copy
+  takes the first file's place (ADR-203, ADR-322, ADR-325), and lets an engineer pick the released rev of an item under change (ADR-303).
 - Shop files: where ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-127 or ADR-151 names sliced, nested, G-code or NC files as something the vault takes, ADR-311 counts.
 - Rejected: leaving them in the notes (the repo is where rules live).
 - Reopen if: the owner changes one of them.
 
-## ADR-340: What the look after release 2 found: holes on the edge of an angled face, a placed balloon after a Rebuild, text over text on assemblies (2026-12-25, coordinator and go-live look; adds to ADR-131, ADR-263, ADR-328)
+## ADR-340: What the look after release 2 found: holes on the edge of an angled face, a placed balloon after a Rebuild, text over text on assemblies (2026-12-25, coordinator and go-live look; changes ADR-131, ADR-263, ADR-328)
 - Context: three made-up parts in work Fusion. With the holes right on the top edge of a 30 degree face, VIEW A had a scrap of its outline, no hole places, no angle, and Checks was empty. From 35 to 33 degrees the
   angle went and none came. From 35 to 25 degrees `HOLE 38.00` ran into the words VIEW A.
 - Decision, the view square to an angled face (ADR-328):
