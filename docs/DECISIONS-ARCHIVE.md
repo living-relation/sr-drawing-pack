@@ -5207,3 +5207,76 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
 - Rejected: deleting old entries (the reason why is needed when a rule changes); cutting entries shorter (words of the owner would get lost).
 - Tests: `tests/test_decision_list.py`.
 - Reopen if: an agent breaks a rule because its line said too little. Then the line gets clearer, or the entry comes back in full.
+
+## ADR-335: How a part is made sets its shop files for good; there is no 3MF and no "Not needed" (2026-12-25, Daniel; changes ADR-311, ADR-314)
+- Context: Daniel's rules on fixed file lists, one rev for every file and no 3MF are in ADR-334, in Daniel's words. This is how SR Tools does it.
+- Decision:
+  - How the part is made sets the list, and the engineer already picks that before the first save (ADR-301). A bent part and one cut from plate, also when it is machined after that, needs its DXF. Every other part is made
+    from the STEP. The choice "Made with this save" or "Not needed" is gone, so nothing new is asked.
+  - A needed DXF that Fusion can't make stops the save with the reason and what to do, and nothing goes around it. An older drawing on which nobody said how the part is made stops too.
+  - No 3MF is made or sent. SR Export still writes one for the slicer; it never goes to the vault.
+  - The vault keeps the list once a part is released, and refuses a save that changes it, either way: another way of making it is another part number. One place holds that rule, so SR Drawing only shows the vault's words.
+  - Submit and approval need the DXF of the same model as that rev. A drawing-only change keeps the DXF, listed at the new rev, because the model is the same.
+  - A milled plate whose cut file the shop wants names the cut as a step ("WATERJET CUT, CNC MILLED").
+  - The hand-over record keeps its words: `attached` (a DXF belongs to this part) and `none` (made from the STEP). SR Tools releases from before this one may still send `print_3mf`; the vault takes it and doesn't keep it.
+- Rejected: a check of the released files in SR Drawing too (two places that can differ).
+- Tests: `tests/test_shop_files.py`, `tests/test_lifecycle_package.py`.
+- Reopen if: a machine needs another file that Fusion writes from the model, or Daniel adds a file type to a way of making.
+
+## ADR-340: What the look after release 2 found: holes on the edge of an angled face, a placed balloon after a Rebuild, text over text on assemblies (2026-12-25, coordinator and go-live look; changes ADR-131, ADR-263, ADR-328)
+- Context: three made-up parts in work Fusion. With the holes right on the top edge of a 30 degree face, VIEW A had a scrap of its outline, no hole places, no angle, and Checks was empty. From 35 to 33 degrees the
+  angle went and none came. From 35 to 25 degrees `HOLE 38.00` ran into the words VIEW A.
+- Decision, the view square to an angled face (ADR-328):
+  - A hole whose middle is on the edge of its face, or just past it, still goes into that face. Rounding had put it outside.
+  - An edge drawn up to 0.03 mm off level counts as level. At 30 and at 33 degrees the angle had nothing to be measured from, on a new drawing too.
+  - After a change the name of the view goes below its hole places again.
+  - Checks says when the angle of such a face, or the places of its holes, are nowhere on the drawing.
+- Decision, a balloon the engineer placed (ADR-131): it keeps its distance from its arrow after a Rebuild also when the exploded view's own middle moved with the parts (it ended up 12 mm off in the test). Checks no
+  longer asks to pick a balloon again that is on its part.
+- Decision, Checks (ADR-263; handbuilt-cad 75761c6f6eae): assemblies and weldments are looked at too, for ADR-267's two lines only: text over text, and a line through a text. A view drawn twice is not listed there:
+  that is the engineer's choice. SR Drawing makes no install steps, so handbuilt-cad's rule 31a has nothing to check here.
+- Tests: `tests/test_angled_face_changes.py`, `tests/test_balloons_follow_parts.py`, `tests/test_drafting_practice.py`.
+- Reopen if: a good drawing gets one of these lines in Checks.
+
+## ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part (2026-12-25, Daniel in words; changes ADR-203, ADR-219, ADR-322, ADR-325)
+- Context: Daniel: "Copies can only "take the originals place" if the user saving it has it checked out." and "Opened without a checkout should not allow any saving back to
+  the Vault unless you have edited the file changed the part number and the description." SR Drawing drew an item nobody had checked out (the save was refused at the end), gave a
+  copy a new number without a word, and asked the holder whether a copy takes the item's place. On where the two are typed: they "should always be contained in Fusion properties and that
+  should be the preferred way to do it", and "The pop-up should appear regardless. So you can confirm what's there and edit if needed."
+- Decision:
+  - **Not checked out to you:** a click on SR Drawing in the item's own file, or Rebuild, makes no drawing. It says that the part number is already in the vault and why it is not yours to change, and
+    opens it in sparkCAD on a yes. When sparkCAD does not answer, the click makes a draft and writes nothing, as before.
+  - **Checked out to you:** every file of it goes on, also a copy. Nothing is asked: that file is the item's from then on, for as long as you have it checked out. The question of ADR-203 and ADR-325 and the two fields
+    its answer sent are gone. Your copy is a new part when you type another part number in its Fusion properties first; the status bar says so.
+  - **Somebody else's copy** becomes a new part in one window, always: it names what the file was copied from and shows the number and description from Fusion's properties. A number typed there is taken
+    when the vault gave it out and no other item or file has it; else the vault's next one is shown. The first part's description is refused. "Not now" makes no drawing.
+  - What is approved goes into the same Fusion properties and is read back. A number or description that did not stay stops Save to vault and is named.
+- The window comes at the SR Drawing click, not at Save to vault: number and description are printed on the drawing and name its file.
+- Seen in work Fusion 2026-12-25: a copy made in Fusion's web panel shares its number record with the first file until it has a number of its own, so a description typed in the copy before that shows in the first
+  file too (sparkCAD keeps the right one). Number first, then description; the window does it in that order. And a copy that was read while it still opened showed no number, which was kept for the
+  session: it got a new number unasked. An empty number is read again now, and the copy's own note counts.
+- Later: an unchanged copy with a new number is a duplicate and is stopped by the model's shape (ADR-342, not built in this step).
+- Tests: `tests/test_copy_becomes_new_part.py`, `tests/test_vault_lock.py`, `tests/test_rebuild_fusion.py`.
+- Reopen if: a file moved or restored in Fusion counts as a copy (tried 2026-12-25: a moved file keeps its id, number and drawing).
+
+## ADR-338: sparkCAD says which version an engineer sees; SR Tools only opens it (2026-12-25, Daniel; changes ADR-173, ADR-215, ADR-303)
+- Context: ADR-334 has the owner's words: everyone sees one version, sparkCAD says which, SR Tools is only the editor. ADR-303 opened the released rev first and offered "Saved work, not released" as a choice. This is how SR
+  Tools does it.
+- Decision:
+  - SR Tools has no rule about versions. **From vault** names the part number only, and opens the one version sparkCAD answers: the last checked-in one while the item is under change, else the released rev. The choice is
+    gone. Drawing and model always come from the same version. The yellow bar says which it is and who has it checked out.
+  - The person who has it checked out gets their own newest save, to change (ADR-202), and only that.
+  - The From vault list, the click on SR Drawing (ADR-173) and the strip in Fusion (ADR-215) read the version sparkCAD's list names for this person (`shown`). A sparkCAD that does not name one yet: the open change
+    when it has files, else the released rev.
+  - Opened without a check-out, no save to the vault is offered: a view-only drawing has no Save to vault button, and for a part that is not checked out the Save to vault window says so and has no Save. Save as keeps a
+    copy on the PC.
+  - The approved model and drawing are fetched while the rev letter is worked out (ADR-191, ADR-319). That is a compare, not a view: the files are thrown away right after, and an approved model that is not the
+    engineer's own is not kept. What was opened view only goes when the editor closes, as before; what a crash left goes when an
+    editor starts next.
+  - The unused way to fetch an item's newest model by number is deleted.
+- A click on SR Drawing makes no drawing of a vault part that is not checked out (ADR-337).
+- What a Read-only user may see is sparkCAD's: the editor and the strip are for sparkCAD Engineers (ADR-132, ADR-212).
+- Goes out after sparkCAD's side of it (IAP step 0321). With an older sparkCAD, From vault opens the released rev when there is one.
+- Rejected: keeping the released rev as a second choice (Daniel: no other versions). SR Tools picking the version from the list (two places with one rule).
+- Tests: `tests/test_view_only.py`, `tests/test_vault_client.py`, `tests/test_same_model_keeps_letter.py`.
+- Reopen if: Daniel wants engineers to open the approved rev beside the change.

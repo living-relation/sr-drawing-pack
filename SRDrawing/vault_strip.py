@@ -16,7 +16,7 @@ import threading
 import time
 
 from drawing_editor import window
-from srdp_lifecycle import strip, vault_client
+from srdp_lifecycle import checkout, strip, vault_client
 
 EVENT = 'srDrawingVaultStrip'
 PALETTE_ID = 'srDrawingVaultStripPalette'
@@ -108,7 +108,8 @@ class Strip(object):
         if not number:
             return strip.plain('none', strip.NO_PART, subject=what)
         if copy:
-            return strip.plain('copy', strip.COPY % number, number, what)
+            mine = (self.lock.states.get(number)[0] or {}).get('mine')        # said as in the status bar (ADR-337)
+            return strip.plain('copy', checkout.copy_status(number, mine), number, what)
         if client is None:
             return strip.plain('setup', 'This PC is not connected to sparkCAD yet.', number, what)
         known = self.items.get(number)
