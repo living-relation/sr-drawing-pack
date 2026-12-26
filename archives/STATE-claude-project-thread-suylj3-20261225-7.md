@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
-Last_Verified_SHA: 0074822
+Last_Verified_SHA: ef44b8a
 Updated: 2026-12-25 -- Claude Code: a saved drawing keeps its words after an SR Tools update
 
 ## Current Goal

@@ -194,6 +194,18 @@ def test_a_design_left_with_the_old_note_goes_by_fusions_number_when_no_other_fi
         assert lf.file_note(lid)['number'] == OLD and 'No part numbers were taken' in data['vault_note']
 
 
+@pytest.mark.parametrize('shown', ['PRT-0034', OLD])
+def test_checks_say_why_a_copy_gets_a_new_number(tmp_path, shown):
+    """The file sparkCAD has for PRT-0034 is another one; Fusion's own Part Number may be a third number."""
+    vault = FakeVault(str(tmp_path / 'v'), ['PRT-0034'])
+    lid = _lid(shown, 'PRT-0034 PLATE', vault_file='urn:first', vault_number='PRT-0034')
+    data = _click_lid(tmp_path, vault, lid)[1]
+    new = data['records'][0]['part_number']
+    assert new not in ('PRT-0034', OLD) and data['number_problems'] == [
+        ['PLATE', 'PRT-0034 belongs to another file and this one is a copy, so it gets its own number: ' + new]]
+    assert _click_lid(tmp_path, vault, lid)[1]['number_problems'] == [] and lf.component_records(lid)[0]['part_number'] == new
+
+
 def test_a_real_number_in_the_note_still_wins_over_one_typed_in_fusion(tmp_path, monkeypatch):
     from srdp_lifecycle import own_record
     monkeypatch.setattr(own_record, 'look', lambda *_a: ('own', 'm1', '', ''))
