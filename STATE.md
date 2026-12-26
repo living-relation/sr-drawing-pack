@@ -24,7 +24,7 @@ Updated: 2026-12-26 -- Claude Code: release 2 is out; decisions split into a sho
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-337 (copies), ADR-340 (angled faces), ADR-335 (shop files)
+- Latest_ADR: ADR-338 (sparkCAD says which version an engineer sees), ADR-337 (copies), ADR-340 (angled faces)
 - Last_Cleanup: 2026-12-26 @ 0074822 (AGENTS, rules, SPEC, BACKLOG, DECISIONS); workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use).
 - Question_Counter: Y8

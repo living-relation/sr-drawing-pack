@@ -138,7 +138,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-170: Save to vault opens sparkCAD on the item. Changed in part by ADR-202, ADR-259.
 - ADR-172: Tapped holes take their thread from Fusion; hidden parts stay in the BOM; tilted holes are flagged. Changed in part by
   ADR-285, ADR-295.
-- ADR-173: Clicking SR Drawing opens the drawing a design already has. Changed in part by ADR-259, ADR-298.
+- ADR-173: Clicking SR Drawing opens the drawing a design already has. Changed in part by ADR-259, ADR-298, ADR-338.
 - ADR-174: Imported parts count once, every made part gets a vault number, Fusion stays awake. Changed in part by ADR-291.
 - ADR-175: Hole reading and detail views may get faster, but no line may change.
 - ADR-176: Slow views are drawn in the background; the editor has a Detail view tool. Changed in part by ADR-298.
@@ -182,7 +182,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-212: The PC remembers the sparkCAD sign-in, so the password is typed once.
 - ADR-213: Save to vault takes only a file built the vault's way; the preferences are put back silently.
 - ADR-214: One question turns the parts inside a file into linked files of their own.
-- ADR-215: A "Work in sparkCAD" strip in Fusion shows the vault's card for the part in front.
+- ADR-215: A "Work in sparkCAD" strip in Fusion shows the vault's card for the part in front. Changed in part by ADR-338.
 - ADR-216: sparkCAD's description drives the Fusion file. Changed in part by ADR-260.
 - ADR-217: A part's old number goes to sparkCAD when it takes its vault number.
 - ADR-218: handbuilt-cad's new drawing style: value in a broken dimension line, the projection box under the tolerances, one
@@ -282,7 +282,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-300: A press-in part takes the closest PEM size; a hole outside the maker's tolerance gets a warning, never a stop.
 - ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first.
 - ADR-303: Open from vault opens the drawing, the Fusion model, or both; view only unless it is checked out first. Changed in part
-  by ADR-334.
+  by ADR-334, ADR-338.
 - ADR-304: A bent part's holes are on the flat pattern sheet only, and every bent size is on the formed views. Changed in part by
   ADR-320, ADR-327.
 - ADR-305: A hole in an angled face is sized in a view square to that face.
@@ -1037,8 +1037,7 @@ ADR-311; ADR-211 by ADR-213.
   - **Every part starts at Rev A.** A new part with an old drawing at Rev C never happens, so there is no setting for a first rev.
   - **A bought part** needs its own model in the Fusion hub, not in the vault. An SR Fastener needs neither: it is a parts-list row.
   - **Words:** "There's no such thing as slanted holes": it is the face that is angled (ADR-305). Older entries still say slanted; new text and screens don't.
-- How SR Tools does it: shop files ADR-335 (in), copies and the confirmation ADR-337, the version Open from vault opens ADR-338. Until the other two are in: SR Drawing asks whether a copy
-  takes the first file's place (ADR-203, ADR-322, ADR-325), and lets an engineer pick the released rev of an item under change (ADR-303).
+- How SR Tools does it: shop files ADR-335, copies and the confirmation ADR-337, the version Open from vault opens ADR-338.
 - Shop files: where ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-127 or ADR-151 names sliced, nested, G-code or NC files as something the vault takes, ADR-311 counts.
 - Rejected: leaving them in the notes (the repo is where rules live).
 - Reopen if: the owner changes one of them.
@@ -1093,3 +1092,25 @@ ADR-311; ADR-211 by ADR-213.
 - Later: an unchanged copy with a new number is a duplicate and is stopped by the model's shape (ADR-342, not built in this step).
 - Tests: `tests/test_copy_becomes_new_part.py`, `tests/test_vault_lock.py`, `tests/test_rebuild_fusion.py`.
 - Reopen if: a file moved or restored in Fusion counts as a copy (tried 2026-12-25: a moved file keeps its id, number and drawing).
+
+## ADR-338: sparkCAD says which version an engineer sees; SR Tools only opens it (2026-12-25, Daniel; changes ADR-173, ADR-215, ADR-303)
+- Context: ADR-334 has the owner's words: everyone sees one version, sparkCAD says which, SR Tools is only the editor. ADR-303 opened the released rev first and offered "Saved work, not released" as a choice. This is how SR
+  Tools does it.
+- Decision:
+  - SR Tools has no rule about versions. **From vault** names the part number only, and opens the one version sparkCAD answers: the last checked-in one while the item is under change, else the released rev. The choice is
+    gone. Drawing and model always come from the same version. The yellow bar says which it is and who has it checked out.
+  - The person who has it checked out gets their own newest save, to change (ADR-202), and only that.
+  - The From vault list, the click on SR Drawing (ADR-173) and the strip in Fusion (ADR-215) read the version sparkCAD's list names for this person (`shown`). A sparkCAD that does not name one yet: the open change
+    when it has files, else the released rev.
+  - Opened without a check-out, no save to the vault is offered: a view-only drawing has no Save to vault button, and for a part that is not checked out the Save to vault window says so and has no Save. Save as keeps a
+    copy on the PC.
+  - The approved model and drawing are fetched while the rev letter is worked out (ADR-191, ADR-319). That is a compare, not a view: the files are thrown away right after, and an approved model that is not the
+    engineer's own is not kept. What was opened view only goes when the editor closes, as before; what a crash left goes when an
+    editor starts next.
+  - The unused way to fetch an item's newest model by number is deleted.
+- A click on SR Drawing makes no drawing of a vault part that is not checked out (ADR-337).
+- What a Read-only user may see is sparkCAD's: the editor and the strip are for sparkCAD Engineers (ADR-132, ADR-212).
+- Goes out after sparkCAD's side of it (IAP step 0321). With an older sparkCAD, From vault opens the released rev when there is one.
+- Rejected: keeping the released rev as a second choice (Daniel: no other versions). SR Tools picking the version from the list (two places with one rule).
+- Tests: `tests/test_view_only.py`, `tests/test_vault_client.py`, `tests/test_same_model_keeps_letter.py`.
+- Reopen if: Daniel wants engineers to open the approved rev beside the change.

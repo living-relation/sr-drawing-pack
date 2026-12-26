@@ -8,7 +8,6 @@ import copy
 import datetime
 import json
 import os
-import shutil
 import tempfile
 
 from sheet2d.commands import execute
@@ -1614,12 +1613,8 @@ class Session(object):
     def _open_vault_window(self):
         """The Save to vault window is about to open: read sparkCAD's list now (ADR-162). A sign-in handed over by
         Fusion had not read it before, so the window showed whatever this PC had kept."""
-        from srdp_lifecycle import flow, vault_client
         client = self.access.client if self.access is not None else self.vault_client
-        if self.view_only():
-            url = client.item_url(self.view_only()['number']) if hasattr(client, 'item_url') else ''
-            self._checkout = {'text': self._look_only(), 'url': url}
-        elif client is not None and getattr(client, 'live', lambda: True)():
+        if client is not None and getattr(client, 'live', lambda: True)():
             self._refresh_part_types(client)
             self._vault_note = self._newer_in_vault(client)
             self._checkout = self._checkout_note(client)
@@ -1916,14 +1911,14 @@ class Session(object):
 
     def _open_from_vault(self, a):
         """Open from vault (T4a, ADR-112). what: 'drawing' (its .srdrawing and STEP come down and open here), 'model' (Fusion
-        opens the engineers' own file) or 'both'. An item that is not checked out to the engineer opens view only; which:
-        'released' or 'working', '' = released when there is one (ADR-303)."""
+        opens the engineers' own file) or 'both'. An item that is not checked out to the engineer opens view only, at the
+        version sparkCAD shows them (ADR-338)."""
         from sr_fusion_common import settings
         from srdp_lifecycle import flow, package, vault_client
         try:
             client = self._vault(a)
             what = a.get('what') or 'drawing'
-            answer = flow.ask_vault(client, a.get('part_number'), a.get('which') or '')
+            answer = flow.ask_vault(client, a.get('part_number'))
             if what == 'model':
                 return {'vault': dict({'message': flow.model_wanted(answer)['view_only'], 'opened': False},
                                       **self._open_model(answer))}
@@ -1982,8 +1977,9 @@ class Session(object):
 
     def drop_looks(self):
         """The editor closes: what was only looked at leaves nothing on the PC (ADR-303). A copy saved with Save as is elsewhere."""
+        from srdp_lifecycle import looks
         for folder in self.looks:
-            shutil.rmtree(folder, ignore_errors=True)
+            looks.drop(folder)
         self.looks = []
 
     def _open_model(self, answer):
