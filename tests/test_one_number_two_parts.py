@@ -24,7 +24,7 @@ def _said(*records):
 def test_a_save_as_copy_that_kept_our_number_stops_the_save_and_both_parts_are_named():
     lines, (stop,) = _said(BRACKET, _rec('b', 'PRT-0002 COVER, OTHER', 'PRT-0002', 'COVER, OTHER', from_file='urn:2'))
     assert lines == [('PRT-0002', 'block')]
-    assert stop.startswith('PRT-0002: on 2 different parts') and 'BRACKET, SIDE | COVER, OTHER' in stop and 'gets its own number' in stop
+    assert stop.startswith('PRT-0002: on 2 different parts') and 'BRACKET, SIDE | COVER, OTHER' in stop and 'it becomes a new part' in stop
     flagged = flow.flags({'records': [], 'checks': preflight.check([ROOT, BRACKET, dict(BRACKET, id='b', from_file='urn:2')])})
     assert sum('on 2 different parts' in f for f in flagged) == 1          # one description on both: still two parts
 
