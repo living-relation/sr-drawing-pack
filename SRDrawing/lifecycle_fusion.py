@@ -375,6 +375,17 @@ def read_some(design, known, seconds=1.0, clock=time.monotonic):
     return len(parts), len(parts)
 
 
+def said(design, known):
+    """[[part id, part number, description]] of every part, for the second half of the stamp (model_stamp.with_words). known: what
+    was read or written so far; the rest is read now. A number Fusion filled in itself counts as none: it follows the name."""
+    from srdp_lifecycle.part_numbers import is_blank
+    part_id, out = ids_in(design.rootComponent), []
+    for cid, comp, _linked, around in _parts(design):
+        number, description = _part_fields(comp, around, known, part_id)
+        out.append([cid, '' if is_blank(number, comp.name) else number, description])
+    return out
+
+
 def component_records(design, known=None):
     """One record per part used in the design, the design itself first, then in Fusion's occurrence order."""
     root = design.rootComponent

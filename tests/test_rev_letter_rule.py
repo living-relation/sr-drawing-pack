@@ -46,6 +46,16 @@ def test_another_material_on_the_same_shape_takes_the_next_letter(tmp_path, monk
     assert asked[-1]['step_sha256'] == ses.vault_client._load()['uploads'][-1]['step_sha256']
 
 
+@pytest.mark.parametrize('z, what', [('1.', 'A thread'), ('2.', 'The model and a thread')])
+def test_a_thread_is_said_once_and_a_changed_shape_with_it(tmp_path, monkeypatch, z, what):
+    """Work Fusion, 2026-12-25: "A thread and a thread changed", and nothing about the plate that got thicker too."""
+    import sheet2d.drawingdiff as drawingdiff
+    ses, _asked_, _say = _asked(tmp_path, monkeypatch, _says(needsLetter=True, drawingLetter='B', changes='a thread'), {'at': '09:00', 'z': z})
+    monkeypatch.setattr(drawingdiff, 'reasons', lambda change, props: ['thread'])
+    ses._look_at_rev()
+    assert ses.rev_problem() == '%s changed since Rev A, so this is Rev B: click New rev' % what
+
+
 def test_nothing_changed_still_keeps_the_letter(tmp_path, monkeypatch):
     ses, _asked_, _say = _asked(tmp_path, monkeypatch, _says())
     info = ses.command('new_rev_info', {})

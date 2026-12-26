@@ -60,6 +60,9 @@ _shop_run = None         # (work, done): the next run of the command makes the s
 _settings_watch = None   # the required Fusion preferences, checked on every connection (ADR-211)
 _door = None             # fusion_door.Door: where a drawing editor asks for a Rebuild (ADR-298)
 _opening = False         # a model from the vault is being opened (ADR-303)
+LOOK_S = 3.0            # how long one slice of a look at the part numbers may hold Fusion up
+SAVED_S = 1.0           # the same after a save in Fusion, where there is no second slice
+_looks = {}             # {an editor's look: the part numbers and descriptions it read so far}, the last few
 _rebuilding = None       # the _Side of the Rebuild that is running
 _drawn = {}              # {read folder: its document}: how a design that was never saved is known again
 _declined = {}           # {design: what the engineer answered "not now" to}: a Rebuild does not ask it again
@@ -139,6 +142,11 @@ class _Side(object):
         self.known = {}         # part numbers and descriptions read so far (each read asks the cloud)
         self._to_keep = []      # [(component id, part)]: new files of a split that must take the part's own number
         self.info = info        # shown in the editor, vault still used (engine version warning)
+
+    def whole_stamp(self, shape):
+        from lifecycle_fusion import said
+        from model_stamp import with_words
+        return with_words(shape, said(self.design, self.known))
 
     def read_some(self):
         from lifecycle_fusion import read_some
@@ -378,13 +386,12 @@ def _find_drawn(what):
 
 def _asked(what, body):
     """A drawing editor's request, in Fusion's main thread: (answer, what to run after it)."""
-    import model_stamp
     if what == 'open_model':
         return _asked_model(body)
     design, in_front = _find_drawn(body)
     name = body.get('file') or 'the design of this drawing'
     if what == 'stamp':
-        return {'stamp': model_stamp.stamp(design) if design is not None else ''}, None
+        return _stamp_now(design, body.get('look')) if design is not None else {'stamp': ''}, None
     if _opening:
         return {'problem': 'Fusion is opening a model from the vault. Click Rebuild when it is done.'}, None
     if design is None and _lock is not None and _lock.looked_at(body.get('number') or ''):
@@ -403,6 +410,22 @@ def _asked(what, body):
         return {'problem': 'The design in Fusion has no bodies now, so there is nothing to draw.'}, None
     _door.begin(body.get('id'), 'reading the model')
     return {'started': True}, lambda: _rebuild(design, body)
+
+
+def _stamp_now(design, look, seconds=LOOK_S):
+    """{'stamp'} of a design as it stands now, or {'reading': True}: ask again with the same `look`. Fusion may fetch each part
+    number and description from its cloud, so a big assembly is read in slices and Fusion never stands still for long."""
+    from lifecycle_fusion import read_some, said
+    from model_stamp import stamp, with_words
+    known = _looks.pop(look, {})
+    read, parts = read_some(design, known, seconds)
+    if read < parts:
+        if look:
+            _looks[look] = known
+            for old in list(_looks)[:-3]:       # an editor that never asked again
+                del _looks[old]
+        return {'reading': True}
+    return {'stamp': with_words(stamp(design), said(design, known))}
 
 
 def _asked_model(body):
@@ -692,6 +715,7 @@ class _Step(adsk.core.CustomEventHandler):
             first = ''
             if drawing_job.sheet_ready(state):
                 stamp, moved = side.steady.end()
+                stamp = side.whole_stamp(stamp)
                 drawing_job.keep_stamp(work, stamp, moved)
                 _seen(side.design.parentDocument, stamp)
                 if side is _rebuilding:         # the editor that asked takes the read itself
@@ -775,7 +799,9 @@ def _start_door(app):
     def saved(args):
         design = adsk.fusion.Design.cast(args.document.products.itemByProductType('DesignProductType'))
         if design is not None:
-            _seen(args.document, model_stamp.stamp(design))
+            drawn = any(doc.isValid and doc == args.document for doc in _drawn.values())
+            whole = _stamp_now(design, None, SAVED_S).get('stamp') if drawn else ''
+            _seen(args.document, whole or model_stamp.stamp(design))
     _watch(app.documentSaved, adsk.core.DocumentEventHandler, saved)
     _door.open()
 

@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 9f5862f
-Updated: 2026-12-25 -- Claude Code: for release 2: no guesses (301), view only (303), HB (304, 305, 308, 309, 320, 323, 324, 326 to 329), shop files (311), welds (313), steps (314), shared numbers, BOM too (322), Rebuild, balloons (131, 205, 292, 298), one rev (318, 319); after it: saved words (330)
+Last_Verified_SHA: d81b8e0
+Updated: 2026-12-25 -- Claude Code: for release 2: no guesses (301), view only (303), HB (304, 305, 308, 309, 320, 323, 324, 326 to 329), shop files (311), welds (313), steps (314), shared numbers, BOM too (322), Rebuild, balloons (131, 205, 292, 298), one rev (318, 319), lighter big views (186)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -19,12 +19,12 @@ Updated: 2026-12-25 -- Claude Code: for release 2: no guesses (301), view only (
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Release 2 (vault and shop files), in the same hour as the vault update it needs, after one look in work Fusion (what to see: BACKLOG; after a Rebuild, views that grew stand apart and new parts have a balloon, ADR-298). ADR-325 only once the vault can say which numbers it gave out.
+- [NEXT] Release 2 (vault and shop files), in the same hour as the vault update it needs, after one look in work Fusion (what to see: BACKLOG; after a Rebuild, views stand apart and new parts have a balloon; a new assembly's first save goes through, ADR-298; a released rev is no draft, ADR-306).
 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-330 (a saved drawing keeps its words after an update), ADR-329 (flat pattern leaders and radii), ADR-328 (an angled-face view stays whole after a change)
+- Latest_ADR: ADR-329 (flat pattern leaders and radii), ADR-328 (an angled-face view stays whole after a change), ADR-327 (a bend radius prints once)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use for release 2).
 - Question_Counter: Y8

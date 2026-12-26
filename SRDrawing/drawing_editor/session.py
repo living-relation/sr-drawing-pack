@@ -215,10 +215,7 @@ class Session(object):
             dates = client.release_dates(seen['number'])
         except vault_client.VaultError:
             return doc              # the date in the table stays New rev's
-        for row in doc.get('revlog') or []:
-            if row.get('draft') and row.get('rev') in dates:
-                doc = execute(doc, 'approve_rev', {'rev': row['rev'], 'date': dates[row['rev']]})['document']
-        return doc
+        return _approved(doc, dates)
 
     def _shows_released(self):
         """True while the drawing on screen is a released rev just as sparkCAD has it. A change or a copy is a draft."""
@@ -1002,24 +999,26 @@ class Session(object):
             return out['document'], out['result']
         return self._edit(change, drawn)
 
-    def _take_approvals(self):
-        """New Rev waits for the newest rev's approval, which happens in sparkCAD: ask sparkCAD now and write each
-        approval date into its rev-log row (ADR-148, ADR-178). Answers why it could not ask, or ''."""
+    def take_approvals(self):
+        """A rev is approved in sparkCAD: ask sparkCAD now and write each approval date into its rev-log row (ADR-148, ADR-178).
+        Done when a drawing opens and before anything that goes by the open rev: a released rev never shows as a draft that can
+        be removed (ADR-306). It is no step to undo, and the steps before it have it too. Answers why it could not ask, or ''."""
         waiting = [str(r.get('rev')) for r in self.doc.get('revlog') or [] if r.get('draft')]
         pn = str((self.doc.get('properties') or {}).get('pn') or '').strip()
         if not waiting or not pn:
             return ''
         from srdp_lifecycle import vault_client
         try:
-            client = self.access.vault_client() if self.access is not None else self.vault_client
+            client = self._client_now()
             if client is None:
                 return ''
             dates = client.release_dates(pn)
         except vault_client.VaultError as e:
             return 'Rev %s: sparkCAD could not be asked whether it is approved (%s)' % (waiting[-1], e)
-        for rev in waiting:
-            if rev in dates:
-                self._engine('approve_rev', {'rev': rev, 'date': dates[rev]}, drawn=False)
+        if any(rev in dates for rev in waiting):
+            self.doc = _approved(self.doc, dates)
+            self.undo_stack = [_approved(doc, dates) for doc in self.undo_stack]
+            self.redo_stack = [(_approved(doc, dates), lines, made_from) for doc, lines, made_from in self.redo_stack]
         return ''
 
     def _next_letter(self):
@@ -1051,9 +1050,10 @@ class Session(object):
     def _client_now(self):
         """The vault to ask, or None: nothing waits for a sign-in."""
         from srdp_lifecycle import vault_client
+        from .access import AccessError
         try:
             return self.access.vault_client() if self.access is not None else self.vault_client
-        except vault_client.VaultError:
+        except (AccessError, vault_client.VaultError):
             return None
 
     def _ask_rev(self, client, was):
@@ -1110,8 +1110,10 @@ class Session(object):
         ask = change['words'] if change and not (theirs or ours or model) and not meaning(props, change['words']) else []
         needed = bool(theirs or ours or model or ask)
         _letter, _dot, tens = last.partition('.')
-        what = [rev['changes']] if theirs and rev.get('changes') else ['the model'] if model else []
-        what += [SAID[r] for r in ours if r in SAID]
+        said = (rev or {}).get('changes') or '' if theirs else ''
+        # sparkCAD can name one of the drawing's own words only, such as a thread, when the shape changed with it.
+        what = ['the model'] if model or (said in SAID.values() and there and not there['same']) else []
+        what += ([said] if said else []) + [SAID[r] for r in ours if r in SAID and SAID[r] != said]
         return {'needed': needed, 'ask': ask, 'last': last, 'what': sentence(what),
                 'unknown': UNKNOWN in ours and not theirs and not model,
                 'decimal': (rev or {}).get('nextDecimal') or '%s.%02d' % (base_letter(last), int(tens or 0) + 1),
@@ -1121,6 +1123,7 @@ class Session(object):
     def _look_at_rev(self):
         """Ask sparkCAD after a Rebuild, so Checks says at once that the change needs a new rev letter."""
         from srdp_lifecycle import flow, vault_client
+        self.take_approvals()
         client = self._client_now()
         if self.work and client is not None:
             try:
@@ -1387,7 +1390,7 @@ class Session(object):
             return self._set_view_options(a)
         if name == 'new_rev_info':
             # New Rev's dialog (ADR-098, ADR-148): the next letter, and the engineer's initials to start the BY box with.
-            note = self._take_approvals()
+            note = self.take_approvals()
             info = execute(copy.deepcopy(self.doc), name, a)['result']
             wanted, keeps, ask = ('', '', []) if info.get('blocked') else self._next_letter()
             if keeps:
@@ -1399,7 +1402,7 @@ class Session(object):
             info['by'] = self.initials()
             return info
         if name == 'new_rev':
-            self._take_approvals()
+            self.take_approvals()
             wanted, keeps, _ask = self._next_letter()
             if keeps:
                 raise ValueError(keeps)
@@ -1510,6 +1513,7 @@ class Session(object):
             self._take_context()
             self._open_doc(opened['document'])
             self._follow_model()
+            self.take_approvals()
             self._start_model()
             return {'path': path}
         if name == 'export_pdf':
@@ -1545,6 +1549,7 @@ class Session(object):
             vault_client.keep_logo(self.access.client)
             self.vault_client = self.access.client
             self._refresh_part_types()
+            self.take_approvals()
         return {'signed_in': state}
 
     def can_view(self):
@@ -1745,9 +1750,10 @@ class Session(object):
                              'Rebuild, look the drawing over, then save again.')
         if self.outside():
             raise ValueError('Not saved to the vault: %s. Look the drawing over, then save again.' % OUTSIDE % self._how())
-        if self.rebuild.changed_since():
-            raise ValueError('Not saved to the vault: the model in Fusion changed since this drawing read it. Click Rebuild, '
-                             'look the drawing over, then save again.')
+        changed = self.rebuild.changed_since()
+        if changed:
+            raise ValueError('Not saved to the vault: %s in Fusion changed since this drawing read it. Click Rebuild, look the drawing over, '
+                             'then save again.' % ('a part number or a description' if changed == 'words' else 'the model'))
         said, item = str(d.properties.get('pn') or '').strip(), flow.item_number(self.work)
         if item and said != item:        # sparkCAD never gets a drawing with another number on it (ADR-319)
             raise ValueError('Not saved to the vault: the title block says %s, but this is %s. Click Rebuild, look the drawing over, then '
@@ -1768,7 +1774,7 @@ class Session(object):
         over = overlap_stops(on_blocks(d))      # rev A fills the rev table's empty row, so the table stays as tall
         if over:
             raise ValueError('Not saved to the vault: %s.' % over[0])    # handbuilt-cad DRAWING-RULES 13a (ADR-289)
-        self._take_approvals()      # an approved rev's row goes with its own date, never the next approval's (ADR-306)
+        self.take_approvals()      # an approved rev's row goes with its own date, never the next approval's (ADR-306)
         was = flow.released_model(self.work, client) if client is not None else None
         if client is not None:
             try:
@@ -2483,6 +2489,14 @@ def _scale_box_of(template):
     """[x, y, w, h] (sheet mm) of a format's SCALE box, or None."""
     return next(([float(b[k]) for k in ('x', 'y', 'w', 'h')] for b in template.get('boxes') or []
                  if b.get('field') == 'scale'), None)
+
+
+def _approved(doc, dates):
+    """The drawing with the approval date in the row of each rev sparkCAD released, which is no draft any more."""
+    for row in doc.get('revlog') or []:
+        if row.get('draft') and row.get('rev') in dates:
+            doc = execute(copy.deepcopy(doc), 'approve_rev', {'rev': row['rev'], 'date': dates[row['rev']]})['document']
+    return doc
 
 
 def _section_info(el):
