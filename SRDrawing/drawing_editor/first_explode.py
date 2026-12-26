@@ -307,9 +307,10 @@ def _clear_caption(doc, vid, wish):
     return doc
 
 
-def finish(doc, vid, parts):
+def finish(doc, vid, parts, near=None):
     """Its lines are in: the largest standard scale that leaves room for balloons, the middle of the sheet, and a balloon
-    on each of its BOM items that shows, tied to its part. Returns the drawing."""
+    on each of its BOM items that shows, tied to its part. near: where its middle was put by hand: it stays as close to that as its
+    room allows. Returns the drawing."""
     from sheet2d.annotate import view_caption
     from sheet2d.canvas import VIEW_CAPTION_H
     from sheet2d.model import find_element, size_of
@@ -330,10 +331,20 @@ def finish(doc, vid, parts):
         middle = (y0 + y1) / 2.0
         y0, y1 = ((y0, middle), (middle + under, y1))[mark['row']]
     room = (x1 - x0 - 2 * BALLOONS) / max(u1 - u0, 1e-6), (y1 - y0 - 2 * BALLOONS) / max(v1 - v0, 1e-6)
+    if near:
+        room += (float(el['w']) / max(u1 - u0, 1e-6),)          # never larger than it was
     el['scale'] = next((name for value, name in STD_SCALES if value <= min(room)), STD_SCALES[-1][1])
+    if sheet.get('scale') and all(v.get('kind') == 'exploded' for v in links.views(sheet)):
+        for v in links.views(sheet):            # the SCALE box goes by the views (ADR-332), not by what the sheet had before
+            v['scale'] = v.get('scale') or sheet['scale']
+        sheet.pop('scale')
     links._resize(doc, sheet, el)
-    el['x'] = round((x0 + x1 - float(el['w'])) / 2.0, 4)
-    el['y'] = round((y0 + y1 - float(el['h'])) / 2.0, 4)
+    for at, side, lo, hi, want in (('x', 'w', x0, x1, near and near[0]), ('y', 'h', y0, y1, near and near[1])):
+        size = float(el[side])
+        middle, spare = (lo + hi) / 2.0, max(0.0, (hi - lo - size) / 2.0 - BALLOONS)
+        if near:
+            middle = min(max(want, middle - spare), middle + spare)
+        el[at] = round(middle - size / 2.0, 4)
     drawing = DrawingDocument.from_dict(doc)
     rows = {}
     for name, tip in leader_tips(drawing, find_element(drawing, vid)[1], geom, parts, outer=True).items():

@@ -25,7 +25,7 @@ from sheet2d import family
 from sheet2d.annotate import scale_value
 from sheet2d.commands import execute
 from sheet2d.model import DrawingDocument, projection_of, resolved_view, sheet_scale
-from sheet2d.viewsheet import GAP, PROJECTED_SIDE, view_geometry
+from sheet2d.viewsheet import GAP, PROJECTED_SIDE, scale_label, view_geometry
 
 SIDES = ('left', 'right', 'top', 'bottom')
 OPPOSITE = {'left': 'right', 'right': 'left', 'top': 'bottom', 'bottom': 'top'}
@@ -162,6 +162,19 @@ def _shown_scale(doc, sheet, el):
     mel = next(e for e in views(msheet) if e.get('id') == el.get('id'))
     shown = resolved_view(model, msheet, mel)
     return scale_value(shown.get('scale') or sheet_scale(model, msheet)) or 1.0
+
+
+def shown_scales(doc):
+    """{view id: the scale it is drawn at, as text} for a drawing dict."""
+    model = DrawingDocument.from_dict(doc)
+    return {el['id']: scale_label(scale_value(resolved_view(model, sheet, el).get('scale') or sheet_scale(model, sheet)) or 1.0)
+            for sheet in model.sheets for el in views(sheet)}
+
+
+def rescaled(old, new):
+    """{view id: (its scale in `old`, in `new`)} of the views both drawings have at different scales."""
+    was = shown_scales(old)
+    return {vid: (was[vid], now) for vid, now in shown_scales(new).items() if was.get(vid, now) != now}
 
 
 def _lines_for(doc, name):

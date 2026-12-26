@@ -113,6 +113,30 @@ def test_a_rebuild_is_one_step_to_undo_and_undo_says_the_drawing_is_behind(tmp_p
     assert 'KEEP ME' not in _texts(ses.doc)
 
 
+def test_rebuild_takes_the_words_of_a_newer_version_in_one_step_to_undo(tmp_path, monkeypatch):
+    """ADR-330: a saved drawing keeps its words until the engineer asks for new ones."""
+    from sheet2d.savedwords import printed
+    ses, _fusion = _open(tmp_path)
+    now = printed(ses.doc)['tolerances']
+    ses.doc['words'] = {'tolerances': [now, 'OLD BLOCK', True]}
+    assert 'OLD BLOCK' in _texts_drawn(ses)
+    assert ses.command('rebuild')['said'].startswith('Nothing changed in the model. The words')
+    assert 'words' not in ses.doc and 'OLD BLOCK' not in _texts_drawn(ses)
+    ses.command('undo')
+    assert 'OLD BLOCK' in _texts_drawn(ses)
+    with monkeypatch.context() as m:            # its views are drawn again too: new sizes may follow, so not "Nothing changed"
+        m.setattr(type(ses), 'views_old', lambda self: True)
+        assert ses.command('rebuild')['said'] == 'The words are the ones this SR Tools version writes.'
+    ses.doc['words'] = {'tolerances': [now, 'OLD BLOCK', False]}       # the same version, a rounded digit: nothing to say
+    assert ses.command('rebuild')['said'] == 'Nothing changed in the model.'
+
+
+def _texts_drawn(ses):
+    from sheet2d.model import DrawingDocument
+    from sheet2d.render import render_sheets
+    return [it[3] for sh in render_sheets(DrawingDocument.from_dict(ses.doc)) for it in sh.items if it[0] == 'tx']
+
+
 def _plan(ses, *also):
     """The page plans the exploded views of the model the editor has now; it does so by itself, a moment later."""
     ses.explode.start(wait=True)
@@ -697,7 +721,7 @@ def test_a_rebuild_that_only_brings_the_cut_file_says_so_and_checks_names_a_miss
     assert not [c for c in ses.scene()['model_checks'] if 'Cut file' in c]             # milled: made from the STEP
     ses.command('set_process', {'text': 'LASER CUT', 'confirm': True})
     line, = [c for c in ses.scene()['model_checks'] if c.startswith('Cut file (.dxf)')]
-    assert 'not a plate cut square through' in line and 'Save to vault window' in line and ': ' not in line
+    assert 'not a plate cut square through' in line and line.endswith('Save to vault waits for it') and ': ' not in line
     assert ses.command('rebuild') == {'said': 'Nothing changed in the model.'}
     made.clear()
     made['from'] = 'the sketch "Cut file" in the model'

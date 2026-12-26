@@ -17,7 +17,7 @@ import math
 import re
 
 from .units import along, either, in_view, shown_units
-from . import auxview, cutview, formedpart, ordlines, ownsize
+from . import auxview, cutview, formedpart, letters, ordlines, ownsize
 from .anchors import view_basis
 from .features import DIA, hole_key, hole_note, holes_in_view, num, rims
 from .font import text_width_mm
@@ -192,7 +192,10 @@ def shown(geom, facts, faces=((), ()), join=True):
     for e in snap_index(geom).edges:
         if e['style'] == 'vis' and not e.get('curved'):
             segs.append((tuple(e['a']), tuple(e['b'])))
-    arcs = [ln for ln in geom.get('lines') or [] if ln.get('kind') == 'arc' and _visible(ln)]
+    text = facts.get('letters') or []           # what a text made is no edge and no corner (ADR-341)
+    segs = [s for s in segs if not letters.inside([min(s[0][0], s[1][0]), min(s[0][1], s[1][1]), max(s[0][0], s[1][0]), max(s[0][1], s[1][1])], text)] if text else segs
+    lines = letters.shape_lines(geom.get('lines') or [], text)
+    arcs = [ln for ln in lines if ln.get('kind') == 'arc' and _visible(ln)]
     arcs = _joined(arcs) if join else arcs
 
     def face(c, r):
@@ -205,7 +208,7 @@ def shown(geom, facts, faces=((), ()), join=True):
             cut.append(s)
             if not flat or not any(abs(s['w'] - w) < NEAR_SIZE and abs(s['l'] - l) < NEAR_SIZE for w, l in flat['slots']):
                 out['slots'].append(s)
-    for ln in geom.get('lines') or []:
+    for ln in lines:
         if ln.get('kind') != 'circle' or not _visible(ln):
             continue
         f = face(ln['c'], ln['r'])
@@ -688,6 +691,10 @@ def _place(lines, tips, taken, light, bounds):
     return best[1:] if best else (tips[0], (tips[0][0][0] + 10.0, tips[0][0][1] + 10.0))
 
 
+def _note_at(doc):
+    return 14.0, 22.0 + (7.0 if doc.draft else 0.0)
+
+
 def blocked(doc, sheet, parts=None):
     """(rectangles that callout text and leaders keep off, Grid of view lines, bounds): the first are ordinates, tables, the
     strip and every placed callout; a leader may cross a view line where it must, text never sits on one."""
@@ -715,6 +722,9 @@ def blocked(doc, sheet, parts=None):
     for part in _tables(doc, sheet, parts):
         out += part['boxes']
         out += [(x, y, x + text_width_mm(tag, h), y + h) for tag, x, y, h in _tag_spots(part)]
+    if parts:
+        x, y = _note_at(doc)
+        out.append((x, y, x + text_width_mm(NOTE, ORD_H), y + ORD_H))
     for el in sheet.get('elements') or []:
         if el.get('type') in ('hole', 'dim', 'text_note', 'balloon', 'note_flag', 'rev_mark'):
             b = element_box(doc, el)
@@ -907,7 +917,7 @@ def draw_item(sh, doc, sheet, el):
             for tag, x, y, h in _tag_spots(t):
                 sh.txt(x, y, tag, h=h, ha='left', va='bottom')
         if parts:
-            sh.txt(14.0, 22.0 + (7.0 if doc.draft else 0.0), NOTE, h=ORD_H, ha='left', va='bottom')
+            sh.txt(*_note_at(doc), NOTE, h=ORD_H, ha='left', va='bottom')
         return
     mine = next((p for p in parts if p[0] is el), None)
     if mine is None:
@@ -1009,7 +1019,8 @@ def _drop_doubles(doc):
 
 def _facts(doc, features, rounds, basis):
     """`view_facts`, with what the flat pattern sheet of a sheet metal part gives noted on them."""
-    return formedpart.mark(doc, view_facts(features, rounds, basis), basis)
+    facts, text = view_facts(features, rounds, basis), letters.in_view(doc.properties, basis)
+    return formedpart.mark(doc, dict(facts, letters=text) if text else facts, basis)
 
 
 def _here(facts):
@@ -1540,6 +1551,8 @@ def warnings(doc, faces=True):
         out.append('%d %s in an angled face %s no callout, because no view on the drawing looks square at %s: add a section along %s, or a note with the size'
                    % ((angled, 'hole', 'has', 'that face', 'it') if angled == 1 else (angled, 'holes', 'have', 'their faces', 'them')))
     out += ['VIEW %s: its viewing arrow has no clear place near the face. Give the sheet a smaller scale, or move what stands there' % c for c in auxview.unclear(doc)]
+    out += [{'angle': 'VIEW %s: the angle of its face is nowhere on the drawing. Dimension it in the view with arrow %s',
+             'places': 'VIEW %s: nothing says where its holes are. Dimension them in VIEW %s'}[what] % (c, c) for c, what in auxview.unsized(doc)]
     out += ['SECTION %s-%s gives the size of a hole no view shows, not its place: dimension it there and in the view it is cut from' % (c, c) for c in cutview.unplaced(doc)]
     out += unread_steps(doc)
     ords, units = ordinates(parts), shown_units(doc.properties)

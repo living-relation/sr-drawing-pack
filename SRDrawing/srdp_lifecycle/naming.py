@@ -106,9 +106,12 @@ def tidy(description):
     return re.sub(r'\s+', ' ', re.sub(r'\s*,\s*', ', ', description or '')).strip(' ,').upper()
 
 
-def problem(number, description, old=''):
-    """Why this description cannot be used, or ''. old: the name the part has now."""
+def problem(number, description, old='', copied=None):
+    """Why this description cannot be used, or ''. old: the name the part has now. copied: (part number, description) of the vault
+    item this part was copied from: a new part needs a description of its own (ADR-337)."""
     text = tidy(description)
+    if copied and copied[1] and text == tidy(copied[1]):
+        return 'type what this new part is: "%s" is %s' % (text, copied[0])
     if not re.search('[A-Z]{2}|[A-Z]/', text):
         return 'type what the part is, like BRACKET, MOTOR'
     if old and text == tidy(old) and not describe(old):
@@ -128,15 +131,17 @@ def proposals(records):
     A blank Description property is fixed in the same window (ADR-296). Not one without a part number yet, a bought part, or a linked one (that is renamed in its own design)."""
     named = {p['id'] for p in preflight.name_blockers(records)}
     stops = named | {r.get('id') for r in records if preflight.no_description(r)}
-    bad = stops | {r.get('id') for r in records if r.get('vault_description')}
+    bad = stops | {r.get('id') for r in records if r.get('vault_description') or 'copy_ready' in r}
     rows = []
     for rec in records:
         c = part_numbers.classify(rec)
         if rec.get('id') not in bad or rec.get('is_linked') or c['source'] != 'made' or c['blank']:
             continue
         description, source = suggest_description(rec)
-        rows.append({'id': rec.get('id'), 'old': part_numbers.VERSION_RE.sub('', (rec.get('name') or '').strip()),
+        copy = {k: rec.get(k) or '' for k in ('copy_of', 'copy_said', 'copy_taken', 'copy_ready')} if 'copy_ready' in rec else {}
+        rows.append({**copy, 'id': rec.get('id'), 'old': part_numbers.VERSION_RE.sub('', (rec.get('name') or '').strip()),
                      'number': rec['part_number'].strip(), 'description': description, 'source': source,
                      'is_root': bool(rec.get('is_root')), 'around': rec.get('around') or [],
+                     'others_number': rec.get('others_number') or '', 'others_file': rec.get('others_file') or '',
                      'misnamed': rec.get('id') in named, 'stops': rec.get('id') in stops})
     return rows

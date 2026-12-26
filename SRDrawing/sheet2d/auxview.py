@@ -353,7 +353,8 @@ def _axes(turn):
 
 
 def rows(view, el):
-    """{'u' | 'v': the ordinates (partdims.ordinates) of a part_dims element of one of these views}, from the low corner of its face."""
+    """{'u' | 'v': the ordinates (partdims.ordinates) of a part_dims element of one of these views}, from the low corner of its face: a hole
+    whose middle is past that corner gives its distance on the other side of the 0."""
     from . import ownsize
     from .partdims import SAME, edit_of
     from .units import along as typed_along
@@ -365,14 +366,14 @@ def rows(view, el):
         zero = min(at(p) for p in pts)
         items = [{'at': zero, 'value': 0.0, 'along': 0.0, 'auto': '', 'name': '', 'end': True, 'own': {}, 'hidden': False, 'plain': True}]
         for q in sorted(at(h) for h in el['holes']):
-            if q - items[-1]['at'] < 2 * SAME:
+            if any(abs(q - i['at']) < 2 * SAME for i in items):
                 continue
-            value = q - zero
+            value = abs(q - zero)
             edit = edit_of(el, axis, value)
-            items.append({'at': q, 'value': value, 'along': value, 'auto': 'HOLE', 'own': ownsize.find(el, axis, (value,)), 'plain': True,
+            items.append({'at': q, 'value': value, 'along': q - zero, 'auto': 'HOLE', 'own': ownsize.find(el, axis, (value,)), 'plain': True,
                           'name': 'HOLE' if edit is None or edit.get('name') is None else edit['name'], 'hidden': bool(edit and edit.get('hidden')),
                           'where': typed_along([e[0] * r + e[1] * v for r, v in zip(right, up)], zero, q)})
-        out[axis] = items if len(items) > 1 else []
+        out[axis] = sorted(items, key=lambda i: i['at']) if len(items) > 1 else []
     return out
 
 
@@ -435,9 +436,9 @@ def places(doc, view, el):
     """[(axis, item, its text's box on the sheet or None)] of its hole places, for the editor."""
     from .canvas import Sheet
     from .units import shown_units
-    boxes_ = {(axis, item['value']): _bounds(shape) for axis, item, shape in draw_rows(Sheet(), view, el, middle(view), scale_of(doc, view),
+    boxes_ = {(axis, item['at']): _bounds(shape) for axis, item, shape in draw_rows(Sheet(), view, el, middle(view), scale_of(doc, view),
                                                                                        shown_units(doc.properties), doc.properties)}
-    return [(axis, item, boxes_.get((axis, item['value']))) for axis, items in rows(view, el).items() for item in items if item['value'] > 0]
+    return [(axis, item, boxes_.get((axis, item['at']))) for axis, items in rows(view, el).items() for item in items if item['value'] > 0]
 
 
 def dims_of(sheet, view):
@@ -803,6 +804,9 @@ def clear_callouts(doc):
                 if got:
                     el['x'], el['y'] = (round(c, 4) for c in got[1])
                     A._write(el, here, here)
+            low = [p[1] for shape in rows_ for p in shape] + [_text_box(hole_callout_lines(e, doc.properties), float(e['x']), float(e['y']), float(e['ax']) <= float(e['x']))[1]
+                                                              for e in sheet['elements'] if e.get('type') == 'hole' and (e.get('bind') or {}).get('view') == view['id']]
+            view['caption_drop'] = round(max(0.0, float(view['y']) - min(low, default=float(view['y']))), 3)       # its name below all of them, as `_layout` puts it
 
 
 def _far(q, a, b):
@@ -852,6 +856,29 @@ def _edge(where, el):
     return min(pts, key=along), max(pts, key=along)
 
 
+def _angle_deg(where, el):
+    """(degrees between the face and the nearer axis of its parent view, that axis: 0 across, 1 up, the way the face runs), None when it is no line there."""
+    a, b = _edge(where, el)
+    size = math.dist(a, b)
+    if size < 1e-3:
+        return None
+    t = ((b[0] - a[0]) / size, (b[1] - a[1]) / size)
+    k = 0 if abs(t[0]) >= abs(t[1]) else 1
+    return math.degrees(math.acos(min(1.0, abs(t[k])))), k, t
+
+
+def _angle_given(doc, sheets, deg, view=None):
+    """True when an angle dimension of these sheets (on view id `view`) says `deg`, from either axis."""
+    from . import anchors as A
+    for sheet in sheets:
+        for e in sheet['elements']:
+            if e.get('type') == 'dim' and e.get('measure') == 'angle' and (view is None or (e.get('bind') or {}).get('view') == view):
+                d = A.measure(doc, sheet, e)
+                if d is not None and min(abs(d % 90 - deg), abs(90 - d % 90 - deg)) < 0.1:
+                    return True
+    return False
+
+
 def _face_angle(doc, sheet, parent, el):
     """Dimension the angle between the face and the view's nearer axis in the parent view, against the nearest straight edge along that axis. A view
     that has this angle already gets no second one."""
@@ -861,23 +888,16 @@ def _face_angle(doc, sheet, parent, el):
     from .partdims import blocked
     from .smartdim import _angle
     where = A.view_place(doc, sheet, parent)
-    a, b = _edge(where, el)
-    size = math.dist(a, b)
-    if size < 1e-3:
+    found = _angle_deg(where, el)
+    if found is None or _angle_given(doc, [sheet], found[0], parent['id']):
         return
-    t = ((b[0] - a[0]) / size, (b[1] - a[1]) / size)
-    k = 0 if abs(t[0]) >= abs(t[1]) else 1          # the nearer axis: across or up
-    deg = math.degrees(math.acos(min(1.0, abs(t[k]))))
-    for e in sheet['elements']:
-        if e.get('type') == 'dim' and e.get('measure') == 'angle' and (e.get('bind') or {}).get('view') == parent['id']:
-            d = A.measure(doc, sheet, e)
-            if d is not None and min(abs(d % 90 - deg), abs(90 - d % 90 - deg)) < 0.1:
-                return
+    _deg, k, t = found          # the nearer axis: across or up
+    a = _edge(where, el)[0]
     edges = [q for q in A.snap_index(where['geom']).edges if q['style'] == 'vis' and not q.get('curved')]
     off = lambda p: (p[0] - a[0]) * t[1] - (p[1] - a[1]) * t[0]
     along = [q for q in edges if math.dist(q['a'], q['b']) > 0.1 and abs(off(q['a']) - off(q['b'])) < 0.03]     # a view's lines can be 0.02 mm off the model
     mine = [q for q in along if abs(off(q['a'])) < 0.03]
-    flat = [q for q in edges if abs(q['a'][1 - k] - q['b'][1 - k]) < 1e-3 and abs(q['a'][k] - q['b'][k]) > 0.1]
+    flat = [q for q in edges if abs(q['a'][1 - k] - q['b'][1 - k]) < min(0.03, 0.02 * abs(q['a'][k] - q['b'][k])) and abs(q['a'][k] - q['b'][k]) > 0.1]
     if not mine or not flat:
         return
     longest = lambda these: max(these, key=lambda q: math.dist(q['a'], q['b']))
@@ -1027,6 +1047,24 @@ def aim(doc, sheet, parent, el, holes):
 def unclear(doc):
     """[letter] of the views whose viewing arrow has no clear place near its face."""
     return [e.get('letter') or '?' for s in doc.sheets for e in s.get('elements') or [] if is_aux(e) and (not e.get('arrow') or e['arrow'].get('poor'))]
+
+
+def unsized(doc):
+    """[(letter, 'angle' | 'places')]: what a view square to an angled face stands for and the drawing gives nowhere."""
+    from . import anchors as A
+    out = []
+    for sheet in doc.sheets:
+        for el in [e for e in sheet.get('elements') or [] if is_aux(e)]:
+            parent = next((e for e in sheet['elements'] if e.get('id') == el['aux'].get('parent')), None)
+            where = parent and A.view_place(doc, sheet, parent)
+            if where and el['aux']['flat'] and page_basis(el['aux']['toward'], A.view_basis(where))[2]:
+                found = _angle_deg(where, el)
+                if found and not _angle_given(doc, doc.sheets, found[0]):
+                    out.append((el.get('letter') or '?', 'angle'))
+            own = [e for e in sheet['elements'] if e.get('type') == 'dim' and (e.get('bind') or {}).get('view') == el['id']]
+            if not own and not (dims_of(sheet, el) or {}).get('holes') and el['aux'].get('called'):
+                out.append((el.get('letter') or '?', 'places'))
+    return out
 
 
 # ---------------------------------------------------------------- the changed model

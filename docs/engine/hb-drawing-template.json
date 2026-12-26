@@ -1,8 +1,12 @@
 {
-  "template_id": "5cf09db34bc2",
-  "matched": "2026-12-25",
+  "template_id": "e921ecd1da68",
+  "matched": "2026-12-26",
   "copy": "SRDrawing",
   "kept_differences": [
+    "Rule 44a (ADR-332): SR Drawing makes no install step sheets; two exploded views of different subassemblies on one sheet stay as large as each fits, the box prints the first one's scale and the other prints its own",
+    "Rule 31a (handbuilt-cad 75761c6f6eae): SR Drawing makes no install step sheets, so there are no steps to add up",
+    "Rule 109 on assemblies (ADR-263, ADR-340): Checks lists text over text and lines through a text; the overall sizes come from the model and a view drawn twice is the engineer's choice, so those two are not listed",
+    "Rule 16 (handbuilt-cad 6aad7df4e44c): our line engine looks at every line against its own depth picture, not against one face at a time, so there is no list of unchecked lines",
     "Rule 58b (handbuilt-cad 1551a9297ff2): no MACH column for machining tighter than the first steps; it waits for the owner's answer in handbuilt-cad",
     "Rule 57 (ADR-324): no warning for a dated revision nobody approved, because here only the approval dates a revision",
     "Rule 62a (ADR-324): a leader is straight, so the words move or a line stops at them; handbuilt-cad bends a leader back over its own feature",
@@ -22,6 +26,7 @@
     "Rule 43 (ADR-194): a MATERIAL that would print under 1.75 mm on two lines leaves off its bracketed part",
     "Rule 21b (ADR-280): any note by the engineer on breaking or chamfering edges covers the broken edges in holes; there is no hole_text or drafting_ok to clear a line in Checks",
     "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export",
+    "Rule 50a (ADR-331): there is no place to give Fusion's general display setting; it is a setting of the person, so the engineer types the decimals in Fusion or adds zeros in the editor",
     "Rule 50a (ADR-281): a metric weld size and root gap print as the engineer typed them",
     "Rule 49 (ADR-302): a note or note flag the engineer puts on a 3D view of a part or weldment by hand stays, with a line in Checks; handbuilt-cad refuses it",
     "Rule 80 (ADR-274): when nobody can tell which side Fusion's flat pattern shows, the editor asks the engineer and a save waits for the answer, which may be that it is not confirmed; handbuilt-cad warns and takes flat_side"

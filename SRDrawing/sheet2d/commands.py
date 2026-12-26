@@ -42,7 +42,7 @@ from .revs import (
     write_revlog,
 )
 from .settings import check_initials
-from .annotate import VIEW_KINDS, hole_callout_lines, normalize_tol
+from .annotate import VIEW_KINDS, normalize_tol
 from .annotate import view_caption as caption_lines
 from .annotate import block_text, block_tiers, normalize_tiers, scale_value
 from .detail import next_letter, normalize_detail
@@ -54,7 +54,7 @@ from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, proce
 ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'boxes', 'mat_default', 'sub')
 from .formats import owner_of
 from .processes import split as split_steps
-from .render import dimension_text, export_pdf as write_document_pdf
+from .render import dimension_text, export_pdf as write_document_pdf, hole_lines
 
 API_ID = 'srDrawingPdfSheetApi'
 
@@ -254,7 +254,7 @@ def _cmd_add_sheet(doc, args):
         'id': sid,
         'name': args.get('name') or ('Sheet %d' % (len(doc.sheets) + 1)),
         'size': size,
-        'scale': args.get('scale'),
+        'scale': _scale_text(args.get('scale')),
         'elements': [],
     }
     doc.sheets.append(sheet)
@@ -350,6 +350,8 @@ def _cmd_set_title(doc, args):
         value = check_initials(value)
     if field == 'tol' and value == '':
         value = None
+    if field == 'scale':
+        value = _scale_text(value)              # a ratio, never words such as AS SHOWN (ADR-332)
     doc.properties[field] = value
     return {'field': field, 'value': doc.properties[field]}
 
@@ -799,6 +801,14 @@ def _room_below_views(doc, sheet_id, anchor):
     return max(min(floors) - FRAME_MARGIN - BOM_GAP, 1.0)
 
 
+def take_new_words(doc):
+    """This version's words from here on (`savedwords`). A parts list that takes more room by it goes on on another sheet."""
+    fitted = not bom_layout(doc)['overflow']
+    doc.words = {}
+    if fitted:
+        _continue_bom_sheets(doc)
+
+
 def _continue_bom_sheets(doc):
     """While rows do not fit, add a sheet holding two BOM columns from the top (left and right; one when the sheet
     is too narrow for two). Returns the ids of the sheets added. Stops when a new sheet takes no row."""
@@ -901,6 +911,43 @@ def _view_outline(doc, sheet, view):
     return outline if len(outline) > 2 else None
 
 
+def _settled(doc, sheet, view, placements, radius, own, only=None):
+    """`callouts.settle` for balloons of `view` at `placements`. own: the engineer's balloons on that view."""
+    from .callouts import CLEAR, settle
+    from .layoutcheck import caption_box
+    from .partpick import balloon_tip
+    spec = size_of(doc, sheet.get('size') or 'B')
+    x, y = float(view['x']), float(view['y'])
+    return settle(placements, caption_box(doc, sheet, view), _balloon_blockers(doc, sheet, view),
+                  (float(spec['width']), float(spec['height'])), max(CLEAR, radius + 1.2),
+                  (x, y, x + float(view['w']), y + float(view['h'])), _view_outline(doc, sheet, view),
+                  [(float(b['x']), float(b['y'])) + tuple(balloon_tip(doc, b)) for b in own], only)
+
+
+def make_room(doc, view_id, ids):
+    """The program's balloons `ids` of a view that are on another balloon or its line, because no spot was free for them: each gets
+    a clean place, and its neighbors move for it (ADR-345). The engineer's stay. doc: a DrawingDocument."""
+    from .callouts import _through, crosses
+    from .canvas import balloon_radius
+    from .partpick import balloon_tip
+    sheet, view = find_element(doc, view_id)
+    all_ = [b for b in sheet.get('elements') or [] if b.get('type') == 'balloon' and b.get('view') == view_id and not b.get('off')]
+    ours = [b for b in all_ if b.get('auto') and not b.get('by_hand')]
+    own = [b for b in all_ if b not in ours]
+    at = {b['id']: (float(b['x']), float(b['y'])) + tuple(balloon_tip(doc, b)) for b in all_}
+    size = {b['id']: balloon_radius(item_of(doc, b.get('bom_key')) or '') for b in all_}
+
+    def bad(b):
+        p, r = at[b['id']], size[b['id']]
+        return any(math.hypot(p[0] - q[0], p[1] - q[1]) < r + size[k] or _through(p, q, size[k]) or _through(q, p, r) or crosses(p[:2], p[2:], q[:2], q[2:])
+                   for k, q in at.items() if k != b['id'])
+    only = [i for i, b in enumerate(ours) if b['id'] in ids and bad(b)]
+    if only:
+        for b, p in zip(ours, _settled(doc, sheet, view, [at[b['id']] for b in ours], max(size.values()), own, only)):
+            if p != at[b['id']]:
+                b['x'], b['y'] = round(p[0], 4), round(p[1], 4)
+
+
 def _cmd_auto_balloons(doc, args):
     """Leaders on one view. Item numbers are the BOM item numbers."""
     from .callouts import LAYOUTS, layout_balloons, rollup_components
@@ -940,12 +987,9 @@ def _cmd_auto_balloons(doc, args):
     placements, lines = layout_balloons(
         frame, [tip for _row, tip, _i in jobs], pattern, reverse,
         _balloon_blockers(doc, sheet, view), (float(spec['width']), float(spec['height'])), magnetic, radius)
-    from .layoutcheck import caption_box
     if not magnetic:
-        from .callouts import CLEAR, settle
-        placements = settle(placements, caption_box(doc, sheet, view), _balloon_blockers(doc, sheet, view),
-                            (float(spec['width']), float(spec['height'])), max(CLEAR, radius + 1.2),
-                            (frame[0], frame[1], frame[0] + frame[2], frame[1] + frame[3]), _view_outline(doc, sheet, view))
+        own = [el for el in sheet.get('elements') or [] if el.get('type') == 'balloon' and el.get('view') == view.get('id') and not el.get('auto')]
+        placements = _settled(doc, sheet, view, placements, radius, own)
     kept = []
     for el in sheet.get('elements') or []:
         if el.get('auto') and el.get('view') == view.get('id') and el.get('type') in ('balloon', 'magline'):
@@ -1177,7 +1221,7 @@ def _cmd_place_view(doc, args):
     if 'label' in args and args['label'] is not None:
         fields['label'] = args['label']
     if 'scale' in args:
-        fields['scale'] = args['scale'] if args['scale'] not in ('',) else None
+        fields['scale'] = _scale_text(args['scale'])
     if 'kind' in args and args['kind'] is not None:
         if args['kind'] not in VIEW_KINDS:
             raise ValueError('view kind must be one of %s' % ', '.join(VIEW_KINDS))
@@ -1576,7 +1620,7 @@ def _cmd_place_hole(doc, args):
     el = _upsert(doc, sheet_id, 'hole', args.get('id'), fields, ('x', 'y', 'ax', 'ay'))
     owner, _el = find_element(doc, el['id'])
     _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
-    return {'id': el['id'], 'lines': hole_callout_lines(el, doc.properties)}
+    return {'id': el['id'], 'lines': hole_lines(doc, el)}
 
 
 def _cmd_move_hole(doc, args):
@@ -2011,6 +2055,7 @@ def _cmd_delete_weld(doc, args):
 def _cmd_part_dimensions(doc, args):
     """Make or refresh a part drawing's dimensions sheet from its model, or edit one ordinate (ADR-160)."""
     from . import partdims
+    from .letters import boxes
     from .tapped import with_threads
     from .tapsymbol import mark_open
     if args.get('id'):
@@ -2021,7 +2066,7 @@ def _cmd_part_dimensions(doc, args):
         from vieweng.holes import round_faces_of, step_faces_of
         features = features or model_features(args['step'])
         rounds = rounds if rounds is not None else round_faces_of(args['step'])
-        steps = steps if steps is not None else step_faces_of(args['step'])
+        steps = steps if steps is not None else step_faces_of(args['step'], letters=boxes(doc.properties))
     if features is None:
         raise ValueError('step (the model) is required')
     mark_open(doc.properties, features)

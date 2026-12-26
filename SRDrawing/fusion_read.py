@@ -536,6 +536,91 @@ def tapped_holes(design):
     return out
 
 
+def _kind(thing):
+    return str(getattr(thing, 'objectType', '')).rsplit('::', 1)[-1]
+
+
+def _made_from(feature):
+    """What a feature was made from: 'text', 'shape', or None when Fusion does not say (it can need the timeline rolled back, which a
+    read must not do) or it is some of each."""
+    try:
+        got = feature.profile
+        got = _items(got) if _kind(got) == 'ObjectCollection' else [got] if got else []
+    except Exception:  # noqa: BLE001 - told from the text's own outline then
+        return None
+    kinds = {_kind(g) == 'SketchText' for g in got}
+    return None if len(kinds) != 1 else 'text' if kinds.pop() else 'shape'
+
+
+def _outlines(comp):
+    """[(sketch, [x0, y0, x1, y1])]: where each text of a component stands in its sketch, cm, from the curves of its letters."""
+    out = []
+    for sketch in _items(comp.sketches):
+        for text in _items(sketch.sketchTexts):
+            pts = []
+            for curve in text.asCurves():
+                ev = curve.evaluator
+                _ok, t0, t1 = ev.getParameterExtents()
+                pts += [_xyz(ev.getPointAtParameter(t0 + (t1 - t0) * q / 8.0)[1]) for q in range(9)]
+            if pts:
+                out.append((sketch, [f(p[k] for p in pts) for f in (min, max) for k in (0, 1)]))
+    return out
+
+
+def _corners(face):
+    lo, hi = face.boundingBox.minPoint, face.boundingBox.maxPoint
+    return [[x, y, z] for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
+
+
+def _on_text(corners, texts):
+    """True when a face stands within the outline of a text, seen square to its sketch."""
+    import adsk.core
+    for sketch, (x0, y0, x1, y1) in texts:
+        flat = [sketch.modelToSketchSpace(adsk.core.Point3D.create(*c)) for c in corners]
+        if all(x0 - TEXT_TOL <= p.x <= x1 + TEXT_TOL and y0 - TEXT_TOL <= p.y <= y1 + TEXT_TOL for p in flat):
+            return True
+    return False
+
+
+TEXT_TOL = 0.005        # cm
+
+
+def letter_boxes(design):
+    """[[x0, y0, z0, x1, y1, z1]] in model mm: the box of each face that a sketch text made, by an extrude or an emboss (ADR-341). They
+    get no sizes on the drawing. A feature that Fusion does not name the text of counts by its place on the text."""
+    out, comps = [], _comps_with_places(design.rootComponent)
+    if sum(1 for c, _moves in comps if c.bRepBodies.count) > 1:
+        return []           # an assembly has no sizes of its parts' edges
+    for comp, moves in comps:
+        if not any(sk.sketchTexts.count for sk in _items(comp.sketches)):
+            continue
+        texts, fs = None, comp.features
+        for feature in _items(fs.extrudeFeatures) + _items(getattr(fs, 'embossFeatures', None)):
+            if _suppressed(feature):
+                continue
+            made = _made_from(feature) if _kind(feature) == 'ExtrudeFeature' else None
+            if made == 'shape':
+                continue
+            if made is None and texts is None:
+                texts = _outlines(comp)
+            for face in _items(feature.faces):
+                corners = _corners(face)
+                if made == 'text' or _on_text(corners, texts):
+                    for m in moves:
+                        pts = corners if m is None else [[sum(m[4 * r + c] * p[c] for c in range(3)) + m[4 * r + 3] for r in range(3)] for p in corners]
+                        out.append([round(f(p[k] for p in pts) * 10.0, 5) for f in (min, max) for k in range(3)])
+    return out
+
+
+def _comps_with_places(root):
+    """[(component, [placement matrix, None for the design itself])], each component once."""
+    part_id = ids_in(root)
+    out = {root.id: (root, [None])}
+    for occ in _items(root.allOccurrences):
+        out.setdefault(part_id(occ.component), (occ.component, []))[1].append(occ.transform2.asArray())
+    return list(out.values())
+
+
 def _chain(occ):
     """The placement and every one it sits in, outermost first: one for each step of its path."""
     out = []
@@ -641,6 +726,10 @@ def list_step(out_dir):
         data['tapped'] = tapped_holes(design)
     except Exception as error:  # noqa: BLE001 - the holes then print as drilled, and the checks say so
         data['tapped_error'] = '%s: %s' % (type(error).__name__, error)
+    try:
+        data['letters'] = letter_boxes(design)
+    except Exception as error:  # noqa: BLE001 - letters then get sizes like any other edge
+        data['letters_error'] = '%s: %s' % (type(error).__name__, error)
     try:
         data['typed_sizes'] = typed_sizes(design)
     except Exception as error:  # noqa: BLE001 - sizes then print the model's own decimals, and the checks say so

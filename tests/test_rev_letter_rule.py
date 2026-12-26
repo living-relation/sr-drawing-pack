@@ -56,6 +56,17 @@ def test_a_thread_is_said_once_and_a_changed_shape_with_it(tmp_path, monkeypatch
     assert ses.rev_problem() == '%s changed since Rev A, so this is Rev B: click New rev' % what
 
 
+@pytest.mark.parametrize('z, changes, line', [
+    ('2.', None, 'The model changed since Rev A, so this is Rev B: click New rev'),
+    ('2.', 'the material', 'The material changed since Rev A, so this is Rev B: click New rev'),
+    ('1.', None, 'This change is Rev B: click New rev')])
+def test_a_shape_sparkcad_gives_no_words_for_is_said(tmp_path, monkeypatch, z, changes, line):
+    """Work Fusion, 2026-12-25: a thicker plate said only "This change is Rev C"."""
+    ses, _asked_, _say = _asked(tmp_path, monkeypatch, _says(needsLetter=True, drawingLetter='B', changes=changes), {'at': '09:00', 'z': z})
+    ses._look_at_rev()
+    assert ses.rev_problem() == line
+
+
 def test_nothing_changed_still_keeps_the_letter(tmp_path, monkeypatch):
     ses, _asked_, _say = _asked(tmp_path, monkeypatch, _says())
     info = ses.command('new_rev_info', {})

@@ -27,6 +27,7 @@ def render_sheets(doc):
     if not doc.sheets:
         raise ValueError('the drawing has no sheets')
     from .anchors import reanchor
+    from .savedwords import keep, keep_items, kept_rows
     reanchor(doc)   # annotations tied to views follow them (ADR-135)
     layout = layout_bom(doc)
     by_region = {seg['id']: seg for seg in layout['segments']}
@@ -62,9 +63,10 @@ def render_sheets(doc):
             if kind == 'magline':
                 continue
             canvas.drawn.append((len(canvas.items), el))
+            start = len(canvas.items), len(canvas.sizes), len(canvas.ordinates)
             if kind == 'view':
                 shown = resolved_view(doc, sheet, el)
-                caption = view_caption(shown, sheet_scale(doc, sheet))
+                caption = keep(doc, 'caption:%s' % el.get('id'), view_caption(shown, sheet_scale(doc, sheet)))
                 old = out_of_date(doc, el)
                 if old:
                     draw_out_of_date(canvas, shown, caption, old)
@@ -111,14 +113,15 @@ def render_sheets(doc):
             elif kind == 'bom':
                 seg = by_region.get(el.get('id'))
                 if seg and seg['rows']:
-                    from .weldment import table as cut_table     # a weldment prints its cut list (ADR-161)
+                    from .weldment import table     # a weldment prints its cut list (ADR-161)
+                    cuts = kept_rows(doc, table(doc.properties))
                     styled = dict(el)
                     styled['text_h'] = _bom_text_h(el, first_bom, seg['continued'])
-                    styled['colw'] = list(_bom_colw(el, first_bom, seg['continued'], cut_table(doc.properties)))
+                    styled['colw'] = list(_bom_colw(el, first_bom, seg['continued'], cuts))
                     styled['x1'] = seg['x1']
                     styled['ytop'] = seg['ytop']
                     draw_bom(canvas, [row_by_key[k] for k in seg['rows'] if k in row_by_key], styled, seg['continued'],
-                             cut_table(doc.properties), up=bool(seg.get('up')))
+                             cuts, up=seg['up'], goes_on=seg['goes_on'])
             elif kind == 'notes' and notes_with_auto(doc, sheet):   # no notes, no NOTES heading (ADR-155)
                 draw_notes(
                     canvas, float(el['x']), float(el['y']), notes_with_auto(doc, sheet),
@@ -140,6 +143,8 @@ def render_sheets(doc):
                 number = note_number(doc, el.get('note_key'))
                 if number is not None:
                     draw_note_flag(canvas, float(el['x']), float(el['y']), float(el['ax']), float(el['ay']), number)
+            keep_items(doc, canvas, el, *start)
+            canvas.table_of += [el] * (len(canvas.tables) - len(canvas.table_of))
         canvas.drawn.append((len(canvas.items), None))
         _detail_marks(doc, sheet, canvas)
         ordlines.stop_at_words(canvas)
@@ -184,7 +189,7 @@ def draw_annotation(canvas, doc, sheet, el):
     elif kind == 'center_mark':
         draw_center_mark(canvas, float(el['x']), float(el['y']), _mark_radius(doc, sheet, el))
     elif kind == 'hole':
-        draw_hole_callout(canvas, el, hole_callout_lines(el, doc.properties))
+        draw_hole_callout(canvas, el, hole_lines(doc, el))
 
 def out_of_date(doc, el):
     """The warning a view prints in place of its lines, or '': never old lines (ADR-114), blank until it is drawn from the
@@ -246,6 +251,13 @@ def _detail_marks(doc, sheet, canvas):
                 draw_section_mark(canvas, el, el.get('letter') or '?')
 
 
+def hole_lines(doc, el):
+    """The lines of a hole callout, as saved while nothing about it changed (savedwords)."""
+    from .savedwords import keep
+    lines = hole_callout_lines(el, doc.properties)
+    return keep(doc, 'hole:%s' % el['id'], lines) if el.get('id') else lines
+
+
 def dimension_text(doc, sheet, el):
     """The text a dimension prints: its value (value_text) with the engineer's own text round it (ADR-190)."""
     from .annotate import with_own_text
@@ -253,7 +265,14 @@ def dimension_text(doc, sheet, el):
 
 
 def value_text(doc, sheet, el):
-    """The value part of a dimension: its value plus its own tolerance, and its alternate unit when it has one.
+    """The value part of a dimension, as saved while nothing about it changed (savedwords)."""
+    from .savedwords import keep
+    text = _value_text(doc, sheet, el)
+    return keep(doc, 'size:%s' % el['id'], text) if el.get('id') else text
+
+
+def _value_text(doc, sheet, el):
+    """The value part of a dimension as this version makes it: its value plus its own tolerance, and its alternate unit when it has one.
 
     With no tol of its own it prints the value only (the title-block general
     tolerance applies). A dimension tied to the model (ADR-135) shows the true model size

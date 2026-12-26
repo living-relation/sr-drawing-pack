@@ -118,6 +118,70 @@ def test_a_save_as_copy_is_another_design(sr):
     assert 'not open' in module._asked('rebuild', dict(ASK, folder='read'))[0]['problem']
 
 
+@pytest.mark.parametrize('number, other', [('PRT-1', True), ('PRT-7', False), ('', False)])
+def test_a_design_that_is_a_different_part_now_is_not_read_into_the_items_drawing(sr, monkeypatch, number, other):
+    """A copy that is not checked out by this engineer becomes a new part: Rebuild leaves the item's drawing alone."""
+    module, app = sr
+    doc, read = app.front(Doc('PRT-1 Plate v3', 'urn:plate')), []
+    monkeypatch.setattr(module, '_settings', lambda: None)
+    monkeypatch.setattr(module, '_vault_config', lambda: (None, None))
+    monkeypatch.setattr(module, '_needs_login', lambda client: False)
+    monkeypatch.setattr(module, '_start', lambda side, words=None: read.append(side))
+    monkeypatch.setattr(module, '_Side', lambda *a: a)
+    monkeypatch.setattr(module, '_lock', types.SimpleNamespace(
+        in_the_vault=lambda design: ('', ''), seen=lambda d: None, not_the_item=lambda design, pn: pn == 'PRT-1'))
+    monkeypatch.setattr(module, '_vault_login', {'checked': True})
+    module._rebuild(doc.design, dict(ASK, number=number))
+    assert bool(read) is not other and (('failed' in str(module._door.told)) is other)
+
+
+def test_an_item_that_is_not_checked_out_any_more_is_not_read_again(sr, monkeypatch):
+    module, app = sr
+    doc, read = app.front(Doc('PRT-1 Plate v3', 'urn:plate')), []
+    for name, value in (('_settings', lambda: None), ('_vault_config', lambda: (None, None)), ('_needs_login', lambda client: False),
+                        ('_start', lambda side, words=None: read.append(side)), ('_vault_login', {'checked': True})):
+        monkeypatch.setattr(module, name, value)
+    monkeypatch.setattr(module, '_lock', types.SimpleNamespace(
+        in_the_vault=lambda design: ('PRT-1', 'PRT-1 is not checked out to you. In sparkCAD, check it out, then click SR Drawing again.'),
+        seen=lambda d: None, not_the_item=lambda *_a: False))
+    module._rebuild(doc.design, dict(ASK))
+    assert not read and 'then click Rebuild again' in str(module._door.told)
+
+
+def test_a_click_on_an_item_that_is_not_checked_out_makes_no_drawing(sr, monkeypatch):
+    module, app = sr
+    doc, read, said = app.front(Doc('PRT-1 Plate v3', 'urn:plate')), [], []
+    monkeypatch.setattr(module, '_front_design', lambda: doc.design)
+    monkeypatch.setitem(sys.modules, 'lifecycle_fusion', types.SimpleNamespace(has_bodies=lambda d: True))
+    monkeypatch.setattr('srdp_lifecycle.lost_parts.lost_parts', lambda root: [])
+    monkeypatch.setattr(module, '_start', lambda side, words=None: read.append(side))
+    monkeypatch.setattr(module, '_Side', lambda *a: a)
+    answers = [('PRT-1', 'why'), ('', '')]
+    monkeypatch.setattr(module, '_lock', types.SimpleNamespace(
+        in_the_vault=lambda design: answers.pop(0), seen=lambda d: None, say_in_the_vault=lambda *a: said.append(a)))
+    assert module.begin() is None and said == [('PRT-1', 'why')] and not read
+    module.begin()
+    assert len(read) == 1 and len(said) == 1
+
+
+@pytest.mark.parametrize('yes', [True, False])
+def test_a_copy_that_is_not_made_a_new_part_gets_no_drawing(sr, monkeypatch, tmp_path, yes):
+    module, app = sr
+    doc = app.front(Doc('PRT-1 Plate copy', 'urn:copy'))
+    answer = {'a': {'description': 'PLATE, LONG', 'material': ''}} if yes else None
+    monkeypatch.setitem(sys.modules, 'rename_dialog', types.SimpleNamespace(ask=lambda _ui, _rows, _m, done: done(answer)))
+    work = tmp_path / 'read'
+    work.mkdir()
+    row = {'id': 'a', 'number': 'PRT-7', 'name': 'Plate', 'copy_of': 'PRT-1', 'is_root': True}
+    import drawing_job
+    steps = [{'phase': 'approve', 'rows': [row]}, {'phase': 'done'}]
+    monkeypatch.setattr(drawing_job, 'step', lambda *_a, **_k: steps.pop(0))
+    module._pending = ({'phase': 'prepare', 'start': 0}, str(work), _side(doc))
+    module._drawn[str(work)] = doc
+    module._Step().notify(None)
+    assert work.exists() is yes and (module._pending is not None) is yes and (str(work) in module._drawn) is yes
+
+
 def test_a_design_never_saved_is_known_by_its_window_also_after_its_first_save(sr):
     module, app = sr
     doc = app.front(Doc('Untitled'))

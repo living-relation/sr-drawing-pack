@@ -34,12 +34,14 @@ def _size(geom):
 def update_views(doc, step, workers=None, features=None):
     """Draw every view of `doc` (a DrawingDocument) again from `step`. Returns {'redrawn': [view ids], 'waiting':
     [exploded view ids], 'kept': [...], 'moved': [...], 'lost': [...], 'step_sha256'}."""
+    from .commands import take_new_words
     from .drawingfile import step_fingerprint
     from .engines import display_of, get_engine, small_part_pct
     from .project import is_view_name
     from .section import project_section, section_plane
     from .partpick import balloon_tip, put_back, rejoin
     from .viewsheet import mark_view_stale, register_view_geometry, view_geometry
+    take_new_words(doc)
     pct = small_part_pct(doc.properties.get('small_part_pct'))
     frames = _frames(doc)
     old_sizes, old_idx = {}, {}
@@ -123,7 +125,8 @@ def update_views(doc, step, workers=None, features=None):
     from . import partdims
     if any(s.get('id') == partdims.SHEET or any(e.get('along') for e in s.get('elements') or []) for s in doc.sheets):      # ADR-160: new holes, distances
         from vieweng.holes import round_faces_of, step_faces_of
-        partdims.build(doc, _read(doc, step, features), round_faces_of(step), steps=step_faces_of(step), step=step)
+        from .letters import boxes
+        partdims.build(doc, _read(doc, step, features), round_faces_of(step), steps=step_faces_of(step, letters=boxes(doc.properties)), step=step)
     from . import weldment
     if weldment.data_of(doc.properties) is not None:      # ADR-161: new lengths and cut angles
         from vieweng.cutlist import cuts_of

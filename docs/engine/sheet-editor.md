@@ -24,7 +24,7 @@ The dict holds:
 `<part number>.srdrawing` file with that dict, every view's 2D lines and the STEP fingerprint, so it opens without
 the STEP (`open_drawing_file`). Its schema is [srdrawing-schema.md](srdrawing-schema.md).
 
-Title fields are linked. `set_title` changes the document, and every sheet shows the new value on the next export. `SHEET` is `n OF m` from the sheet order. A sheet can set its own scale (sheet 2 of the sample uses `AS SHOWN`).
+Title fields are linked. `set_title` changes the document, and every sheet shows the new value on the next export. `SHEET` is `n OF m` from the sheet order. A sheet can set its own scale. The SCALE box always prints a ratio, so words such as `AS SHOWN` are refused (ADR-332).
 
 The top row of the title block is the COMPANY box, the full block width (ADR-149). It shows who owns the design (`formats.owner_of`, ADR-204): the Spark logo, locked, unless the drawing's `customer` property has a name; then the customer's logo, else their name. sparkCAD serves the Spark logo at sign-in (`spark-logo.svg` in the formats folder), and a saved drawing carries it in `spark_logo`. Without a copy the row reads SPARK ROBOTIC. There is no PROJECT box in the built-in format (a saved company format that has one still fills it from the design's project).
 
@@ -147,11 +147,11 @@ The sheet scale is set per sheet: sheet 1's is the title-block `scale`, another 
 - `show_label: true` prints the view's `label` even at the sheet scale. Use it only when the user wants that label. `check` warns when a default view asks for one.
 - Detail and section views (`kind` `detail` or `section`, with a `letter`) always print `DETAIL B` or `SECTION A-A`. They add `SCALE 2:1` only when their scale differs.
 - The engine never adds a detail view, and `place_view` cannot create one. See "Detail views" and "Suggestions" below.
-- On an `AS SHOWN` sheet every view that sets a scale prints it.
+- A sheet with no scale of its own prints the drawing's, which is sheet 1's, or 1:1 when that has none either (ADR-332).
 
 The caption sits under the view frame. The small bracketed name in the frame corner marks an empty frame for the editor; it is not a view label.
 
-`check` warns about a detail or section with no letter, a letter used twice, a scale that is not a ratio, and views on a sheet with no scale.
+`check` warns about a detail or section with no letter, a letter used twice, a scale that is not a ratio.
 
 ## Drawing options follow SOLIDWORKS
 
@@ -275,8 +275,10 @@ Suggestions never print on the PDF.
 A BOM piece's `anchor` sets where it sits. Both anchors follow SOLIDWORKS table anchors ([working with annotation tables](https://my.solidworks.com/reader/onlinehelp/2021%252Fenglish%252Fsolidworks%252Fsldworks%252Fc_working_annotation_tables.htm/working-with-annotation-tables)):
 
 - `bottom_left` (default): the bottom-left corner of the sheet frame; the table grows up. With no `colw` it uses narrower columns (140 mm) so it clears the block tolerance box on size B.
-- `above_title`: the right corner directly above the title block, as a parts list: the header row at the bottom, item 1 just above it, later items upward (ADR-221). On sheet 1 it stops 25 mm under the rev log. An assembly's first drawing uses it, and the views are laid out clear of it.
+- `above_title`: the right corner directly above the title block, as a parts list, as tall as its rows. On sheet 1 it stops 25 mm under the rev log. An assembly's first drawing uses it, and the views are laid out clear of it.
 - `free`: dragged. `x1` is the right edge, `ytop` the top, `max_height` the height limit. `move_bom` with `x1`/`ytop` makes a piece free.
+
+Every piece reads down, header row on top, and prints `BOM CONTINUED ON SHEET n` under its last row when the list goes on on another sheet (ADR-346).
 
 Anchored pieces need no `max_height`; they may use the height of the sheet.
 
@@ -386,7 +388,7 @@ An edge is hidden by the part's own faces only past a slack of about two buffer 
 python dev/render_sample.py sample-sheet.pdf
 ```
 
-That writes a two-sheet sample through the same commands. The view frames are empty. Sheet 1 shows default views with no labels, a section at the sheet scale, dimensions that follow the block tolerance (no tolerance text) and one tighter one, hole callouts, and a BOM on the bottom-left anchor split below item 8 into a piece above the title block. It adds no detail view; it records two suggestions for the status bar. Sheet 2 (`AS SHOWN`) shows a requested label and a view at 1:1. The parts are stand-ins, not a filed package.
+That writes a two-sheet sample through the same commands. The view frames are empty. Sheet 1 shows default views with no labels, a section at the sheet scale, dimensions that follow the block tolerance (no tolerance text) and one tighter one, hole callouts, and a BOM on the bottom-left anchor split below item 8 into a piece above the title block. It adds no detail view; it records two suggestions for the status bar. Sheet 2 shows a requested label and a view at 1:1. The parts are stand-ins, not a filed package.
 
 ## Driving from an agent
 

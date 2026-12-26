@@ -38,12 +38,13 @@ BUILTIN_SIZES = {
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'new_view_style', 'new_view_scale',
                 'projection', 'units_from')
-# Save to vault's part type and shop files answer, kept with the drawing (ADR-166; values in srdp_lifecycle.package).
+# Save to vault's part type, kept with the drawing (ADR-166; values in srdp_lifecycle.package). shop_files: an older drawing's answer, not read any more (ADR-335).
 DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'view_only', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
                    'bom_by_file',                                        # the BOM has one row per sub-assembly file, ADR-317
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
+                   'letters',                                            # the boxes of the faces a text made, ADR-341
                    'studs',                                              # a part's threads on the outside of a shaft, ADR-319
                    'cut_sketch',                                         # the lines of the engineer's own "Cut file" sketch, ADR-319
                    'design',                                             # the Fusion file the drawing belongs to, ADR-319
@@ -114,10 +115,12 @@ class DrawingDocument(object):
         self.sizes = {}
         self.suggestions = []
         self.formats = {}
+        self.words = {}           # what the drawing was saved with, where this version would print something else (savedwords)
+        self.said = None          # while the printed words are listed: {key: words}
         self.rev_drafts = set()   # letters whose rev-log date is New Rev's draft date until sparkCAD approves (ADR-148)
 
     def to_dict(self):
-        return {
+        return dict({
             'version': 1,
             'seq': self.seq,
             'draft': self.draft,
@@ -129,7 +132,7 @@ class DrawingDocument(object):
             'sizes': copy.deepcopy(self.sizes),
             'suggestions': copy.deepcopy(self.suggestions),
             'formats': copy.deepcopy(self.formats),
-        }
+        }, **({'words': dict(self.words)} if self.words else {}))
 
     @classmethod
     def from_dict(cls, data):
@@ -157,6 +160,7 @@ class DrawingDocument(object):
         doc.sizes = dict(data.get('sizes') or {})
         doc.suggestions = list(data.get('suggestions') or [])
         doc.formats = dict(data.get('formats') or {})
+        doc.words = dict(data.get('words') or {})
         for sug in doc.suggestions:
             _observe(doc, sug.get('id'))
         for sheet in doc.sheets:
@@ -320,8 +324,18 @@ def thinnest_mm(doc):
 
 
 def sheet_scale(doc, sheet):
-    """The scale every view on this sheet uses unless it sets its own."""
-    return sheet.get('scale') or doc.properties.get('scale') or ''
+    """The scale every view on this sheet uses unless it sets its own, and the SCALE box prints (ADR-332): always a ratio. The sheet's;
+    else its first view's when every view there has a scale of its own; else the drawing's, which is sheet 1's; else 1:1. Words an
+    older file has there are no scale."""
+    from .annotate import scale_value
+    from .family import driver_of
+    from .viewsheet import scale_label
+    first = doc.sheets[0] if doc.sheets else {}
+    free = [el.get('scale') for el in sheet.get('elements') or [] if el.get('type') == 'view' and el.get('kind') != 'detail' and driver_of(el) is None]
+    said = [sheet.get('scale'), free[0] if free and all(map(scale_value, free)) else None, doc.properties.get('scale'), first.get('scale')]
+    if sheet is first:
+        said[1:3] = said[2:0:-1]
+    return next((scale_label(scale_value(t)) for t in said if scale_value(t)), '1:1')
 
 
 def resolved_view(doc, sheet, el):
@@ -353,11 +367,12 @@ def notes_with_auto(doc, sheet=None):
     if where != home and any(n.get('sheet') == where for n in doc.notes):
         return sheet_notes(doc, where)
     notes = sheet_notes(doc, home) if doc.sheets else list(doc.notes)
+    from .savedwords import keep
     from .sheetmetal import part_notes
-    for i, line in enumerate(part_notes(doc.properties)):
+    for i, line in enumerate(keep(doc, 'metal notes', list(part_notes(doc.properties)))):
         notes.append({'key': '_sheet_metal%d' % i, 'text': line})
     from .weldment import notes as weldment_notes
-    for i, line in enumerate(weldment_notes(doc.properties)):
+    for i, line in enumerate(keep(doc, 'weld notes', list(weldment_notes(doc.properties)))):
         notes.append({'key': '_weldment%d' % i, 'text': line})
     return notes
 
@@ -372,17 +387,16 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     info = title_info(dict(doc.properties))
     from .sheetmetal import material_text, stamp, state
     metal = state(doc.properties)
-    if material_text(doc.properties):       # gauge, thickness and spec, from the model and the answers (ADR-158)
-        info['material'] = material_text(doc.properties)
+    from .savedwords import keep
+    material = keep(doc, 'material', material_text(doc.properties))
+    if material:                            # gauge, thickness and spec, from the model and the answers (ADR-158)
+        info['material'] = material
     if doc.properties.get('weldment'):
         info['material'] = 'SEE CUT LIST'
     if not info.get('material'):
         # SEE BOM only points somewhere when there is a BOM; a part drawing leaves it blank.
         info['material'] = 'SEE BOM' if doc.bom else ''
-    if sheet.get('scale'):
-        info['scale'] = sheet['scale']
-    elif not info.get('scale'):
-        info['scale'] = '-'
+    info['scale'] = keep(doc, 'scale:%s' % sheet.get('id'), sheet_scale(doc, sheet))
     if not info.get('drawn'):
         info['drawn'] = drawn_by(doc.revlog) or ''
     spec = size_of(doc, sheet.get('size') or 'B')
@@ -390,9 +404,9 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     info['size'] = sheet.get('size') or 'B'
     if not info.get('tol'):
         from .annotate import block_text
-        info['tol'] = block_text(props_with_process(doc))
+        info['tol'] = keep(doc, 'tolerances', block_text(props_with_process(doc)))
     info['draft'] = doc.draft
-    info['stamp'] = stamp(doc.properties)
+    info['stamp'] = keep(doc, 'stamp', stamp(doc.properties))
     info['no_tolerances'] = bool(metal and metal['mode'] == 'override')
     info['projection'] = projection_of(doc)
     info['revlog'] = table_rows(doc.revlog, REVLOG_MAX_ROWS) if sheet_no == 1 else None
@@ -431,17 +445,11 @@ def title_height(doc, sheet):
     return (max(tops) - FRAME_MARGIN) if tops else 0.0
 
 
-BOM_REV_ROOM = 25.0      # an upward parts list stops this far under the rev log, so both tables can grow (ADR-221)
-
-
-def bom_up(el):
-    """True for a parts list that grows upward: header row at the bottom, item 1 just above it (ADR-221,
-    handbuilt-cad DRAWING-RULES 102a). Every table on top of the title block does."""
-    return bom_anchor(el) == 'above_title'
+BOM_REV_ROOM = 25.0      # a parts list on the title block stops this far under the rev log, so both tables can grow (ADR-221)
 
 
 def _rev_floor(doc, sheet):
-    """The lowest y an upward table may reach on this sheet: under the rev log on sheet 1, the border elsewhere."""
+    """The highest y a table on the title block may reach on this sheet: under the rev log on sheet 1, the border elsewhere."""
     _w, height = _sheet_wh(doc, sheet)
     if doc.sheets and doc.sheets[0] is sheet:
         from .canvas import revlog_rect
@@ -491,7 +499,11 @@ def layout_bom(doc):
     A later region is a continuation table with its own header. A region made
     by split_table carries start_key: it starts at that row, and the region
     before it stops there. Rows that do not fit are listed in overflow (not drawn).
+    Every table reads down, header row on top, and says under its last row which sheet the list goes on (ADR-346,
+    handbuilt-cad DRAWING-RULES 102a). A drawing saved before that keeps its order until a Rebuild (`savedwords.ORDER`).
     """
+    from .canvas import BOM_NOTE_ROOM
+    from .savedwords import ORDER, keep
     regions = bom_regions(doc)
     segments = []
     idx = 0
@@ -502,6 +514,7 @@ def layout_bom(doc):
     skipped = []
     from .weldment import table as cut_table
     cut = cut_table(doc.properties)       # a weldment's BOM prints as its cut list (ADR-161)
+    down = not regions or keep(doc, ORDER, 'down') == 'down'
     for n, (sheet, el) in enumerate(regions):
         start = starts[n]
         if start is not None and start > idx:
@@ -518,7 +531,7 @@ def layout_bom(doc):
         h = _bom_text_h(el, first, continued)
         colw = _bom_colw(el, first, continued, cut)
         cap = _capacity(doc, sheet, el)
-        taken = []
+        taken, heights, goes_on = [], [], None
         used = 0.0
         if cap > 0:
             used = bom_header_height(h, continued)
@@ -527,8 +540,18 @@ def layout_bom(doc):
                 if taken and used + hh > cap + 1e-6:
                     break
                 taken.append(rows[idx].get('key'))
+                heights.append(hh)
                 used += hh
                 idx += 1
+            after = next((s for s, e in regions[n + 1:] if _capacity(doc, s, e) > 0), sheet)
+            if down and taken and idx < len(rows) and after is not sheet:
+                while not bounded and len(taken) > 1 and used + BOM_NOTE_ROOM > cap:
+                    taken.pop()
+                    used -= heights.pop()
+                    idx -= 1
+                if used + BOM_NOTE_ROOM <= cap + 1e-6:
+                    goes_on = next(i for i, s in enumerate(doc.sheets, 1) if s is after)
+                    used += BOM_NOTE_ROOM
             if not taken:
                 used = 0.0
             if bounded and idx < stop:
@@ -540,7 +563,8 @@ def layout_bom(doc):
             'sheet': sheet.get('id'),
             'continued': continued,
             'anchor': bom_anchor(el),
-            'up': bom_up(el),
+            'up': not down and bom_anchor(el) == 'above_title',
+            'goes_on': goes_on,
             'rows': taken,
             'x1': round(x1, 4),
             'ytop': round(top, 4),
@@ -724,8 +748,7 @@ def _annotation_warnings(doc, warnings):
                         warnings.append('%s view %s has no letter' % (vk, el.get('id')))
                     else:
                         letters.setdefault(str(el['letter']).upper(), []).append(el.get('id'))
-                if el.get('scale') not in (None, '') and scale_value(el.get('scale')) is None \
-                        and str(el.get('scale')).strip().upper() != 'AS SHOWN':
+                if el.get('scale') not in (None, '') and scale_value(el.get('scale')) is None:
                     warnings.append('view %s scale %r is not a ratio like 1:2' % (el.get('id'), el.get('scale')))
                 if vk == 'standard' and el.get('show_label') and is_default_name(el.get('label')) \
                         and same_scale(el.get('scale'), sc):
@@ -742,11 +765,6 @@ def _annotation_warnings(doc, warnings):
                 if tol.get('kind') in ('pm', 'dev') and dimension_text(doc, sheet, el) == bare:
                     warnings.append('dimension %s tolerance matches the block tolerance and does not print'
                                     % el.get('id'))
-        if not sc:
-            for el in sheet.get('elements') or []:
-                if el.get('type') == 'view':
-                    warnings.append('sheet %s has no scale in the title block' % sheet.get('id'))
-                    break
     for letter, ids in letters.items():
         if len(ids) > 1:
             warnings.append('view letter %s is used more than once (%s)' % (letter, ', '.join(ids)))

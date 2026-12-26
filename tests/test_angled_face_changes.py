@@ -18,7 +18,7 @@ from sheet2d import auxview  # noqa: E402
 from sheet2d.draftcheck import problems  # noqa: E402
 from sheet2d.layoutcheck import caption_box  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
-from sheet2d.partdims import _view_box  # noqa: E402
+from sheet2d.partdims import _view_box, warnings  # noqa: E402
 from test_angled_faces import _callouts, _changed, _drawn, _items, _left, _part_block, _views  # noqa: E402
 from vieweng.features3d import model_features  # noqa: E402
 from vieweng.holes import _whole  # noqa: E402
@@ -93,7 +93,7 @@ def test_the_view_stays_whole_when_the_countersinks_cut_the_edge(tmp_path):
     for n in range(2):
         made = _drawn(tmp_path, block(along=6.0), 'fresh')[0] if n else now
         view, = _views(made)            # no second view from below
-        assert sorted(t for v, t in _callouts(made) if v == view['id']) == [SUNK, '⌀5.0 ↧ 12.0'] and not _left(made)
+        assert sorted(t for v, t in _callouts(made) if v == view['id']) == [SUNK, '⌀5 ↧ 12'] and not _left(made)
         assert not [w for w in A.anchor_warnings(DrawingDocument.from_dict(made)) if 'lost' in w] and not _overlaps(made)
         model = DrawingDocument.from_dict(made)
         sheet = next(s for s in model.sheets if s['id'] == 'dims')
@@ -102,7 +102,7 @@ def test_the_view_stays_whole_when_the_countersinks_cut_the_edge(tmp_path):
         bores = {(round(ln['c'][0], 1), round(ln['c'][1], 1)) for ln in lines if ln['kind'] == 'circle' and abs(ln['r'] - 3.3) < .02}
         assert len(bores) == 2, lines
         texts = [str(p) for i in _items(model, 'dims') for p in i]
-        assert not [t for t in ('HOLE 6.0', 'HOLE 15.0', 'HOLE 30.0', 'HOLE 45.0', 'HOLE 24.0') if t not in texts]
+        assert not [t for t in ('HOLE 6', 'HOLE 15', 'HOLE 30', 'HOLE 45', 'HOLE 24') if t not in texts]
         assert A.measure(model, sheet, next(e for e in sheet['elements'] if e['id'] == el['angle'])) == pytest.approx(35, abs=0.05)
     assert _views(now)[0]['id'] == before['id']
 
@@ -121,7 +121,7 @@ def test_a_callout_goes_clear_when_its_face_turns(tmp_path, deg):
 def test_checks_names_a_callout_on_a_turned_size(tmp_path):
     doc, _step = _drawn(tmp_path, block())
     model = DrawingDocument.from_dict(doc)
-    size = next(i for i in _items(model, 'dims') if i[0] == 'tx' and i[3] == 'HOLE 45.0')
+    size = next(i for i in _items(model, 'dims') if i[0] == 'tx' and i[3] == 'HOLE 45')
     assert size[7] not in (0, 90)
     hole = next(e for s in doc['sheets'] for e in s['elements'] if e['type'] == 'hole' and e['count'] == 2)
     hole['x'], hole['y'] = size[1] - 2, size[2] - 1
@@ -139,3 +139,63 @@ def test_the_name_is_not_read_as_the_name_of_the_view_below(tmp_path):
     under = [b for b in (_view_box(A.view_place(model, sheet, e)) for e in sheet['elements'] if e['type'] == 'view' and e is not view)
              if b[0] < name[2] and name[0] < b[2] and b[3] < name[1]]
     assert under and all(name[1] - b[3] > 10 for b in under)
+
+
+def _angles(doc):
+    model = DrawingDocument.from_dict(doc)
+    return [round(A.measure(model, s, e), 2) for s in model.sheets for e in s['elements'] if e.get('type') == 'dim' and e.get('measure') == 'angle']
+
+
+def _of_a_view(doc):
+    return [w for w in warnings(DrawingDocument.from_dict(doc)) if w.startswith('VIEW')]
+
+
+@needs_screen
+@pytest.mark.parametrize('along', (0.0, -1.0))
+def test_a_hole_on_the_very_edge_of_its_face_keeps_the_face_its_places_and_its_angle(tmp_path, along):
+    """At 30 degrees the middle of the hole fell just outside the face, by rounding: the view showed a scrap of it and no size (work Fusion 2026-12-25)."""
+    doc, step = _drawn(tmp_path, block(30.0, along))
+    assert all(h['face'][1] for h in model_features(step)['holes'])
+    view, = _views(doc)
+    model = DrawingDocument.from_dict(doc)
+    u0, u1, v0, v1 = auxview._box(view)
+    assert view['aux']['flat'] and (u1 - u0) * (v1 - v0) > 48 * 60
+    texts = [i[3] for i in _items(model, 'dims') if i[0] == 'tx' and i[3].startswith('HOLE')]
+    past = {-along} - {0.0}           # past the edge it is a place like any other (work Fusion 2026-12-26: 1.0 mm was nowhere on the drawing)
+    assert {15, 45} | past <= {float(t[5:]) for t in texts} and _angles(doc) == [30.0] and _of_a_view(doc) == []
+    sheet = next(s for s in model.sheets if s['id'] == 'dims')
+    el = next(e for e in sheet['elements'] if e['id'] == view['id'])
+    rows = auxview.places(model, el, auxview.dims_of(sheet, el))
+    assert all(box for _axis, _item, box in rows) and [i['along'] for _a, i, _b in rows if i['along'] < 0] == pytest.approx(sorted(-p for p in past), abs=0.01)
+
+
+@needs_screen
+def test_the_angle_comes_back_when_a_level_edge_is_drawn_a_hair_off_level(tmp_path):
+    """The program draws a long edge up to 0.02 mm off: at 30 degrees the top edge counted as not level, so there was nothing to measure from."""
+    doc, _step = _drawn(tmp_path, block(35.0))
+    now = _changed(tmp_path, doc, block(30.0), 'less')
+    assert _angles(doc) == [35.0] and _angles(now) == [30.0]
+    assert _angles(_drawn(tmp_path, block(30.0), 'fresh')[0]) == [30.0]
+
+
+@needs_screen
+def test_checks_names_an_angle_and_hole_places_the_drawing_gives_nowhere(tmp_path):
+    doc, _step = _drawn(tmp_path, block())
+    view, = _views(doc)
+    assert _of_a_view(doc) == []
+    for sheet in doc['sheets']:
+        sheet['elements'] = [e for e in sheet['elements'] if e.get('id') not in (view['angle'], 'pd_' + view['id'])]
+    assert _of_a_view(doc) == ['VIEW A: the angle of its face is nowhere on the drawing. Dimension it in the view with arrow A',
+                               'VIEW A: nothing says where its holes are. Dimension them in VIEW A']
+
+
+@needs_screen
+def test_the_name_stays_below_the_hole_places_of_a_turned_view(tmp_path):
+    doc, _step = _drawn(tmp_path, block(along=38.0))
+    now = _changed(tmp_path, doc, block(25.0, 38.0), 'turned')
+    view, = _views(now)
+    model = DrawingDocument.from_dict(now)
+    sheet = next(s for s in model.sheets if s['id'] == 'dims')
+    el = next(e for e in sheet['elements'] if e['id'] == view['id'])
+    low = min(b[1] for _axis, _item, b in auxview.places(model, el, auxview.dims_of(sheet, el)) if b)
+    assert caption_box(model, sheet, el)[3] <= low + 0.01

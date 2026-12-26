@@ -115,9 +115,9 @@ class FakeVault(object):
         self._mine(number, 'open it again')
         return dict(self._version(number, ups[-1]['version']), change='already yours')
 
-    def view_item(self, part_number, which=''):
-        """Answers like HttpVault.view_item (tests fill `released_version`: {number: the saved version that is Rev A}); None
-        with no_view set, as from a sparkCAD without the call."""
+    def view_item(self, part_number):
+        """Answers like HttpVault.view_item: the one version sparkCAD shows (tests fill `released_version`: {number: the saved
+        version that is Rev A}, and `not_in`: saved, not checked in yet); None with no_view set, as from a sparkCAD without the call."""
         if getattr(self, 'no_view', False):
             return None
         number = (part_number or '').strip().upper()
@@ -125,7 +125,7 @@ class FakeVault(object):
         if not ups:
             raise VaultRefused('%s is not in the vault' % (number or 'a blank number'), 404)
         released = getattr(self, 'released_version', {}).get(number)
-        which = which or ('released' if released else 'working')
+        which = 'released' if released and (ups[-1] == released or number in getattr(self, 'not_in', ())) else 'working'
         out = self._version(number, released if which == 'released' else ups[-1])
         return dict(out, which=which, rev='A' if released else '', heldBy=getattr(self, 'held_by', ''), changeOpen=ups[-1] != released)
 
@@ -156,6 +156,14 @@ class FakeVault(object):
         return {'known': known, 'rev': '', 'released': False, 'obsolete': False, 'change_open': known,
                 'mine': part_number in state.get('checked_out', {}), 'held_by': '', 'fusion_file': ''}
 
+    def same_model(self, record):
+        """The first item saved with this measured shape and material (ADR-342)."""
+        for up in self._load()['uploads']:
+            _rel, there = self._newest(up['part_number'])
+            if there and there.get('shape_sha256') and all(there.get(k) == record.get(k) for k in ('shape_sha256', 'material', 'threads', 'flat')):
+                return {'part_number': there['part_number'], 'description': there['description'], 'rev': '', 'state': 'saved', 'held_by': ''}
+        return None
+
     def _mine(self, number, again):
         problem = checkout_problem(number, self.checkout_state(number), again)
         if problem:
@@ -178,11 +186,6 @@ class FakeVault(object):
         rel = 'uploads/%s/v%d' % (part_number, ups[-1]['version'])
         with open(os.path.join(self.folder, rel, part_number + HANDOVER_SUFFIX), encoding='utf-8') as f:
             return rel, json.load(f)
-
-    def find_step(self, part_number):
-        rel, record = self._newest(part_number)
-        f = next((e for e in (record or {}).get('files') or [] if e['role'] == 'step'), None)
-        return f and {'path': rel + '/' + f['name'], 'sha256': f['sha256']}
 
     def find_drawing(self, part_number):
         """The newest editable drawing, with nothing checked out (answers like HttpVault.find_drawing)."""

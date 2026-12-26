@@ -598,8 +598,8 @@ def test_the_save_message_says_what_happened_to_the_part_type(monkeypatch, tmp_p
     monkeypatch.setattr(flow, 'handover_record', lambda work: {'part_number': 'PRT-0001'})
     monkeypatch.setattr(flow.stepcopy, 'ensure_ap242', lambda step: None)
     built = []
-    monkeypatch.setattr(package, 'build_package', lambda root, rec, files, wanted: built.append(rec) or ('f', rec))
-    work = {'step': 's.step'}
+    monkeypatch.setattr(package, 'build_package', lambda root, rec, files, wanted, words=None: built.append(rec) or ('f', rec))
+    work = {'step': 'PRT-0001.step'}
     ok = flow.save_to_vault(work, {}, [], {}, str(tmp_path), Client(
         {'part_type': {'key': 'laser', 'label': 'Laser / plasma cut', 'status': 'set'}}), part_type='laser')
     assert built[-1]['part_type'] == 'laser' and 'Part type set in sparkCAD: Laser / plasma cut.' in ok['message']
@@ -617,10 +617,8 @@ def test_open_item_asks_sparkcad_for_the_number_and_returns_its_answer(server, t
     assert S.rpcs[-1] == ('scad_addin_open', {'p_part_number': 'PRT-0001'})
     assert out['change'] == 'already yours' and out['handover'] == record
     # to look at (ADR-303): a call of its own, and a sparkCAD without it is no fault
-    assert v.view_item(' prt-0001 ', 'working')['handover'] == record
-    assert S.rpcs[-1] == ('scad_addin_view', {'p_part_number': 'PRT-0001', 'p_which': 'working'})
-    v.view_item('PRT-0001')
-    assert S.rpcs[-1][1]['p_which'] is None
+    assert v.view_item(' prt-0001 ')['handover'] == record
+    assert S.rpcs[-1] == ('scad_addin_view', {'p_part_number': 'PRT-0001', 'p_which': None})      # sparkCAD picks (ADR-338)
     S.missing = {'scad_addin_view'}
     assert v.view_item('PRT-0001') is None
     assert sorted(f['file_name'] for f in out['files']) == ['PRT-0001.pdf', 'PRT-0001.step']
@@ -763,6 +761,21 @@ def test_release_dates_reads_the_page_list_and_takes_only_this_item(monkeypatch)
     assert v.release_dates('PRT-9999') == {}
 
 
+def test_the_version_sparkcad_shows_is_the_only_one_read(monkeypatch):
+    """ADR-338: sparkCAD's list says which version this person sees; one it holds back is not fetched, listed or named."""
+    from srdp_lifecycle import strip
+    v = vc.HttpVault('http://vault.test')
+    drawing = {'file_name': 'P.srdrawing', 'stored': True, 'sha256': 'a' * 64, 'path': 'new'}
+    row = {'vault_id': 'PRT-0001', 'rev': 'A', 'working': {'files': [drawing]},
+           'released': {'files': [dict(drawing, path='approved', file_name='A.srdrawing')]}}
+    monkeypatch.setattr(v, '_rpc', lambda name, args: [row])
+    assert v.find_drawing('PRT-0001')['path'] == 'new'              # a sparkCAD that does not say so yet
+    row['shown'] = 'released'
+    assert v.find_drawing('PRT-0001')['path'] == 'approved' and strip._documents(row) == (['A.srdrawing'], 0, 'released')
+    row['released'] = None
+    assert v.find_drawing('PRT-0001') is None and v.items() == [] and strip._documents(row) == ([], 0, '')
+
+
 def test_open_from_vault_lists_the_items_to_pick_from(monkeypatch):
     """ADR-185: items with a drawing or a model, not the obsolete ones; nothing is checked out."""
     v = vc.HttpVault('http://vault.test')
@@ -778,11 +791,17 @@ def test_open_from_vault_lists_the_items_to_pick_from(monkeypatch):
                 {'vault_id': 'ASY-0003', 'rev': 'B', 'working': {'files': [step]}, 'released': None,
                  'checked_out_by_name': 'A. Engineer'},
                 {'vault_id': 'PRT-0009', 'working': {'files': [drawing]}, 'released': {'files': [drawing]}, 'checked_out_by_me': True,
-                 'checked_out_by_name': 'Me'}]
+                 'checked_out_by_name': 'Me'},
+                {'vault_id': 'PRT-0010', 'rev': 'A', 'working': {'files': []}, 'released': {'files': [drawing, step]},  # not checked in yet
+                 'checked_out_by_name': 'A. Engineer'}]
     monkeypatch.setattr(v, '_rpc', rpc)
     got = v.items()
     assert asked == [('scad_bundles', {'p_query': ''})]
-    assert got == [{'number': 'ASY-0003', 'rev': 'B', 'drawing': False, 'description': '', 'mine': False, 'both': False,
+    assert got == [{'number': 'ASY-0003', 'rev': 'B', 'drawing': False, 'description': '', 'mine': False, 'change': True,
                     'held_by': 'A. Engineer'},
-                   {'number': 'PRT-0001', 'rev': 'A', 'drawing': True, 'description': 'PLATE', 'mine': False, 'both': False, 'held_by': ''},
-                   {'number': 'PRT-0009', 'rev': '', 'drawing': True, 'description': '', 'mine': True, 'both': True, 'held_by': ''}]
+                   {'number': 'PRT-0001', 'rev': 'A', 'drawing': True, 'description': 'PLATE', 'mine': False, 'change': False,
+                    'held_by': ''},
+                   {'number': 'PRT-0009', 'rev': '', 'drawing': True, 'description': '', 'mine': True, 'change': True,
+                    'held_by': ''},
+                   {'number': 'PRT-0010', 'rev': 'A', 'drawing': True, 'description': '', 'mine': False, 'change': True,
+                    'held_by': 'A. Engineer'}]

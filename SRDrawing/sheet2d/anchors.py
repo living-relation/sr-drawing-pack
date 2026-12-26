@@ -685,6 +685,8 @@ def reanchor(doc):
             place = view_place(doc, hit[0], hit[1])
             if place is None:
                 continue
+            if el.get('link') and hit[1].get('kind') == 'exploded':     # a balloon there goes by its part, not by a line (partpick.rejoin)
+                el.pop('anchors', None)
             dirty = any('u0' in a for a in (el.get('anchors') or {}).values())
             if _same(b, place) and not dirty:
                 continue

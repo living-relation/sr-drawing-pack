@@ -24,8 +24,6 @@ def test_a_part_has_one_universal_type():
     assert [t['key'] for t in package.SEED_PART_TYPES] == ['assembly', 'part', 'cable']
     assert [t['key'] for t in package.part_types_for('PRT')] == ['part']
     assert [package.default_part_type(k) for k in ('PRT', 'ASY', 'SUB', 'CBL')] == ['part', 'assembly', 'assembly', 'cable']
-    assert package.default_outputs('part') == package.default_outputs('cable') == ['drawing_pdf']
-    assert package.default_outputs('assembly') == ['drawing_pdf', 'parts_list']
     with pytest.raises(ValueError, match='part type must be one of: Part'):
         package.check_part_type('laser', 'PRT')
 
@@ -38,8 +36,6 @@ def test_a_type_added_in_sparkcad_works_from_its_required_files():
             {'key': 'other', 'label': 'Other part', 'kinds': [], 'active': True, 'files': []}]
     assert [t['key'] for t in package.part_types_for('PRT', live)] == ['waterjet', 'other']
     assert package.default_part_type('PRT', live) == 'waterjet'
-    assert package.default_outputs('waterjet', live) == ['drawing_pdf']
-    assert package.find_part_type('old', live) is None
 
 
 def _session(monkeypatch, kind='PRT', doc=None):
@@ -70,7 +66,7 @@ def test_a_choice_is_shown_only_when_sparkcad_offers_one(monkeypatch):
 
 def test_the_kind_gives_the_part_type_until_one_is_picked(monkeypatch):
     assert _session(monkeypatch, kind='CBL').scene()['vault']['part_type'] == 'cable'
-    assert _session(monkeypatch, kind='ASY').scene()['vault']['ticked'] == ['drawing_pdf', 'parts_list']
+    assert _session(monkeypatch, kind='ASY').scene()['vault']['part_type'] == 'assembly'
 
 
 @pytest.mark.parametrize('pick', ['plate', 'laser', 'print_mjf', 'other'])
@@ -115,8 +111,8 @@ def test_an_assembly_sends_its_parts_list_made_from_the_drawing_bom(monkeypatch,
                         lambda *a, **k: sent.update(files=dict(a[1]), wanted=list(a[2])) or
                         {'folder': 'f', 'message': 'ok', 'upload': None})
     monkeypatch.setattr(type(ses), '_vault', lambda self, a: None)
-    ses.command('save_to_vault', {'wanted': ses.scene()['vault']['ticked']})
-    assert 'parts_list' in sent['wanted']
+    ses.command('save_to_vault', {})
+    assert sent['wanted'] == ['drawing_pdf', 'drawing_source', 'parts_list']      # nothing to tick: they always go (ADR-339)
     path = sent['files']['parts_list']
     assert path.endswith('ASY-0001.parts-list.csv')
     rows = list(csv.reader(open(path, encoding='utf-8-sig')))
@@ -148,6 +144,7 @@ def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keep
                         lambda *a, **k: seen.update(map=k.get('stamp_map')) or
                         {'folder': 'f', 'message': 'ok', 'upload': None})
     monkeypatch.setattr(type(ses), '_vault', lambda self, a: None)
+    ses.command('set_process', {'text': 'CNC MILLED'})
     ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
     assert seen['pdf'] == [None]
     clean = DrawingDocument.from_dict(vault_copy(dict(ses.doc, draft=None)))
@@ -173,11 +170,10 @@ def test_the_editor_export_pdf_is_always_a_draft_check_print_even_with_no_draft_
     assert ses.doc['draft'] is None
 
 
-def test_the_editor_page_asks_about_shop_files_and_the_process():
+def test_the_editor_page_asks_about_the_process():
     here = os.path.join(os.path.dirname(rt.__file__), 'drawing_editor', 'static')
     html = open(os.path.join(here, 'index.html'), encoding='utf-8').read()
     js = open(os.path.join(here, 'editor.js'), encoding='utf-8').read()
-    assert 'id="vault-shop-choices"' in html and "run('set_shop_files'" in js
     assert 'data-process' in html and "run('set_process'" in js
 
 
@@ -402,7 +398,7 @@ def test_without_any_ocp_python_the_setup_starts_and_the_reason_is_given(tmp_pat
     note = []
     monkeypatch.setattr(stepcopy, 'ensure_ap242', lambda s: (_ for _ in ()).throw(e.value))
     monkeypatch.setattr(flow, 'handover_record', lambda work: {'part_number': 'ASY-0001', 'files': []})
-    monkeypatch.setattr(flow.package, 'build_package', lambda root, rec, files, wanted: note.append(files) or
+    monkeypatch.setattr(flow.package, 'build_package', lambda root, rec, files, wanted, words=None: note.append(files) or
                         ('folder', {'files': []}))
     res = flow.save_to_vault({'step': step}, {}, ['drawing_pdf'], {}, str(tmp_path), None)
     assert 'step_ap242' not in note[0] and 'AP214 STEP only' in res['message']

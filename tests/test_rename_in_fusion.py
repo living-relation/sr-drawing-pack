@@ -281,6 +281,18 @@ def test_each_field_is_read_from_fusion_once_and_a_big_design_is_read_in_pieces(
     assert {i: c.reads for i, c in comps.items()} == before and before['f'] == 2
 
 
+def test_a_number_that_is_there_already_is_not_written_again(monkeypatch):
+    """Work Fusion 2026-12-26: 62 of 184 s of renaming 55 parts went into writing numbers that were right already."""
+    design, wrote = _Design(), []
+    lid = design.rootComponent.allOccurrences[0].component
+    lid.partNumber = 'PRT-0035'
+    monkeypatch.setattr(_Comp, '__setattr__', lambda self, k, v: (wrote.append((self.id, k)), object.__setattr__(self, k, v))[1])
+    assert lf.rename_part(design, 'b', {'name': 'PRT-0035 LID', 'number': 'PRT-0035', 'description': 'LID'}) == []
+    assert ('b', 'partNumber') not in wrote and ('b', 'description') in wrote and lid.partNumber == 'PRT-0035'
+    assert lf.rename_part(design, 'b', {'name': 'PRT-0036 LID', 'number': 'PRT-0036', 'description': 'LID'}) == []
+    assert ('b', 'partNumber') in wrote and lid.partNumber == 'PRT-0036'
+
+
 def test_an_empty_design_has_nothing_to_draw():
     assert lf.has_bodies(_imported()) and not lf.has_bodies(_Design(inside=[]))
 
@@ -433,6 +445,22 @@ def test_not_now_answers_none_and_several_parts_share_one_window(dialog):
     assert answers == [None]
 
 
+def test_the_parts_that_need_a_change_are_on_top_and_the_message_is_plain_text(dialog):
+    """Work Fusion 2026-12-25: with 55 parts the one that greyed out Rename was row 44, and the message showed &quot;."""
+    good = [dict(ROW, id='g%d' % i, number='PRT-00%d' % (40 + i), description='FRAME') for i in range(3)]
+    window, answers = _open(dialog, good + [dict(ROW, id='u', old='UNIT, UPPER', number='SUB-0155', description='UNIT, UPPER')])
+    assert 'SUB-0155' in window.commandInputs['n0'].value and not _valid(window)
+    assert window.commandInputs['state'].formattedText == 'SUB-0155: "UNIT, UPPER" does not say what the part is.'
+    window.commandInputs['d0'].value = window.commandInputs['d1'].value = ''
+    window.inputChanged.fire(_Changed(window, 'd0'))
+    assert window.commandInputs['state'].formattedText.startswith('2 parts still need a change. SUB-0155: ')
+    window.commandInputs['d0'].value, window.commandInputs['d1'].value = 'FRAME, UPPER', 'FRAME'
+    assert _valid(window)
+    window.execute.fire()
+    window.destroy.fire()
+    assert answers[0]['u']['description'] == 'FRAME, UPPER' and answers[0]['g0']['description'] == 'FRAME'
+
+
 BARE = {'id': 'b', 'old': 'PRT-0035 LID', 'number': 'PRT-0035', 'description': 'LID', 'rename': False, 'needs_material': True}
 
 
@@ -489,3 +517,14 @@ def test_the_message_stands_above_the_table_so_a_short_window_never_hides_it(dia
     assert keys.index('state') < keys.index('h0')
     keys = list(_open(dialog, [ROW])[0].commandInputs)
     assert keys[-1] == 'state'
+
+
+def test_a_long_write_says_how_long_it_takes_before_the_click(dialog):
+    """Work Fusion 2026-12-26: 30 parts took over three minutes after the click, and the window had not said so."""
+    def said(count, **more):
+        rows = [dict(ROW, id='p%d' % i, number='PRT-%04d' % (100 + i), description='FRAME', **more) for i in range(count)]
+        return _open(dialog, rows)[0].commandInputs['state'].formattedText
+    assert said(30).startswith('Writing 30 parts takes about 3 minutes, and Fusion does not answer meanwhile. Save the design')
+    assert said(5).startswith('Writing 5 parts takes about 30 seconds') and said(12).startswith('Writing 12 parts takes about 1 minute,')
+    assert said(4).startswith('Save the design')
+    assert said(55, writes_number=False).startswith('Writing 55 parts takes about 3 minutes')     # the numbers are in Fusion already

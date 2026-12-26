@@ -118,9 +118,17 @@ def test_views_that_ran_into_each_other_are_laid_out_again_and_new_parts_have_a_
         [links.centre(links.find_view(before, v)[1]) for v in ('v_front', 'v_trimetric')] and len(_balloons(ses)) == 3
 
 
+def test_a_size_that_ran_over_the_border_takes_the_other_side(models, tmp_path, monkeypatch):
+    """Work Fusion, 2026-12-25: two parts more, the flat views moved to the left and the height printed over the border."""
+    more = _model(tmp_path / 'taller.step', PLATE, BLOCK, PIN, ('Tower', (90, 10, 10, 115, 70, 56)), ('Arm', (-5, 20, 0, 0, 50, 16)))
+    ses, lock = _drawing(models, tmp_path, monkeypatch)
+    _rebuild(ses, lock, more, ALL)
+    assert _wrong(ses) == [] and any('56' == str(e.get('value') or e.get('text')) for e in ses.doc['sheets'][0]['elements'] if e['id'] == 'ad-h')
+
+
 def test_what_the_engineer_moved_stays(models, tmp_path, monkeypatch):
     ses, lock = _drawing(models, tmp_path, monkeypatch)
-    ses.command('drag_view', {'id': 'v_trimetric', 'dx': 12, 'dy': -14})
+    ses.command('drag_view', {'id': 'v_trimetric', 'dx': 26, 'dy': -20})
     bid = next(b['id'] for b in ses.doc['sheets'][0]['elements'] if b.get('bom_key') == 'pn:PRT-0001')
     b, (ax, ay) = next(b for b in ses.doc['sheets'][0]['elements'] if b['id'] == bid), _tip(ses, bid)
     ses.command('move_balloon', {'id': bid, 'x': ax + 4.0, 'y': ay - 19.0, 'ax': b['ax'], 'ay': b['ay']})
@@ -162,9 +170,41 @@ def test_an_exploded_view_that_outgrew_its_sheet_fits_again_and_takes_the_new_ba
             assert _balloons(ses) == {pn: [view] for pn in list(NUMBERS.values())[:5]} and _wrong(ses) == []
             ses.command('undo')                 # the BOM came in before, by the test's own hand
             ses.step = models['was']
-            assert links.find_view(ses.doc, view)[1]['scale'] == '1:1' and len(_balloons(ses)) == 3
+            assert links.shown_scales(ses.doc)[view] == '1:1' and len(_balloons(ses)) == 3
     finally:
         ses.views.stop()
+
+
+def _box(ses, vid):
+    el = links.find_view(ses.doc, vid)[1]
+    return el['x'], el['y'], el['x'] + el['w'], el['y'] + el['h']
+
+
+def _exploded(models, tmp_path, monkeypatch):
+    ses, lock = _drawing(models, tmp_path, monkeypatch, exploded=True)
+    return ses, lock, next(el['id'] for el in links.views(ses.doc['sheets'][1]))
+
+
+@pytest.mark.parametrize('dx, dy', [(10, 6), (-45, 0), (60, 25)])
+def test_an_exploded_view_moved_by_hand_that_outgrew_its_sheet_fits_again_near_its_place(models, tmp_path, monkeypatch, dx, dy):
+    """Work Fusion, 2026-12-26: moved by hand, two parts added, and it kept its scale, over the border and the title block."""
+    ses, lock, view = _exploded(models, tmp_path, monkeypatch)
+    middle = _middle(ses, view)
+    ses.command('drag_view', {'id': view, 'dx': dx, 'dy': dy})
+    at = _middle(ses, view)
+    _rebuild(ses, lock, models['more'], ALL)
+    now, box = _middle(ses, view), _box(ses, view)
+    assert _wrong(ses) == [] and links.shown_scales(ses.doc)[view] != '1:1' and _balloons(ses) == {pn: [view] for pn in list(NUMBERS.values())[:5]}
+    for k in (0, 1):            # where it was put, or against the edge of its room on that side
+        assert now[k] == pytest.approx(at[k], abs=0.01) or (now[k] - at[k]) * (at[k] - middle[k]) < 0
+    assert min(box) > 10
+
+
+def test_a_scale_the_engineer_gave_an_exploded_view_stays(models, tmp_path, monkeypatch):
+    ses, lock, view = _exploded(models, tmp_path, monkeypatch)
+    ses.command('set_view_scale', {'id': view, 'scale': '1:1'})
+    _rebuild(ses, lock, models['more'], ALL)
+    assert links.shown_scales(ses.doc)[view] == '1:1' and any('border' in t for t in _wrong(ses))
 
 
 def test_a_new_part_that_no_view_shows_is_a_line_in_checks_and_waits_for_nothing(models, tmp_path, monkeypatch):
@@ -183,3 +223,29 @@ def test_a_new_part_has_its_balloon_when_the_page_cannot_plan_the_exploded_view(
     ses.command('explode_plan', {'error': 'no plan'})
     got = _balloons(ses)
     assert set(got) == set(list(NUMBERS.values())[:5]) and all(v[0].startswith('v_') for k, v in got.items() if k in ('PRT-0004', 'PRT-0005'))
+
+
+@pytest.mark.parametrize('dx, dy, most', [(12, -14, (7, 2)), (12, 20, (7, 36)), (40, 0, (0.01, 16)), (0, -60, (19, 25)), (-30, -20, (49, 0.01))])
+def test_a_3d_view_moved_by_hand_goes_to_the_nearest_free_spot_when_it_grew(models, tmp_path, monkeypatch, dx, dy, most):
+    """Work Fusion, 2026-12-26: it got the smaller scale and stayed on the revision table and over the border."""
+    ses, lock = _drawing(models, tmp_path, monkeypatch)
+    ses.command('drag_view', {'id': 'v_trimetric', 'dx': dx, 'dy': dy})
+    at = _middle(ses, 'v_trimetric')
+    _rebuild(ses, lock, models['more'], ALL)
+    now = _middle(ses, 'v_trimetric')
+    assert all(abs(now[k] - at[k]) <= most[k] for k in (0, 1))           # what lies in the way there, no more
+    assert _wrong(ses) == [] and _balloons(ses) == {pn: ['v_trimetric'] for pn in list(NUMBERS.values())[:5]}
+
+
+@pytest.mark.parametrize('kept', [False, True])         # True: a drawing whose sheet has the scale from before written down
+def test_the_scale_box_follows_an_exploded_view_that_got_smaller(models, tmp_path, monkeypatch, kept):
+    """Work Fusion, 2026-12-26: sheet 1 got a smaller scale too, and sheet 2's box kept the scale from before."""
+    from sheet2d.model import sheet_scale
+    ses, lock, view = _exploded(models, tmp_path, monkeypatch)
+    before = links.shown_scales(ses.doc)
+    if kept:
+        ses.doc['sheets'][1]['scale'] = before[view]
+    _rebuild(ses, lock, models['more'], ALL)
+    now, doc = links.shown_scales(ses.doc), DrawingDocument.from_dict(ses.doc)
+    assert now['v_front'] != before['v_front'] and now[view] != before[view]
+    assert [sheet_scale(doc, s) for s in doc.sheets] == [now['v_front'], now[view]]

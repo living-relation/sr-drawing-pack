@@ -35,6 +35,21 @@ def look_status(why):
     return 'VIEW ONLY: %s' % why
 
 
+def copy_status(number, mine):
+    """The line in the status bar and the strip while a copy of a vault model is in front (ADR-337)."""
+    if mine:
+        return 'This is a copy of %s, which you have checked out: SR Drawing makes it %s. For a new part, type another part ' \
+               'number in its properties first.' % (number, number)
+    return 'This is a copy of %s: free to edit and save. SR Drawing makes a new part of it.' % number
+
+
+def no_drawing(number, why, can_open):
+    """The words instead of a drawing: this part number is in the vault, and this engineer may not change it (ADR-337)."""
+    return ('No drawing was made: %s is already in the vault.\n\n%s\n\nTo make a new part from it, use Save As, change the '
+            'model, then click SR Drawing in the new file.%s' % (
+                number, why, '\n\nYes: open %s in sparkCAD.\nNo: close this message.' % number if can_open else ''))
+
+
 def refusal(why, other=''):
     """The words after a stopped save. other: what the No button does, '' when there are only Yes and No."""
     return ('This was not saved. Your changes are still here.\n\n%s\n\n'
@@ -44,9 +59,9 @@ def refusal(why, other=''):
 
 
 def version_words(seen):
-    """'Rev B, released' or 'saved work, not released': which version someone who only looks has open (ADR-303)."""
+    """'Rev B, released' or 'under change, last checked-in version': what someone who only looks has open (ADR-338)."""
     if seen.get('which') == 'working':
-        return 'saved work, not released'
+        return 'under change, last checked-in version'
     return 'Rev %s, released' % seen['rev'] if seen.get('rev') else 'released'
 
 

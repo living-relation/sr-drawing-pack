@@ -26,6 +26,8 @@ from .freeplace import free_centre
 NO_MODEL, NO_PLANNER, BUILDING, READY, FAILED = 'no_model', 'no_planner', 'building', 'ready', 'failed'
 PLANNER_FILE = 'explode-planner.js'
 COPY_TAG = 'x1'
+GROUP = 'Exploded: '            # before the name of a sub-assembly, in the title of its own view
+ENDING = re.compile(r'(, \d+ of \d+|, other parts)+$')      # what first_explode adds to a title
 LABEL = 'Exploded view'         # the caption of the view a new assembly drawing gets by itself (first_explode)
 
 
@@ -160,12 +162,41 @@ class ExplodeViews(object):
         if plan.get('whole', self.whole()) != self.whole():
             return self.summary(self.session.doc)       # the parts list changed meanwhile: the page plans again
         self.plan = plan
+        self._name_groups()
         from sheet2d.exploded import names_now
         for ex in [st['explode'] for st in states_of(self.session.doc)] + \
                 [el['explode'] for sheet in self.session.doc.get('sheets') or [] for el in links.views(sheet) if el.get('explode')]:
             if ex.get('step') == self.sha:
                 names_now(ex, (self.copy or {}).get('names') or [])
+        if not self.session.view_only():
+            self._titles(self.session.doc)
         return self.summary(self.session.doc)
+
+    def _name_groups(self):
+        """A sub-assembly's view is titled by its description in the parts list; `file_label` keeps the planner's title, by
+        the file's or component's name."""
+        desc = {str((row.get('names') or [''])[0] or '').strip().lower(): row.get('desc') for row in self.session.doc.get('bom') or [] if row.get('sub')}
+        from sheet2d.exploded import _clean_label
+        for v in self.plan['variants']:
+            if str(v.get('id')).startswith('g:'):
+                v['file_label'] = _clean_label(v.get('label') or '')
+                known = desc.get(v['file_label'][len(GROUP):].strip().lower()) if v['file_label'].startswith(GROUP) else None
+                v['label'] = GROUP + known if known else v['file_label']
+
+    def _titles(self, doc):
+        """The program's own title of a sub-assembly's view follows a sub-assembly that is called something else in the model
+        now. One the engineer typed stays, and so does one whose sub-assembly has the name it had: a new SR Tools version
+        changes no words (ADR-330)."""
+        for sheet in doc.get('sheets') or []:
+            for el in links.views(sheet):
+                ex, label = el.get('explode') or {}, str(el.get('label') or '')
+                v = next((v for v in (self.plan or {}).get('variants') or [] if v.get('id') == ex.get('variant')), None)
+                if v is None or 'file_label' not in v or ex.get('step') != self.sha or ex.get('state') or not label.startswith(GROUP):
+                    continue
+                was = ENDING.sub('', label)
+                if was == ENDING.sub('', str(ex.get('label') or '')) and was not in (v['file_label'], v['label']):
+                    el['label'] = ex['label'] = v['label'] + label[len(was):]
+                    self.session.dirty = True
 
     def planned(self):
         """True when the page's plan is there and keeps the sub-assemblies of the parts list as it is now in one piece."""
@@ -378,8 +409,9 @@ class ExplodeViews(object):
                 lost = carry_edits(ex, new, names)
                 if lost:
                     gone[el['id']] = lost
-                el['explode'] = new
+                el['explode'] = dict(new, label=ex.get('label') or new['label'])
                 updated.append(el['id'])
+        self._titles(doc)
         if updated:
             self.session.views.linked(doc)
         return doc, {'updated': updated, 'missing': missing, 'gone': gone}

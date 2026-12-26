@@ -16,6 +16,7 @@ opens view only (ADR-303). Neither starts a change nor checks an item out: the e
 """
 import copy
 import datetime
+import glob
 import json
 import os
 import re
@@ -23,10 +24,13 @@ import shutil
 import tempfile
 
 from . import handover as ho
-from . import checkout, existing, materials, naming, package, part_numbers, preflight, stepcopy, vault_client
+from . import checkout, existing, looks, materials, naming, one_name, package, part_numbers, preflight, stepcopy, twins, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 NOT_GIVEN = 'this sparkCAD never gave out %s; '
+OTHERS = '%s is the number of the file "%s", so this part gets %s and a description of its own. If it is meant to be that very part, delete it here and ' \
+         'insert that file'
+COPY_OF = '%s belongs to another file and this one is a copy, so it is a new part now: %s'
 LINKED_PROBLEM = 'linked component: open its own design to number it'
 UNSAFE_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 WORK_FILE = 'srdrawing-work.json'
@@ -149,12 +153,19 @@ def checkout_problem(client, number, again='save again'):
 NOT_DRAWN = 'not_drawn'         # a drawing's property: nobody has made it yet
 
 
+_OTHER_MODELS = set()       # (this model's SHA-256, the released one's): compared in this session, not the same
+
+
 def released_model(work, client):
     """What sparkCAD released last for this item, against the model in `work`: {'rev', 'same', 'step', 'sha256'}, or
     None when nothing is released or it could not be asked (sparkCAD checks again at Submit).
-    'step' is the released file. sparkCAD knows a model by its STEP file's bytes, and Fusion writes the time into every
-    export: a save of the same model sends the released file again, so a drawing-only change keeps its letter (ADR-191)."""
+    'step' is the released file. 'renamed': the model is the same and only the part's own description changed, so a new STEP goes along
+    (every file has the new words, ADR-339), but the change is still one of words. sparkCAD knows a model by its STEP file's bytes, and Fusion writes the time into every
+    export: a save of the same model sends the released file again, so a drawing-only change keeps its letter (ADR-191). A model that only has other
+    colors, or a cut that was taken back, is the same one too ('colors': the vault keeps the released ones, ADR-342).
+    The released file of another model is only compared with, and does not stay on this PC (ADR-338)."""
     from sheet2d.drawingfile import same_model
+    from vieweng.shapeprint import same_shape
     step, number = work.get('step'), item_number(work)
     if not number or not step or not os.path.isfile(step) or not hasattr(client, 'released_model'):
         return None
@@ -162,9 +173,11 @@ def released_model(work, client):
         got = client.released_model(number)
         if not got or not got.get('sha256'):
             return None
-        out = {'rev': got['rev'], 'sha256': got['sha256'], 'same': sha256_file(step) == got['sha256'], 'step': step}
-        if not out['same']:
-            path = os.path.join(work['folder'], 'released', got['sha256'][:16], number + '.step')
+        mine = sha256_file(step)
+        out = {'rev': got['rev'], 'sha256': got['sha256'], 'same': mine == got['sha256'], 'step': step}
+        if not out['same'] and (mine, got['sha256']) not in _OTHER_MODELS:
+            kept = os.path.join(work['folder'], 'released')
+            path = os.path.join(kept, got['sha256'][:16], number + '.step')
             if not os.path.isfile(path) or sha256_file(path) != got['sha256']:
                 client.download(got['path'], path)
             if sha256_file(path) == got['sha256'] and same_model(step, path):
@@ -172,6 +185,13 @@ def released_model(work, client):
                 copy = stepcopy.ap242_path(step)
                 if os.path.isfile(copy) and os.path.getmtime(copy) >= os.path.getmtime(step):
                     shutil.copyfile(copy, stepcopy.ap242_path(path))      # the same model: not made a second time
+            elif sha256_file(path) == got['sha256'] and same_shape(step, path):
+                out.update(same=True, step=path, colors=True)
+            elif sha256_file(path) == got['sha256'] and (same_model(step, path, number) or same_shape(step, path, number)):
+                out.update(renamed=True, step=path)
+            else:
+                shutil.rmtree(kept, ignore_errors=True)
+                _OTHER_MODELS.add((mine, got['sha256']))        # not fetched again to hear the same
         return out
     except (VaultError, OSError):
         return None
@@ -179,22 +199,24 @@ def released_model(work, client):
 
 def released_drawing(work, client):
     """The drawing sparkCAD released last (a DrawingDocument), or None when it holds no editable one of this item. Raises
-    VaultError when it cannot be read."""
+    VaultError when it cannot be read. It is only compared with: the file does not stay on this PC (ADR-338)."""
     from sheet2d.drawingfile import read_drawing_file
     from sheet2d.model import DrawingDocument
     from sheet2d.modelrule import settle
     got = client.released_drawing(item_number(work)) if hasattr(client, 'released_drawing') else None
     if not got:
         return None
-    path = os.path.join(work['folder'], 'released', got['sha256'][:16], item_number(work) + '.srdrawing')
+    folder = tempfile.mkdtemp(prefix=looks.PREFIXES[1])
+    path = os.path.join(folder, item_number(work) + '.srdrawing')
     try:
-        if not os.path.isfile(path) or sha256_file(path) != got['sha256']:
-            client.download(got['path'], path)
+        client.download(got['path'], path)
         doc = DrawingDocument.from_dict(read_drawing_file(path, register=False)['document'])
         settle(doc)
         return doc
     except (OSError, ValueError) as e:
         raise VaultError('the released drawing could not be read (%s)' % _first_line(e))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def next_rev(work, client, was, typed_numbers=None, typed_beside=None):
@@ -205,12 +227,14 @@ def next_rev(work, client, was, typed_numbers=None, typed_beside=None):
     if not item_number(work) or not hasattr(client, 'next_rev'):
         return None
     from sheet2d.drawingdiff import CLERICAL
-    if was and was['same']:
+    if was and was['same']:         # with new words the new STEP goes along, so sparkCAD is asked about that one and its word counts (ADR-339)
         work = dict(work, step=was['step'])
     try:
         record = copy.deepcopy(handover_record(work, finished=False))
         ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
         record['letter_reason'] = CLERICAL
+        if (was or {}).get('renamed'):
+            twins.with_shape(record, work['step'])      # new words, maybe new colors too: sparkCAD goes by the shape
         answer = client.next_rev(record)
     except (VaultError, package.PackageError, OSError):
         return None
@@ -377,7 +401,7 @@ def vault_blockers(work):
         ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records) if p['id'] not in listed] + \
         ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
          for r in materials.missing(records)] + \
-        ['%s: %s' % note for note in part_numbers.shared_notes(records)] + \
+        ['%s: %s' % note for note in part_numbers.shared_notes(records)] + list(work.get('not_kept') or []) + \
         ['%s: %s' % (number, text) for number, text, level in preflight.clashes(records) if level == preflight.BLOCK] + \
         f3d_blockers(work) + no_file_blockers(records)
 
@@ -451,7 +475,6 @@ def handover_record(work, finished=True):
                     facts=_model_facts(work))
 
 
-THE_YES = ('fusion_file_confirmed', 'fusion_file_replaces')     # "this file takes its place": good for one save (ADR-325)
 def _model_facts(work):
     try:
         with open(os.path.join(work['folder'], 'occurrences.json'), encoding='utf-8') as f:
@@ -460,7 +483,7 @@ def _model_facts(work):
         return {}
 
 
-VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map', 'letter_reason', 'letter_words') + THE_YES   # what each save writes again
+VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map', 'letter_reason', 'letter_words')   # what each save writes again
 OPEN_ROOT = 'vault-work'
 VIEW_ONLY = 'view_only'         # a drawing's property: opened without a check-out, so it never goes to the vault (ADR-303)
 
@@ -470,10 +493,10 @@ def is_released(seen):
     return bool(seen) and seen.get('which') == 'released' and bool(seen.get('rev'))
 
 
-def ask_vault(client, part_number, which=''):
+def ask_vault(client, part_number):
     """Open from vault, first half: sparkCAD's answer for the item, with 'view_only' in it. {} when it is checked out to the
-    engineer: they get their saved work, to change (ADR-202). Else it can only be looked at (ADR-303): the released rev, or
-    with which = 'working' what was saved after it; view_only then says what is open and who has it. Checks nothing out."""
+    engineer: they get their saved work, to change (ADR-202). Else it can only be looked at (ADR-303), at the one version
+    sparkCAD shows this engineer (ADR-338); view_only then says what is open and who has it. Checks nothing out."""
     number = (part_number or '').strip().upper()
     if not part_numbers.is_vault_number(number):
         raise package.PackageError('type a vault part number, like PRT-0017')
@@ -482,7 +505,7 @@ def ask_vault(client, part_number, which=''):
     held = checkout_problem(client, number, 'open it again')
     if not held:
         return dict(client.open_item(number), number=number, view_only={})
-    answer = client.view_item(number, which) if hasattr(client, 'view_item') else None
+    answer = client.view_item(number) if hasattr(client, 'view_item') else None
     if answer is None:                          # a sparkCAD that cannot show an item without a check-out yet
         raise vault_client.NotCheckedOut(held)
     seen = {'number': number, 'which': answer.get('which') or 'released', 'rev': answer.get('rev') or '',
@@ -503,13 +526,32 @@ def model_wanted(answer):
             'unsaved': bool(record.get('fusion_unsaved')), 'view_only': checkout.look_only(seen) if seen else ''}
 
 
-def open_from_vault(client, part_number, root, which='', answer=None):
+def _in_vault(folder, known):
+    """True when every drawing in a work folder of Open from vault is one the vault has: as it came down, or in `known`."""
+    came = {f.get('sha256') for f in (load_work(folder).get('handover') or {}).get('files') or []} | known
+    drawings = [n for n in os.listdir(folder) if n.lower().endswith('.srdrawing')]
+    return bool(drawings) and all(sha256_file(os.path.join(folder, n)) in came for n in drawings)
+
+
+def _drop_old_copies(root, known):
+    """The copies an earlier Open from vault left, renamed with the time (ADR-338): one the vault has goes, so no old rev stays on
+    this PC; one with changes never saved to the vault is the engineer's work and stays."""
+    for folder in glob.glob(os.path.join(glob.escape(root), '*.old-*')):
+        try:
+            gone = _in_vault(folder, known)
+        except (OSError, ValueError, AttributeError):
+            continue                # not readable: kept
+        if gone:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def open_from_vault(client, part_number, root, answer=None):
     """Open from vault (ADR-112), the drawing. sparkCAD answers the item's files and hand-over record (ask_vault, or
     `answer` when it was asked already); the editable drawing (.srdrawing) and the STEP it was drawn from come down, each
-    checked against its SHA-256: into <root>/<part number>/ to change (a folder already there is kept, renamed with the
-    time), into a temporary folder to look at. Writes the work record Save to vault uses. Returns {work, drawing, step,
+    checked against its SHA-256: into <root>/<part number>/ to change (a folder already there is renamed with the
+    time, and stays only with changes the vault does not have), into a temporary folder to look at. Writes the work record Save to vault uses. Returns {work, drawing, step,
     message, view_only}."""
-    answer = answer or ask_vault(client, part_number, which)
+    answer = answer or ask_vault(client, part_number)
     number, handover, seen = answer['number'], answer['handover'], answer['view_only']
     stored = {f.get('file_name'): f for f in answer['files'] if f.get('stored', True)}
     source = handover.get('drawing_source') or next((n for n in stored if n.lower().endswith('.srdrawing')), '')
@@ -521,9 +563,10 @@ def open_from_vault(client, part_number, root, which='', answer=None):
         raise VaultError('%s in sparkCAD is missing %s; open its design in Fusion and click SR Drawing'
                          % (number, ' and '.join(missing)))
     if seen:
-        folder = tempfile.mkdtemp(prefix='sr-drawing-view-')
+        folder = looks.new()
     else:
         folder = os.path.join(root, number)
+        last = existing.local(number, None)[0] or {}
         if os.path.isdir(folder):
             os.replace(folder, '%s.old-%s' % (folder, datetime.datetime.now().strftime('%Y%m%d-%H%M%S')))
     paths = {source: os.path.join(folder, source), step: os.path.join(folder, 'vault-inputs', step)}
@@ -542,6 +585,8 @@ def open_from_vault(client, part_number, root, which='', answer=None):
             json.dump(read['occurrences'], f)
     write_work(folder, {'records': (read or {}).get('records') or [], 'handover': handover, 'step': paths[step], 'bom_json': None, 'f3d': None,
                         'vault_item': item})
+    if not seen:
+        _drop_old_copies(root, {last.get('vault_sha256'), stored[source].get('sha256')} - {None})
     message = checkout.look_only(seen) if seen else \
         'Opened %s from sparkCAD, checked out to you. When you are done, press Save to vault, then check it in in ' \
         'sparkCAD.' % number
@@ -551,12 +596,16 @@ def open_from_vault(client, part_number, root, which='', answer=None):
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,
                   shop_files=None, typed_numbers=None, typed_beside=None, letter=None):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
-    `attachments` the part's shop file by role, as Fusion wrote it (shopfiles, ADR-311); `part_type` the item's Part type key
+    `attachments` the part's cut file by role, as Fusion wrote it (shopfiles, ADR-311); `part_type` the item's Part type key
     (sparkCAD's list, ADR-109) and `shop_files` whether one goes along, both sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = copy.deepcopy(handover_record(work))
     ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
     record.update(letter or {})
+    twin = twins.duplicate(record, work['step'], client) if client is not None else ''
+    if twin:
+        raise package.PackageError(twin)
+    twins.with_shape(record, work['step'])
     if part_type:
         record['part_type'] = part_type
     record.pop('shop_files', None)
@@ -577,7 +626,12 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         note = ' AP242 copy not written (%s); the package has the AP214 STEP only.' % e
     all_files.update({r: p for r, p in (files or {}).items() if p})
     all_files.update({r: p for r, p in (attachments or {}).items() if p})
-    folder, final = package.build_package(out_root, record, all_files, list(wanted))
+    first = (work.get('records') or [{}])[0]
+    sent = {r: p for r, p in all_files.items() if p and (r in wanted or r not in package.CHECKLIST_ROLES)}
+    words, wrong = one_name.look(record, sent, first.get('id') or '')
+    if wrong:           # ADR-339: one part number and description in every file, or nothing goes
+        raise package.PackageError('%s. Open Save to vault again, check the part number and description in the window, then save' % '; '.join(wrong))
+    folder, final = package.build_package(out_root, record, all_files, list(wanted), words)
     if client is None:
         return {'folder': folder, 'handover': final, 'upload': None,
                 'message': 'no vault is set up; the package folder is ready.' + note}
@@ -589,9 +643,6 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         result = client.upload(folder, final)
     except VaultUnavailable as e:
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
-    for key in THE_YES:
-        for rec in (work.get('records') or [])[:1]:
-            rec.pop(key, None)
     message = '%s is saved as work in progress.' % final['part_number']
     if result.get('kept_out'):
         message += ' It stays checked out to you.'

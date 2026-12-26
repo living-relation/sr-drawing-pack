@@ -29,9 +29,8 @@ def _attr(comp, name, group=ATTR_GROUP):
 
 
 # The design's own note of the Fusion file it is and its vault number (ADR-203). Save As copies the note with the design, so
-# a copy carries another file's id. FILE_OK: the engineer said this file replaces the one sparkCAD knew; it holds that file's id
-# (ADR-325; '1' from before that).
-FILE, NUMBER, FILE_OK = 'vault_file', 'vault_number', 'vault_file_ok'
+# a copy carries another file's id.
+FILE, NUMBER = 'vault_file', 'vault_number'
 
 
 def raw_file_id(design):
@@ -60,9 +59,7 @@ def file_version(design):
 
 def file_note(design):
     root = design.rootComponent
-    replaced = _attr(root, FILE_OK)
-    return {'file': _attr(root, FILE), 'number': _attr(root, NUMBER), 'ok': bool(replaced),
-            'replaces': replaced if replaced.startswith('urn:') else ''}
+    return {'file': _attr(root, FILE), 'number': _attr(root, NUMBER)}
 
 
 def is_copy(design):
@@ -71,23 +68,30 @@ def is_copy(design):
     return bool(note['file']) and note['file'] != raw_file_id(design)
 
 
-def stamp(design, number, replaces=False, file=None):
-    """Note in the design which file it is and which vault number it has. replaces: the id of the file sparkCAD has for
-    that number, when the engineer said this one takes its place (True when it is not known). file: another file's id, for a design that is a copy of it."""
+def other_file(design):
+    """The id of the file this design was copied from, by its own note; '' when it is no copy."""
+    return file_note(design)['file'] if is_copy(design) else ''
+
+
+def typed_anew(design):
+    """True when the engineer typed another part number in a copy's properties (ADR-337): not the file's name, which Fusion fills in
+    by itself, and not a vault number that came from a file it shares its record with."""
+    from srdp_lifecycle.own_record import look
+    from srdp_lifecycle.part_numbers import is_blank, is_vault_number
+    shown = (_safe(lambda: design.rootComponent.partNumber, '') or '').strip()
+    if is_vault_number(shown):
+        if shown == file_note(design)['number']:
+            return False
+        state, model_id = (_safe(lambda: look(design.rootComponent, design)) or ('', ''))[:2]
+        return state == 'own' and bool(model_id)
+    return not is_blank(shown, design.rootComponent.name) and not is_blank(shown, file_name(design))
+
+
+def stamp(design, number, file=None):
+    """Note in the design which file it is and which vault number it has. file: another file's id, for a design that is a copy of it."""
     attributes = design.rootComponent.attributes
     attributes.add(ATTR_GROUP, FILE, file_id(design) if file is None else file)
     attributes.add(ATTR_GROUP, NUMBER, number)
-    old = attributes.itemByName(ATTR_GROUP, FILE_OK)
-    if replaces:
-        attributes.add(ATTR_GROUP, FILE_OK, '1' if replaces is True else replaces)
-    elif old:
-        old.deleteMe()
-
-
-def _replaced(design):
-    """What stamp's `replaces` is for a design that keeps its note: the file it takes the place of, False for none."""
-    note = file_note(design)
-    return not is_copy(design) and note['ok'] and (note['replaces'] or True)
 
 
 def own_number(design):
@@ -125,7 +129,7 @@ def settle(design, known=None):
     if own_number(design) not in ('', number):
         return
     if is_vault_number(number) and not (is_copy(design) and number == file_note(design)['number']):
-        stamp(design, number, replaces=_replaced(design))
+        stamp(design, number)
 
 
 NUMBERED = 'numbered_in'        # on a component of a copy: the file it got a number of its own in, and that number
@@ -361,10 +365,18 @@ def _parts(design):
     return [(cid, c, linked, [by_id[i] for i in around.get(cid, [])]) for cid, c, linked in found if cid not in skip]
 
 
+def _read_at_once(design, parts, known):
+    """Fill an empty `known` from one question to Fusion's cloud. An imported part is read with the components round it (_part_fields)."""
+    from srdp_lifecycle.own_record import words
+    if known == {} and len(parts) > 3:          # as slow as the question itself
+        known.update(words({cid: comp for cid, comp, _linked, around in parts if not around}, design))
+
+
 def read_some(design, known, seconds=1.0, clock=time.monotonic):
     """Read the slow fields of the next parts for about `seconds`, so Fusion never freezes on a big assembly. Returns
     (parts read, parts in all); component_records is quick once they are equal."""
     parts, part_id = _parts(design), ids_in(design.rootComponent)
+    _read_at_once(design, parts, known)
     end = clock() + seconds
     for n, (cid, comp, linked, around) in enumerate(parts):
         if cid in known:
@@ -391,6 +403,8 @@ def component_records(design, known=None):
     root = design.rootComponent
     default = default_material(design)
     parts, part_id = _parts(design), ids_in(root)
+    known = {} if known is None else known
+    _read_at_once(design, parts, known)
     away = _from_other_files(root, part_id)
     found = [_record(comp, cid == root.id, default, linked, around, known, cid not in away, part_id)
              for cid, comp, linked, around in parts]
@@ -406,10 +420,13 @@ def component_records(design, known=None):
             if not rec['is_root']:
                 rec['from_file'] = raw_file_id(source)      # one number on two files: preflight.clashes (ADR-310)
     if is_copy(design):
+        shown = found[0].get('part_number') or ''           # what the engineer sees in Fusion's properties
         found = as_copy(found, {cid: _numbered(design, comp) for cid, comp, is_linked, _around in parts if not is_linked})
-    found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'],
-                    fusion_file_replaces=file_note(design)['replaces'], **built_as(design),
-                    **file_version(design))
+        # The number the other file has; this one's Part Number can be another (ADR-325). Also when it got its number in SR BOM.
+        copied = file_note(design)['number'] or found[0].get('copy_of')
+        if copied:
+            found[0].update(copy_of=copied, copy_shows=shown)
+    found[0].update(fusion_file=file_id(design), **built_as(design), **file_version(design))
     named = file_name(design)
     if named and named != root.name and (found[0].get('part_number') or '').strip() != root.name:
         found[0]['name'] = named
@@ -682,19 +699,18 @@ def split_keep(design, cid, part):
     if comp is None:
         raise RuntimeError('the linked part was not found')
     from srdp_lifecycle.own_record import WAIT
-    if not (part['part_number'] or part['description']):
-        return True
+    values = [(field, value) for field, value in (('partNumber', part['part_number']), ('description', part['description'])) if value]
+    if all(getattr(comp, field) == value for field, value in values):
+        return True         # nothing to write, so nobody has to be asked
     shared = shared_by(design, comp, part['part_number'], moved=True)
     if shared == WAIT:
         return False
     if shared:
         raise RuntimeError(shared)
-    kept = True
-    for field, value in (('partNumber', part['part_number']), ('description', part['description'])):
-        if value and getattr(comp, field) != value:
+    for field, value in values:
+        if getattr(comp, field) != value:
             setattr(comp, field, value)
-            kept = False
-    return kept
+    return False            # looked at once more: Fusion can write over it
 
 
 def save_design(design):
@@ -748,7 +764,7 @@ def _note_refused(design, is_root, number, shared=''):
         return '%s %s' % (shared, _note_refused(design, is_root, number))
     if not is_root:
         return 'If it shares its part number with another file: ' + UNSHARE
-    stamp(design, number, replaces=_replaced(design))
+    stamp(design, number)
     return 'The drawing and sparkCAD use %s all the same. If this file shares its part number with another: %s' % (
         number, UNSHARE)
 
@@ -760,8 +776,21 @@ def _renote(design, number):
         stamp(design, number)
 
 
-def write_numbers(design, numbers, known=None):
-    """Write {part id: number} into Fusion's part numbers. Returns [(component name, problem)]."""
+def other_files(design, records):
+    """{part id: [number, name of the other file]}: the parts inside this file whose number of ours is another file's (ADR-344)."""
+    from srdp_lifecycle.own_record import of_other_files
+    from srdp_lifecycle.part_numbers import is_vault_number
+    typed = {r['id']: r['part_number'] for r in records if r.get('in_file') and not r.get('is_root') and is_vault_number(r.get('part_number'))}
+    if not typed:
+        return {}
+    comps = components_by_id(design)
+    found = of_other_files({cid: comps[cid] for cid in typed if cid in comps}, _in_file(design), design)
+    return {cid: [typed[cid], name] for cid, name in found.items()}
+
+
+def write_numbers(design, numbers, known=None, anew=False):
+    """Write {part id: number} into Fusion's part numbers. anew: the part had another file's number, and with it that file's
+    description, which is taken off (ADR-344). Returns [(component name, problem)]."""
     comps = components_by_id(design)
     problems = []
     for cid, number in numbers.items():
@@ -788,8 +817,11 @@ def write_numbers(design, numbers, known=None):
         _ask_to_save(design)
         kept = _safe(lambda: comp.partNumber)
         note_numbered(design, comp, kept)
+        text = describe(design, comp, '') if anew and kept == number else None
+        if anew and kept == number and text != '':
+            problems.append((comp.name, 'it still has the description of the file that has its old number. Type its own'))
         if known is not None and cid in known:
-            known[cid][0] = kept or ''
+            known[cid] = [kept or '', known[cid][1] if text is None else text]
         if kept == number and cid == design.rootComponent.id:
             _renote(design, number)
         if kept != number:
@@ -797,7 +829,18 @@ def write_numbers(design, numbers, known=None):
     return problems
 
 
-def shared_by(design, comp, number, moved=False, given=None):
+def describe(design, comp, text):
+    """Write a part's description, never into another file (srdp_lifecycle.own_record.describe). Returns what it says now, None when
+    it was not written."""
+    from srdp_lifecycle import own_record
+    written = own_record.describe(comp, design, text)
+    if written is None:
+        _safe(lambda: setattr(comp, 'description', text))
+        return _safe(lambda: comp.description)
+    return text if written else None
+
+
+def shared_by(design, comp, number, moved=False, given=None, only_ask=False):
     """Why nothing may be written to the part: another file would change too (srdp_lifecycle.own_record, ADR-322).
     moved: the part had this number inside the assembly before it got a file of its own. given(): called once the part got
     the number, although the rest has to wait."""
@@ -807,14 +850,14 @@ def shared_by(design, comp, number, moved=False, given=None):
     def had():
         return moved or any(_safe(lambda c=c: c.partNumber, '') == number for c in _in_file(design))
     top = comp.id == design.rootComponent.id
-    keeps = ('first', 'copy') if moved or (top and is_vault_number(number) and own_number(design) == number) else (
-        ('first',) if is_vault_number(number) and not is_copy(design) else ())
+    keeps = ('first', 'copy', 'split') if moved or (top and is_vault_number(number) and own_number(design) == number) else (
+        ('first',) + (('split',) if top else ()) if is_vault_number(number) and not is_copy(design) else ())
 
     def got():
         note_numbered(design, comp, number)
         if given is not None:
             given()
-    return ready(comp, design, number, keeps=keeps, had=had, given=got)
+    return ready(comp, design, number, keeps=keeps, had=had, given=got, only_ask=only_ask)
 
 
 def _forget(known, cid, shared):
@@ -840,6 +883,10 @@ def rename_file(design, new):
     old = design.rootComponent.name
     if file_name(design) == new['name'] == old:         # only the description was missing
         return []
+    from srdp_lifecycle.own_record import WAIT
+    why = '' if own_number(design) == new['number'] else shared_by(design, design.rootComponent, new['number'], only_ask=True)
+    if why and why != WAIT:         # asked before the file gets its name: else a refused part keeps the new name and its old description
+        return [(old, '"%s" was not written. %s' % (new['name'], _note_refused(design, True, new['number'], why)))]
     try:
         doc = design.parentDocument
         if doc.isSaved:
@@ -890,13 +937,18 @@ def rename_part(design, cid, new, known=None):
         return [_why(old, new, e)]
     if is_root and not on_record(design) and own_number(design) == new['number'] and _has_anothers(design, new['number'], known):
         return []       # writing it back would give this number to the other file too; shared_by could not ask here
-    for field, value in (('partNumber', new['number']), ('description', new['description'])):
-        _safe(lambda: setattr(comp, field, value))      # read back below: a shared number can be read-only
-    _ask_to_save(design)
-    kept = [_safe(lambda: comp.partNumber), _safe(lambda: comp.description)]
+    number = None if is_root else _safe(lambda: comp.partNumber)        # a new file name can take the design's own number off
+    if number != new['number']:
+        _safe(lambda: setattr(comp, 'partNumber', new['number']))       # over a second each, so not when it is there already
+        number = None
+    text = describe(design, comp, new['description'])
+    _ask_to_save(design)        # both are read back: a shared number can be read-only
+    kept = [number or _safe(lambda: comp.partNumber), text]
     note_numbered(design, comp, kept[0])
     if known is not None:
         known[cid] = [k or '' for k in kept]
+        if text is None:
+            known.pop(cid)      # read again: nobody knows what it says now
     if kept[0] != new['number']:
         return [(old, 'Fusion did not keep the number of "%s". %s' % (new['name'], _note_refused(design, is_root, new['number'])))]
     if is_root:

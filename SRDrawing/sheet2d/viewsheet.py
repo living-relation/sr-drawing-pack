@@ -624,7 +624,7 @@ def parts_list_rect(doc, sheet):
     from .canvas import BOM_COLS
     from .model import layout_bom
     for seg in layout_bom(doc)['segments']:
-        if seg.get('sheet') == sheet.get('id') and seg.get('up') and seg.get('rows'):
+        if seg.get('sheet') == sheet.get('id') and seg.get('anchor') == 'above_title' and seg.get('rows'):
             return (seg['x1'] - sum(BOM_COLS), seg['bottom'], seg['x1'], seg['ytop'])
     return None
 

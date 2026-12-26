@@ -374,22 +374,29 @@ def _crossing(a, b, p, q):
 
 
 def _face_of(h, end, flats):
-    """The outline (`_angled_faces`) of the flat face this end of a hole goes square into, or None."""
+    """The outline (`_angled_faces`) of the flat face this end of a hole goes square into, or None. The middle of a mouth that goes through
+    the face's edge can be on that edge or past it."""
     sign = 1.0 if end == 'hi' else -1.0
     d = tuple(sign * c for c in h['d'])
+    rim = h['rims'][end == 'hi']
+    c, near = tuple(h['base'][q] + h[end] * h['d'][q] for q in range(3)), (math.sqrt(_dot(rim['x'], rim['x'])), None)
     for n, at, pts in flats:
         if _dot(n, d) < 1 - 1e-6 or abs(at - sign * h[end]) > 0.02:
             continue
         k = max(range(3), key=lambda i: abs(n[i]))
         i, j = [q for q in range(3) if q != k]
-        x, y = (h['base'][q] + h[end] * h['d'][q] for q in (i, j))
+        x, y = c[i], c[j]
         within = False
         for a, b in zip(pts, pts[1:] + pts[:1]):
             if (a[j] > y) != (b[j] > y) and x < a[i] + (y - a[j]) * (b[i] - a[i]) / (b[j] - a[j]):
                 within = not within
         if within:
             return pts
-    return None
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            u, w = ([q - p for p, q in zip(a, to)] for to in (b, c))
+            k = max(0.0, min(1.0, _dot(w, u) / (_dot(u, u) or 1.0)))
+            near = min(near, (math.dist(c, [p + k * q for p, q in zip(a, u)]) + 1e-3, pts), key=lambda row: row[0])
+    return near[1]
 
 
 def _circle_at(h, t):
@@ -512,12 +519,15 @@ def round_faces_of(step):
     return out
 
 
-def step_faces_of(step, min_area=0.5):
+def step_faces_of(step, min_area=0.5, letters=()):
     """[[axis 0 | 1 | 2, position mm]]: where a part has a flat face square to X, Y or Z (its ends, a step, a pocket
     floor), each position once: the positions a drawing has to give a size for (handbuilt-cad `feat.steps`,
     DRAWING-RULES 50b). A face bounded only by circles (a hole or counterbore floor, the end ring of a boss) is left
-    out: the hole callout gives it."""
+    out: the hole callout gives it. letters: the boxes of a text's faces, which get no sizes (ADR-341)."""
+    from sheet2d.letters import inside
+    from OCP.Bnd import Bnd_Box
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepGProp import BRepGProp
     from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Plane
     from OCP.GProp import GProp_GProps
@@ -551,6 +561,12 @@ def step_faces_of(step, min_area=0.5):
                 edges.Next()
             if round_only:
                 continue
+            if letters:
+                box = Bnd_Box()
+                BRepBndLib.AddOptimal_s(face, box, False, False)
+                lo, hi = box.CornerMin(), box.CornerMax()
+                if inside([lo.X(), lo.Y(), lo.Z(), hi.X(), hi.Y(), hi.Z()], letters):
+                    continue
             at = plane.Location()
             found.add(('XYZ'.index(name), round(_dot((at.X(), at.Y(), at.Z()), AXES[name]), 3)))
     return [list(row) for row in sorted(found)]

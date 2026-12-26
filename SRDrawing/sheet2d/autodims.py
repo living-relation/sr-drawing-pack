@@ -252,7 +252,7 @@ def overall_text(geom, orient, ends, units, dec):
     from .anchors import view_basis
     from .units import along
     basis = view_basis({'geom': geom}) if geom else None
-    dec = None if getattr(units, 'least', None) is not None else dec        # the model gives them (rule 50a)
+    dec = None if getattr(units, 'own', False) else dec        # the model gives them (rule 50a)
     return num(ends[1] - ends[0], units, dec, where=along(basis and basis[2 if orient == 'v' else 1], *ends))
 
 

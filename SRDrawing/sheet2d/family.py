@@ -131,23 +131,30 @@ def _follow_scale(doc, vid):
 
 
 def _put_sheet_scale(doc, sheet, text):
-    """This sheet's scale. Sheet 1's is also the drawing's (what a new sheet starts at); the other sheets keep theirs."""
+    """This sheet's scale. Sheet 1's is also the drawing's (what a new sheet starts at); the other sheets keep theirs: written down only
+    where they took it from sheet 1, as one whose views say it goes on following them."""
     if doc.sheets and sheet is doc.sheets[0]:
-        for other in doc.sheets[1:]:
-            if not other.get('scale') and doc.properties.get('scale'):
-                other['scale'] = doc.properties['scale']
+        others = [(other, sheet_scale(doc, other)) for other in doc.sheets[1:]
+                  if not other.get('scale') and views_on(other)]        # a sheet with only tables prints sheet 1's (ADR-332)
         doc.properties['scale'] = text
         sheet.pop('scale', None)
+        for other, was in others:
+            if sheet_scale(doc, other) != was:
+                other['scale'] = was
     else:
         sheet['scale'] = text
 
 
 def main_view(sheet):
     """The view whose scale is the sheet's: the first straight-on view of its own that drives another view on the sheet,
-    or the only straight-on one. None on a sheet of details or pictorial views."""
+    or the only straight-on one, or the only view there is, such as an exploded view or a flat pattern (ADR-332). None on a sheet of
+    details or of several pictorial views."""
     from .project import PICTORIAL
     own = [el for el in views_on(sheet) if (el.get('kind') or 'standard') == 'standard' and driver_of(el) is None
            and (view_geometry(el.get('geom')) or {}).get('name') not in (None,) + tuple(PICTORIAL)]
+    alone = [el for el in views_on(sheet) if el.get('kind') != 'detail']
+    if not own and len(alone) == 1 and driver_of(alone[0]) is None:
+        return alone[0]
     driving = {driver_of(el) for el in views_on(sheet)}
     return next((el for el in own if el['id'] in driving), own[0] if len(own) == 1 else None)
 

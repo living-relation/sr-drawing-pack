@@ -75,13 +75,13 @@ def test_the_window_suggests_the_note_and_the_tolerance_follows_it(monkeypatch):
     assert {k: got[k] for k in ('text', 'own', 'suggested', 'why')} == {
         'text': '', 'own': False, 'suggested': 'PROCESS: MJF, PA12', 'why': 'the description says "MJF"'}
     assert got['ask'] is False                 # a drawing made before the question never asks
-    assert 'Aluminum 6061' in v['material_warning'] and _tolerance(ses) == .2 and not ses.can_undo()
+    assert 'Aluminum 6061' in v['material_warning'] and _tolerance(ses) == .13 and not ses.can_undo()
     ses.command('set_process', {'text': ses.scene()['process']['suggested']})
     assert _tolerance(ses) == .5 and ses.scene()['process']['text'] == 'PROCESS: MJF, PA12'
     ses.command('set_process', {'text': '5-axis machined, then anodized'})
     v = ses.scene()['vault']
     assert ses.scene()['process']['text'] == 'PROCESS: 5-axis machined, then anodized'
-    assert v['material_warning'] == '' and _tolerance(ses) == .2
+    assert v['material_warning'] == '' and _tolerance(ses) == .13
     assert sum('PROCESS' in n['text'] for n in ses.doc['notes']) == 1
     ses.command('set_process', {'text': ''})
     assert not any('PROCESS' in n['text'] for n in ses.doc['notes'])
@@ -100,7 +100,7 @@ def test_a_parts_first_drawing_asks_how_it_is_made_until_the_engineer_says(monke
     assert ses.scene()['process']['ask']
     ses.command('set_process', {'text': 'CNC MILLED', 'confirm': True})
     got = ses.scene()['process']
-    assert not got['ask'] and got['text'] == 'PROCESS: CNC MILLED' and _tolerance(ses) == .2
+    assert not got['ask'] and got['text'] == 'PROCESS: CNC MILLED' and _tolerance(ses) == .13
     assert ses.doc['properties']['process_confirmed'] is True
     assert PROCESS_OPEN not in execute(ses.doc, 'check', {})['result']['warnings']
 
@@ -140,7 +140,7 @@ def test_only_a_process_written_in_the_description_counts_as_chosen(monkeypatch)
     ses.command('set_process', {'text': ''})                        # taken away again: the question is open again
     assert _tolerance(ses) is None and 'NOT SET' in _block(ses)
     ses.command('place_text_note', {'sheet': 's1', 'x': 20, 'y': 60, 'text': 'Process: CNC milled'})     # typed counts as said
-    assert _tolerance(ses) == .2 and not ses.scene()['process']['ask']
+    assert _tolerance(ses) == .13 and not ses.scene()['process']['ask']
 
 
 def test_a_weldment_or_a_sheet_metal_part_never_waits_for_a_process():
@@ -176,7 +176,7 @@ def test_a_part_can_have_several_steps_and_each_is_kept_on_its_own(monkeypatch):
     assert note['text'] == 'PROCESS: WATERJET CUT, CNC MILLED' and note['processes'] == ['WATERJET CUT', 'CNC MILLED']
     assert ses.scene()['process']['steps'] == ['WATERJET CUT', 'CNC MILLED'] and _tolerance(ses) == .5
     ses.command('edit_note', {'key': note['key'], 'text': 'PROCESS: CNC MILLED'})      # typed over on the sheet
-    assert ses.scene()['process']['steps'] == ['CNC MILLED'] and _tolerance(ses) == .2
+    assert ses.scene()['process']['steps'] == ['CNC MILLED'] and _tolerance(ses) == .13
     ses.command('set_process', {'processes': []})
     assert not any('PROCESS' in n['text'] for n in ses.doc['notes'])
 
@@ -234,7 +234,7 @@ def test_a_part_with_a_bad_file_name_is_still_a_part():
 def test_a_refused_save_keeps_the_window_open_with_the_reason():
     with open(os.path.join(os.path.dirname(srv.__file__), 'static', 'editor.js'), encoding='utf-8') as f:
         js = f.read()
-    body = js[js.index('function saveToVault()'):]
+    body = js[js.index('function vaultSend(a)'):]
     body = body[:body.index('\n}\n')]
     assert 'vaultMessage(err.message' in body and body.count("$('vault-dialog').close()") == 1
 

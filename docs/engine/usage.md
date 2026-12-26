@@ -34,13 +34,19 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 
 ## Save to vault (in the editor)
 
-When the drawing is ready, press **Save to vault** in the editor. Every part is one **Part** (ADR-166):
+When the drawing is ready, press **Save to vault** in the editor. First check that it is the right file: the window shows the Fusion file, the
+part number, the description, the revision, and whether it is a new part. Change the description there (and the number, while the part is new) and
+SR Tools writes it into Fusion's properties, makes every file new and saves (ADR-339). Leave the design open in Fusion for that.
+A new part whose model is in sparkCAD already is a duplicate: the window names that part and has nothing to save (ADR-342). Use that part, or change the
+model first. Two parts that differ only in their finish need a Fusion material whose name says it, such as "Aluminum 6061, black anodized".
+
+Every part is one **Part** (ADR-166):
 the **Process note** says how it is made. SR Drawing suggests it from the model ("PROCESS: MJF, PA12"); accept it or type any
 process. It prints on sheet 1, and the tolerance block takes that process's values (a 3D print is looser than a milled part). **Shop file** shows
-what goes to the machine. Fusion writes it from the same model as the STEP: a cut file (DXF) for a bent or cut part, a print
-file (3MF, not sliced) for a printed one. Pick **Not needed** if the shop works from the STEP. A plate with a countersink, a
+the cut file (DXF) that goes to the machine. A bent part and one cut from plate always have it; Fusion writes it from the same model as
+the STEP. Every other part is made from the STEP. The files a part number needs never change: a part made another way gets another part number (ADR-335). A plate with a countersink, a
 pocket or an engraving needs your own sketch: draw it on the face in Fusion, project what the machine cuts or engraves, name
-it **Cut file**, then click **Rebuild** (ADR-311). Sliced files, nests and machine programs stay at the machine. Tick the outputs and press
+it **Cut file**, then click **Rebuild** (ADR-311). Print files, sliced files, nests and machine programs stay at the machine. Press
 **Save to vault**. After a save sparkCAD opens in the browser on that
 item (ADR-170): check it in there, then submit it. **Open in sparkCAD** in the window opens it again.
 
@@ -53,10 +59,17 @@ part checked out until you check it in.
 **Fusion holds you to it (ADR-219).** Open and edit any model you like. For a vault model, Fusion's status bar (bottom of the
 window) says how it stands: `PROTECTED` and why, or checked out by you. Only the save is held: saving over a vault model works
 while it is checked out to you. A stopped save says why and offers the ways on: **Save As** (your work becomes a file of your own,
-and the next SR Drawing click gives it its own number), open the part in sparkCAD to check it out and save again, or keep
+and the next SR Drawing click makes a new part of it), open the part in sparkCAD to check it out and save again, or keep
 working. To drop your changes, close the file without saving. Fusion saves an assembly together with the parts changed inside it, so that save is
-stopped while one of those files is someone else's. If only your own parts changed, the message offers to save just those. If you have the first model checked out, SR Drawing asks whether a copy takes its
-place. When sparkCAD cannot be reached, a model you had out in this Fusion session can still be saved; others stay protected.
+stopped while one of those files is someone else's. If only your own parts changed, the message offers to save just those. When sparkCAD cannot be reached, a model you had out in this Fusion session can still be saved; others stay protected.
+
+**A part number belongs to whoever has it checked out (ADR-337).** Without the check-out SR Drawing makes no drawing of a part that is in
+the vault; it says why and opens the part in sparkCAD. With the check-out any file of that part goes on, also a copy. A copy of a part you have not
+checked out becomes a new part: one window shows its number and description from Fusion's properties to confirm or edit, and they go back into those same
+properties. The new part needs its own description. To make a new part from a copy while you have the first part checked out, type another part number in the copy's
+properties in Fusion first, and then its description: until a copy made in Fusion's web panel has its own number, its description is the first part's too.
+A number typed on a part inside an assembly that another Fusion file has is taken off at the next SR Drawing click: that part gets a number and a description
+of its own, and the window names the file that has the number (ADR-344). If you meant that very part, delete yours and insert that file.
 
 **The sparkCAD strip (ADR-215).** When a vault model comes to the front, a slim panel named sparkCAD opens on Fusion's right. It
 shows the part's number, rev and state, who has it checked out, its data card, its linked documents, who saved it last, and which
@@ -78,7 +91,7 @@ does not list are kept and named in the message. Made children: a made child spa
 package folder sits beside this one, is saved right after it; one with no package folder is listed in the message;
 save it from its own design, then save this again to link it.
 
-Save to vault refuses a DRAFT (no vault number), a ticked output with no file, and a drawing that was not made by
+Save to vault refuses a DRAFT (no vault number), files that name another part number or description than Fusion, and a drawing that was not made by
 SR Drawing from Fusion or opened from the vault (a file opened with plain Open has no model to send). The drawing
 file (`.srdrawing`) is always sent, so the item can be opened again.
 
@@ -103,15 +116,15 @@ too (ADR-303). After a model opened the window stays, so the next part can be pi
 
 - **Checked out to you** in sparkCAD first (start a change there if there is none): it opens so you can change it, and Save to
   vault takes it (ADR-202).
-- **Anything else opens view only.** You see the released rev, or the saved work not released yet when you pick that. A yellow
-  bar says which it is, who has it, and what to do. You can change it on screen; Save to vault, Rebuild and a save over the
+- **Anything else opens view only.** You see what every engineer sees: the last checked-in version while the item is under
+  change, else the released rev (ADR-338). A yellow bar says which it is, who has it, and what to do. You can change it on screen; there is no Save to vault, and Rebuild and a save over the
   Fusion file are stopped. Checking it out afterwards does not change that: open it from the vault again. Save as (the drawing)
   and Save As (the model) keep a copy of your own.
 - The model opens at the version the vault's copy was read from. For an item last saved before 2026-12-24 that version is not
   known: the newest one opens and the window says so. It also says when Fusion's newest version is newer than the vault's.
 
 It refuses an obsolete item, or one never saved from SR Drawing (open its design in Fusion and click SR Drawing instead). To change it, the editor downloads the drawing file and the STEP it was drawn
-from into `vault-work\<part number>` in the settings folder (an older copy there is kept as `.old-<time>`), checks
+from into `vault-work\<part number>` in the settings folder (an older copy there goes; one with changes never saved to the vault is kept as `.old-<time>`), checks
 both against sparkCAD's SHA-256, and opens the drawing. Edit, then **Save to vault**: only changed files go up and
 the item stays checked out to you. To change the model itself, open it from here too, or in Fusion, then click **Rebuild** in the drawing.
 

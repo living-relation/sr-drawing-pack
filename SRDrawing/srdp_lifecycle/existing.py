@@ -93,6 +93,40 @@ def local(number, design_id):
     return None, gone
 
 
+def _part_of(path):
+    """The part number in a drawing file, '' when it cannot be read."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            return str(json.load(handle)['document']['properties'].get('pn') or '').strip()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ''
+
+
+def let_go(number, design_id):
+    """This Fusion file is a different part than `number` after all, though it was drawn as that item before (by the
+    engineer who had the item checked out then, ADR-337): the item keeps its drawing, and this file gets one of its own."""
+    if not is_vault_number(number or ''):
+        return
+    items = read_link(folders(number, None)[0]).get('path')
+    for folder in folders(None, design_id):
+        path = read_link(folder).get('path')
+        if path and (path == items or _part_of(path) == number):
+            os.remove(os.path.join(folder, LINK))
+
+
+def forget(number, path):
+    """Part number `number` has no drawing at `path` any more: that part has another number now (ADR-339)."""
+    for folder in folders(number, None):
+        if read_link(folder).get('path') == os.path.abspath(path):
+            os.remove(os.path.join(folder, LINK))
+
+
+def drawn_as_other(path, number):
+    """True when part number `number` has a drawing of its own on this PC, another file than `path`."""
+    link = local(number, None)[0] if is_vault_number(number or '') else None
+    return bool(link) and os.path.normcase(os.path.abspath(link['path'])) != os.path.normcase(os.path.abspath(path or ''))
+
+
 def other_part(props, number, design_id):
     """True when a drawing with these properties is another part's than the design `design_id` with part number `number`
     (ADR-319). The number alone can change in Fusion, and so can the file (a part split off into its own): both together, or two

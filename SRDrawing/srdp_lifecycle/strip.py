@@ -11,6 +11,7 @@ side is vault_strip.py, the page is strip_page/strip.html.
 import datetime
 
 from .part_numbers import is_vault_number, parse_name
+from .vault_client import shown
 
 DOCS_SHOWN = 6          # linked documents listed before "+ n more"
 PARTS_SHOWN = 4         # parts someone else has, listed before "+ n more"
@@ -73,13 +74,12 @@ def _last(item, zone):
 
 
 def _documents(item):
-    """The files of the open change, else of the released rev: (names shown, how many more, which version)."""
-    for version, label in ((item.get('working'), 'open change'), (item.get('released'), 'released')):
-        names = sorted({f.get('file_name') or '' for f in (version or {}).get('files') or []
-                        if f.get('file_name') and f.get('stored', True)}, key=_doc_order)
-        if names:
-            return names[:DOCS_SHOWN], max(0, len(names) - DOCS_SHOWN), label
-    return [], 0, ''
+    """The files of the version sparkCAD shows this engineer: (names shown, how many more, which version)."""
+    version = shown(item)
+    names = sorted({f.get('file_name') or '' for f in version.get('files') or [] if f.get('file_name') and f.get('stored', True)},
+                   key=_doc_order)
+    label = 'open change' if version is item.get('working') else 'released'
+    return names[:DOCS_SHOWN], max(0, len(names) - DOCS_SHOWN), label if names else ''
 
 
 def _doc_order(name):
@@ -139,7 +139,6 @@ def plain(mode, note, number='', subject='Open model', url=''):
 
 
 NO_PART = 'This model has no vault number yet. Click SR Drawing to give it one.'
-COPY = 'A copy of %s: free to edit and save. Click SR Drawing to give it its own number.'
 SIGN_IN = 'Sign in to see what sparkCAD holds for this part.'
 VIEW_ONLY = 'View only: it cannot be saved. Check out, then open it from the vault.'
 NO_DESIGN = 'Open a model to see its sparkCAD card.'

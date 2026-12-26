@@ -43,11 +43,13 @@ def is_draft_name(path):
     return name.startswith(DRAFT_PREFIX) and name.lower().endswith(EXTENSION)
 
 
-def numbered_path(path, document):
+def numbered_path(path, document, was=''):
     """Where a draft drawing file goes once the drawing has a part number: '<part number>.srdrawing' in the same
-    folder (ADR-075). Any other file name, or a drawing still without a number, keeps its path."""
+    folder (ADR-075). Any other file name, or a drawing still without a number, keeps its path. was: the number the drawing had
+    before this one, for a file that is named by it (ADR-339)."""
     pn = ((document or {}).get('properties') or {}).get('pn')
-    if not is_draft_name(path) or not (pn or '').strip():
+    named = was and os.path.basename(path or '').lower() == file_name(was).lower()
+    if not (named or is_draft_name(path)) or not (pn or '').strip():
         return path
     return os.path.join(os.path.dirname(path), file_name(pn))
 
@@ -86,14 +88,19 @@ def model_fingerprint(step):
     return hashlib.sha256(data.translate(None, b' \t\r\n')).hexdigest()
 
 
-def same_model(a, b):
+_OWN = re.compile(rb"\bPRODUCT\s*\(\s*('(?:[^']|'')*')\s*,\s*('(?:[^']|'')*')\s*,\s*('(?:[^']|'')*'|\$)")
+
+
+def same_model(a, b, number=''):
     """True when two STEP files are one model exported twice: the same geometry and the same names. The times do not
-    count, nor the version Fusion writes behind a file's name."""
+    count, nor the version Fusion writes behind a file's name. number: what the part of this number itself is called does not
+    count either: its description was changed, not the model (ADR-339)."""
     def names(step):
         with open(step, 'rb') as handle:
             data = handle.read()
         data = _DATES.sub(b'', data[max(0, data.find(b'DATA;')):])
-        return [_VERSION.sub(b'', t) for t in _TEXT.findall(data) if t.startswith(b"'")]
+        own = {t for found in _OWN.findall(data) if number and found[1][1:].split(b' ')[0] == number.encode() for t in found} - {b"''"}
+        return [b'' if t in own else _VERSION.sub(b'', t) for t in _TEXT.findall(data) if t.startswith(b"'")]
     return model_fingerprint(a) == model_fingerprint(b) and names(a) == names(b)
 
 
@@ -197,6 +204,9 @@ def file_dict(document, step_sha256=None, step_name=None, model_sha256=None, out
         'document': doc,
     })
     out['views'] = views
+    from .savedwords import for_file
+    out['words'] = for_file(document)       # what it printed: a newer version prints the same (savedwords)
+    out['document'].pop('words', None)
     return out
 
 
@@ -273,6 +283,11 @@ def read_drawing_file(path, register=True):
                                          'basis': view.get('basis'),
                                          'clip': view.get('clip'), 'detail_sig': view.get('detail_sig')})
     source = data.get('source') or {}
+    if register:
+        from .savedwords import differences
+        words = differences(document, data.get('words'))
+        if words:
+            document['words'] = words
     return {'document': document, 'views': views,
             'source': dict({'step_name': source.get('step_name'), 'step_sha256': source.get('step_sha256')},
                            **dict({'model_sha256': source['model_sha256']} if source.get('model_sha256') else {},

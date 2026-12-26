@@ -27,7 +27,7 @@ import os
 import time
 
 import sheet_job
-from srdp_lifecycle import existing, flow, materials, naming, part_numbers, preflight, shopfiles, vault_sync
+from srdp_lifecycle import copies, existing, flow, materials, naming, part_numbers, preflight, shopfiles, vault_sync
 from srdp_lifecycle.own_record import WAIT
 from srdp_lifecycle.vault_client import VaultError
 
@@ -83,8 +83,34 @@ def sheet_ready(state):
     return state['phase'] == 'done'
 
 
-def fresh_state():
-    return {'phase': 'prepare', 'start': 0}
+class Refused(Exception):
+    """The words confirmed in the Save to vault window can't go into Fusion; nothing was changed."""
+
+
+def fresh_state(words=None):
+    """words: {'number', 'description'} as confirmed in the Save to vault window (ADR-339). They go into the design's file name and
+    properties without another question, and everything is read and made new after that."""
+    return dict({'phase': 'prepare', 'start': 0}, **({'words': words} if words else {}))
+
+
+def _confirmed(state, side, read, locked):
+    """The rename step for the words confirmed in the Save to vault window."""
+    words, first = state['words'], read[0]
+    number, text = words['number'], naming.tidy(words['description'])
+    if locked:
+        raise Refused(locked)
+    used = '' if number == first.get('part_number') or not hasattr(side, 'number_used') else side.number_used(number)
+    if used:
+        raise Refused('The number %s is in use already %s.' % (number, used))
+    return {'phase': 'rename', 'start': 0, 'numbers': {}, 'approved': {first['id']: {
+        'name': naming.new_name(number, text), 'number': number, 'description': text, 'around': first.get('around') or [],
+        'is_root': True}}}
+
+
+def a_copy(state):
+    """True when the approval window is for a copy of a vault model that is to become a new part (ADR-337). Without a yes there is
+    no drawing."""
+    return any(row.get('copy_of') for row in state.get('rows') or [])
 
 
 def answered(state, answer):
@@ -130,14 +156,33 @@ def _written(state, done, problems):
 
 
 def _records(side, data):
-    """The parts as they stand in Fusion now; a number this vault never gave out still counts as none (ADR-325)."""
-    return part_numbers.with_name_fields(part_numbers.without(side.records(), data.get('not_given') or ()))
+    """The parts as they stand in Fusion now; a number this vault never gave out still counts as none (ADR-325), and so does another
+    file's (ADR-344)."""
+    return part_numbers.with_name_fields(part_numbers.not_of_others(part_numbers.without(side.records(), data.get('not_given') or ()),
+                                                                    data.get('others') or {}))
+
+
+def _not_kept(records, wanted):
+    """What stops Save to vault when Fusion's properties do not read back as they were written (ADR-337). A number that did not
+    stay stops it already (part_numbers.shared_notes). wanted: {part id: description}."""
+    return ['%s: the description in Fusion\'s properties is "%s", not "%s". Type it there, then click SR Drawing again' % (
+        r.get('name') or '', r.get('description') or '', wanted[r['id']])
+        for r in records if r.get('id') in wanted and naming.tidy(r.get('description')) != wanted[r['id']]]
 
 
 def _renumbered(records, numbers):
-    """What the drawing checks say about a part that gets a new number in place of one from another vault (ADR-325)."""
-    return [(r.get('name') or '', flow.NOT_GIVEN % r['not_given'] + 'it gets %s now' % numbers[r['id']])
-            for r in records if r.get('not_given') and numbers.get(r['id'])]
+    """What the drawing checks say about a part that gets a new number in place of one from another vault (ADR-325), and
+    about a design that is a copy: only the design itself is named, not every part inside its file."""
+    out = []
+    for r in records:
+        new, name = numbers.get(r['id']), r.get('name') or ''
+        if new and r.get('not_given'):
+            out.append((name, flow.NOT_GIVEN % r['not_given'] + 'it gets %s now' % new))
+        elif new and r.get('others_number'):
+            out.append((name, flow.OTHERS % (r['others_number'], r['others_file'], new)))
+        elif new and r.get('is_root') and r.get('copy_of'):
+            out.append((name, flow.COPY_OF % (r['copy_of'], new)))
+    return out
 
 
 def split_parts(records):
@@ -214,7 +259,8 @@ def split_stopped(parts, at, why):
 
 def _keep_numbers(state, side):
     """One step of putting each part's number and description into its new file: the next state, or None when all are
-    in. A look goes through every new file and writes what is not there; done after a look that wrote nothing."""
+    in. The first look goes through every new file and writes what is not there; the next ones only through the files that were
+    written in the look before (62 files took 11 minutes with every look at all of them, work Fusion 2026-12-25)."""
     names = side.split_to_keep() if hasattr(side, 'split_to_keep') else []
     keep = dict(state.get('keep') or {'at': 0, 'looks': 0, 'wrote': [], 'from': time.monotonic() + KEEP_WAIT_S})
     problems = list(state.get('problems') or [])
@@ -222,21 +268,22 @@ def _keep_numbers(state, side):
         return None
     if time.monotonic() < keep['from']:
         return dict(state, keep=keep)
-    name = names[keep['at']]
+    todo = keep.get('todo') or list(range(len(names)))
+    name = names[todo[keep['at']]]
     try:
-        if not side.split_keep(keep['at']):
-            keep['wrote'] = keep['wrote'] + [name]
+        if not side.split_keep(todo[keep['at']]):
+            keep['wrote'] = keep['wrote'] + [todo[keep['at']]]
     except Exception as e:  # noqa: BLE001 - said in the editor; the other files still get theirs
         text = ('%s: its new file did not take its part number and description (%s). Type them in that file\'s '
                 'properties in Fusion.' % (name, flow._first_line(e)))
         problems += [] if text in problems else [text]
     keep['at'] += 1
-    if keep['at'] == len(names):
+    if keep['at'] == len(todo):
         looks = keep['looks'] + 1
         if keep['wrote'] and looks >= KEEP_LOOKS:
             problems.append('Fusion kept its own part number in the new file of: %s. Type the right one in that file\'s '
-                            'properties in Fusion.' % ', '.join(keep['wrote']))
-        keep = {'at': 0, 'looks': looks, 'wrote': [], 'from': time.monotonic() + KEEP_AGAIN_S,
+                            'properties in Fusion.' % ', '.join(names[i] for i in keep['wrote']))
+        keep = {'at': 0, 'looks': looks, 'wrote': [], 'todo': keep['wrote'], 'from': time.monotonic() + KEEP_AGAIN_S,
                 'done': not keep['wrote'] or looks >= KEEP_LOOKS}
     return dict(state, keep=keep, problems=problems)
 
@@ -331,6 +378,7 @@ def step(state, work, side, render_mode='Exact Lines'):
             if time.monotonic() - since < CLOUD_WAIT_S:
                 return dict(state, upload_since=since)
         read = side.records()
+        existing.let_go((read or [{}])[0].get('copy_of'), design_id)
         client, user, note = side.vault()
         locked = side.locked() if hasattr(side, 'locked') else ''     # not checked out by this engineer (ADR-203)
         if locked:
@@ -343,12 +391,19 @@ def step(state, work, side, render_mode='Exact Lines'):
                     'parts': [{'id': r['id'], 'name': r.get('name') or r.get('fusion_name') or '', 'solids': r['solids'],
                                'holds': r['holds_parts']} for r in ours]}
         foreign = set()
+        words = state.get('words')
+        after = _confirmed(state, side, read, locked) if words else None
+        typed = words['number'] if words else copies.typed_number(read[0], client, design_id) if read else ''
+        if typed:                   # the engineer gave the new part its number in Fusion's properties (ADR-337)
+            read = [dict(read[0], part_number=typed)] + read[1:]
         if client is not None:
             try:
                 foreign = part_numbers.never_given(read, client, existing.numbers(design_id).values())
             except VaultError as e:         # no clear answer: a part of ours must not get a second number (ADR-325)
                 client, design_id, note = None, '', 'No part numbers were taken: %s.' % str(e).rstrip('.')
         read = part_numbers.without(read, foreign)
+        others = side.other_files(read) if client is not None and hasattr(side, 'other_files') else {}
+        read = part_numbers.not_of_others(read, others)
         # number + description from the file name where Fusion's fields are blank
         numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user, design_id=design_id,
                                           used=getattr(side, 'number_used', None), foreign=foreign)
@@ -356,6 +411,8 @@ def step(state, work, side, render_mode='Exact Lines'):
         numbers = {} if locked else dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))
                                                  for r in read])
+        if records and records[0].get('copy_of'):
+            records = copies.mark(records, vault_sync.told(client)[0])
         said, drives, card_materials = vault_sync.card(client)
         records = vault_sync.mark(records, said, drives)
         changes = vault_sync.material_changes(records, card_materials,
@@ -364,7 +421,7 @@ def step(state, work, side, render_mode='Exact Lines'):
         flow.write_work(work, {
             'records': records,
             'checks': preflight.check(records),
-            'numbers': numbers, 'not_given': sorted(foreign),
+            'numbers': numbers, 'not_given': sorted(foreign), 'others': others,
             'number_problems': (state.get('solids') or []) + numbered['problems'] + _renumbered(read, numbers) + part_numbers.shared_notes(read),
             'vault_note': note or numbered['vault_note'],
             'vault_descriptions': vault_sync.kept(records, said), 'vault_drives': drives, 'vault_materials': changes,
@@ -372,7 +429,11 @@ def step(state, work, side, render_mode='Exact Lines'):
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
         rows = materials.ask_rows(records, naming.proposals(records)) if hasattr(side, 'rename_part') and not locked else []
+        if after:
+            existing.keep_numbers(design_id, {read[0]['id']: words['number']})
+            return dict(after, numbers={cid: n for cid, n in numbers.items() if cid != read[0]['id']})
         if rows:
+            rows = [dict(row, writes_number=row['id'] in numbers) for row in rows]
             return {'phase': 'approve', 'rows': rows, 'numbers': numbers}
         # a copy that got its number in SR BOM is settled as its own model in that step too, with nothing left to write
         own = not locked and any(r.get('numbered_here') for r in read[:1])
@@ -390,13 +451,15 @@ def step(state, work, side, render_mode='Exact Lines'):
                 return state
             return _written(state, dict(state, start=at + 1), side.rename_part(ids[at], new))
         return {'phase': 'number', 'start': 0, 'numbers': state.get('numbers') or {}, 'problems': problems,
+                'wanted': {cid: new['description'] for cid, new in approved.items()},
                 'materials': state.get('materials') or {}, 'replace': state.get('replace') or [],
                 'cloud_late': state.get('cloud_late', False)}
     if phase == 'number':
         left, problems = dict(state['numbers']), list(state.get('problems') or [])
         if left:
             cid = next(iter(left))
-            return _written(state, dict(state, numbers=left), side.write_numbers({cid: left.pop(cid)}) or [])
+            how = {'anew': True} if cid in (flow.load_work(work).get('others') or {}) else {}
+            return _written(state, dict(state, numbers=left), side.write_numbers({cid: left.pop(cid)}, **how) or [])
         picked = dict(state.get('materials') or {})
         if picked:
             why = side.locked() if hasattr(side, 'locked') else ''      # checked in again while the window was open
@@ -415,6 +478,7 @@ def step(state, work, side, render_mode='Exact Lines'):
         records = vault_sync.mark_materials(records, data.get('vault_materials'))
         data.pop('folder', None)
         flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
+                                   not_kept=_not_kept(records, state.get('wanted') or {}),
                                    number_problems=data['number_problems'] + problems))
         return {'phase': 'split', 'start': 0}
     if phase == 'solids':

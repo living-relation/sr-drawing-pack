@@ -296,44 +296,85 @@ def test_a_copy_is_its_own_model_once_it_has_its_number():
     assert lf.is_copy(copy)                             # no number was given yet
     copy.rootComponent.partNumber = 'PRT-0050'
     lf.settle(copy)
-    assert not lf.is_copy(copy) and lf.file_note(copy) == {'file': 'urn:two', 'number': 'PRT-0050', 'ok': False, 'replaces': ''}
+    assert not lf.is_copy(copy) and lf.file_note(copy) == {'file': 'urn:two', 'number': 'PRT-0050'}
 
 
-@pytest.mark.parametrize('yes', [True, False])
-def test_the_engineer_says_whether_a_new_file_takes_the_items_place(yes):
-    design = Design(file='urn:two')
-    lock = make(design, {'PRT-0034': dict(MINE, fusion_file='urn:one')})
-    lock._yes = lambda _text: yes
-    lock.sort_out_copy(design)
-    assert lf.is_copy(design) is not yes and lf.file_note(design)['ok'] is yes
-    assert lf.file_note(design)['replaces'] == ('urn:one' if yes else '')      # sent with the save (ADR-325)
+ONE = dict(fusion_file='urn:one')
 
 
-@pytest.mark.parametrize('noted', ['urn:one', '1', 'urn:other'])
-def test_an_earlier_yes_does_not_answer_for_a_new_save(noted):
-    design = Design(file='urn:two', vault_file='urn:two', vault_number='PRT-0034', vault_file_ok=noted)
-    lock, said = make(design, {'PRT-0034': dict(MINE, fusion_file='urn:one')}), []
-    lock._yes = lambda text: said.append(text) or True
-    lock.sort_out_copy(design)
-    assert len(said) == 1 and lf.file_note(design)['replaces'] == 'urn:one' and not lf.is_copy(design)
-    notmine = Design(file='urn:two', vault_file='urn:two', vault_number='PRT-0034', vault_file_ok='1')
-    make(notmine, {'PRT-0034': dict(RELEASED, fusion_file='urn:one')}).sort_out_copy(notmine)
-    assert not lf.is_copy(notmine)          # nobody could be asked, so it never becomes a copy with a new number
+@pytest.mark.parametrize('note', [{}, {'vault_file': 'urn:one', 'vault_number': 'PRT-0034'}])
+def test_whoever_has_it_checked_out_goes_on_in_any_file_of_it(note):
+    """Dan 2026-12-25: "Copies can only "take the originals place" if the user saving it has it checked out" (ADR-337)."""
+    design = Design(file='urn:two', **note)
+    lock = make(design, {'PRT-0034': dict(MINE, **ONE)})
+    assert lock.in_the_vault(design) == ('', '') and lock.picked == []          # nothing is asked
+    assert lf.file_note(design) == {'file': 'urn:two', 'number': 'PRT-0034'} and not lf.is_copy(design)
+    assert lock.is_item(design, 'PRT-0034') and not lock.not_the_item(design, 'PRT-0034')
+    assert not stopped(lock, SAVE)
+    lock.vault.answers['PRT-0034'] = dict(RELEASED, **ONE)                       # checked in again without a save to the vault
+    lock.clock[0] += 1000
+    assert lock.in_the_vault(design) == ('', '') and lf.is_copy(design) and lock.not_the_item(design, 'PRT-0034')
 
 
-def test_after_a_roll_back_the_newer_file_is_asked_about_again():
-    """Rev B came from a file the engineer said Yes to; then the item went back to Rev A, and to Rev A's file (ADR-325)."""
-    design, said = Design(file='urn:two'), []
-    lock = make(design, {'PRT-0034': dict(MINE, fusion_file='urn:one')})
-    lock._yes = lambda text: said.append(text) or True
-    lock.sort_out_copy(design)
-    lock.vault.answers['PRT-0034'] = dict(MINE, fusion_file='urn:two')      # Rev B is saved from this file
-    lock.sort_out_copy(design)
-    assert len(said) == 1 and not lf.file_note(design)['ok'] and lf.file_note(design)['replaces'] == ''
-    lock.vault.answers['PRT-0034'] = dict(MINE, fusion_file='urn:one')      # rolled back, and a new change started
-    lock._yes = lambda text: said.append(text) or False
-    lock.sort_out_copy(design)
-    assert len(said) == 2 and lf.is_copy(design)            # No: it gets a number of its own
+@pytest.mark.parametrize('state', [RELEASED, dict(RELEASED, held_by='Ana'), dict(RELEASED, change_open=True), dict(RELEASED, obsolete=True)])
+def test_an_item_that_is_not_checked_out_makes_no_drawing(state, monkeypatch):
+    design, opened = Design(), []
+    lock = make(design, {'PRT-0034': dict(state, **ONE)})
+    number, why = lock.in_the_vault(design)
+    assert number == 'PRT-0034' and why == checkout.problem(number, state, '', 'click SR Drawing again')
+    monkeypatch.setattr(vault_lock.window, 'open_web', opened.append)
+    lock.say_in_the_vault(number, why)
+    (text, three), = lock.picked
+    assert 'PRT-0034 is already in the vault' in text and why in text and 'Save As' in text and not three and opened == []
+    lock.answer = 'yes'
+    lock.say_in_the_vault(number, why)
+    assert len(opened) == 1 and opened[0].endswith('PRT-0034')
+
+
+def test_a_copy_of_somebody_elses_item_goes_on_as_a_new_part_and_a_first_save_is_free():
+    for note in ({}, {'vault_file': 'urn:one', 'vault_number': 'PRT-0034'}):
+        design = Design(file='urn:two', **note)
+        lock = make(design, {'PRT-0034': dict(RELEASED, **ONE)})
+        assert lock.in_the_vault(design) == ('', '') and lf.is_copy(design) and lf.other_file(design) == 'urn:one'
+    design = Design()
+    assert make(design, {'PRT-0034': {'known': False, 'mine': False}}).in_the_vault(design) == ('', '')
+    assert make(design, {}, token=False).in_the_vault(design) == ('', '')       # nobody can be asked: a draft, nothing written
+
+
+def test_a_copy_that_showed_no_number_while_it_opened_is_still_known():
+    """Work Fusion 2026-12-25: a hub copy was read while it still opened, its empty number was kept, and it got a new number unasked."""
+    design = Design(name='BLOCK', file='urn:two', number='')
+    lock = make(design, {'PRT-0034': dict(RELEASED, **ONE)})
+    assert lock.identity(design) == ('', False)
+    design.rootComponent.partNumber = 'PRT-0034'
+    assert lock.in_the_vault(design) == ('', '') and lf.is_copy(design)
+    noted = Design(name='BLOCK', file='urn:two', number='', vault_file='urn:one', vault_number='PRT-0034')
+    assert make(noted, {}).identity(noted) == ('PRT-0034', True)                # the note it brought along says so by itself
+
+
+def test_a_part_number_typed_in_fusion_makes_the_holders_copy_a_new_part():
+    for typed, new in (('BRACKET-2', True), ('PRT-0034', False), ('', False), ('PRT-0099', False)):
+        design = Design(file='urn:two', number=typed, vault_file='urn:one', vault_number='PRT-0034')
+        lock = make(design, {'PRT-0034': dict(MINE, **ONE)})
+        lock.in_the_vault(design)
+        assert lf.is_copy(design) is new, typed
+
+
+def test_after_a_roll_back_the_older_file_is_the_item_again_for_whoever_has_it():
+    design = Design(file='urn:two', vault_file='urn:two', vault_number='PRT-0034')
+    lock = make(design, {'PRT-0034': dict(MINE, **ONE)})                        # sparkCAD went back to Rev A and its file
+    assert lock.in_the_vault(design) == ('', '') and not lf.is_copy(design)
+    lock.vault.answers['PRT-0034'] = dict(RELEASED, **ONE)
+    assert lock.in_the_vault(design) == ('', '') and lf.is_copy(design)
+
+
+def test_the_status_bar_says_what_sr_drawing_makes_of_a_copy():
+    design = Design(file='urn:two', vault_file='urn:one', vault_number='PRT-0034')
+    lock = make(design, {'PRT-0034': dict(RELEASED, **ONE)})
+    lock.came_up()
+    assert 'SR Drawing makes a new part of it' in lock.ui.statusMessage
+    lock.answered({'number': 'PRT-0034', 'state': dict(MINE, **ONE)})
+    assert 'SR Drawing makes it PRT-0034' in lock.ui.statusMessage
 
 
 class LockedSide(Side):
@@ -359,9 +400,9 @@ def test_sr_drawing_draws_a_locked_model_but_writes_nothing_into_it(tmp_path):
 def test_the_hand_over_names_the_fusion_file(tmp_path):
     step = tmp_path / 'a.step'
     step.write_text('ISO-10303-21;')
-    item = _rec(part_number='PRT-0034', fusion_file='urn:one', fusion_file_confirmed=False)
+    item = _rec(part_number='PRT-0034', fusion_file='urn:one')
     record = handover.build(item, str(step))
-    assert record['fusion_file'] == 'urn:one' and 'fusion_file_confirmed' not in record
+    assert record['fusion_file'] == 'urn:one'
 
 
 def test_sr_drawing_saving_a_part_as_its_own_file_is_let_through_and_only_then():

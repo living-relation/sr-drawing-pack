@@ -1,5 +1,6 @@
 """SPEC step 8 (ADR-173): clicking SR Drawing on a design that already has a drawing opens that drawing with the new
 model beside it, instead of making a new one. Unsaved work is kept, and Save to vault never pairs two models."""
+import functools
 import json
 import os
 import threading
@@ -65,6 +66,23 @@ class Side(tdj.Side):
         return bom
 
 
+class NowACopy(Side):
+    """The same Fusion file once the item is not checked out to the engineer any more (ADR-337): the item's number is taken off (lifecycle_fusion.as_copy)."""
+
+    first = 'PRT-0001'
+
+    def file(self):
+        return self.design
+
+    def records(self):
+        recs = Side.records(self)
+        return [dict(r, copy_of=self.first, part_number='', name=self.name.upper()) for r in recs] if self.number == self.first else recs
+
+    def write_numbers(self, numbers):
+        self.number = numbers['r']
+        return []
+
+
 class Started(object):
     """Popen stand-in: keeps the command lines."""
 
@@ -76,11 +94,11 @@ class Started(object):
         return self
 
 
-def _click(tmp_path, folder, client=None, monkeypatch=None, **side):
+def _click(tmp_path, folder, client=None, monkeypatch=None, kind=Side, **side):
     """One click on SR Drawing. Returns (the result, the read folder)."""
     import generate_sheet
     work = str(tmp_path / folder)
-    tdj._run(work, Side(tmp_path, **side))
+    tdj._run(work, kind(tmp_path, **side))
     if monkeypatch is not None:
         monkeypatch.setattr(generate_sheet, 'signed_in_client', lambda: client)
     return generate_sheet.generate(work, open_editor=True, popen=Started()), work
@@ -207,6 +225,48 @@ def test_another_design_and_an_unsaved_one_get_their_own_drawing(tmp_path):
     assert not b.get('existing') and a['drawing'] != b['drawing']
 
 
+@pytest.mark.parametrize('signed_in', [True, False])
+def test_a_file_that_is_a_different_part_after_all_gets_its_own_drawing(tmp_path, monkeypatch, signed_in):
+    """Seen in work Fusion 2026-12-25: Yes at the first click, a save, then No. The new part had the first item's drawing, with
+    its revision rows."""
+    client = _vault(tmp_path) if signed_in else None
+    first, w1 = _click(tmp_path, 'one')
+    ses = _editor(first, w1)
+    _note(ses, 'REV A, FIRST PART')
+    ses.command('save')
+    was = open(first['drawing'], encoding='utf-8').read()
+    second, w2 = _click(tmp_path, 'two', kind=functools.partial(NowACopy, client=client), number='PRT-0001', name='Rail', monkeypatch=monkeypatch, client=client)
+    doc = _editor(second, w2).doc
+    assert not second.get('existing') and second['drawing'] != first['drawing'] and 'FIRST PART' not in _texts(doc)
+    assert (doc['properties']['pn'] not in ('', 'PRT-0001')) is signed_in
+    assert open(first['drawing'], encoding='utf-8').read() == was                       # the item keeps its own
+    again, _w = _click(tmp_path, 'three', number='PRT-0001', design='urn:first')
+    assert again['drawing'] == first['drawing']
+
+
+def test_rebuild_in_the_first_items_drawing_never_makes_it_the_new_parts(tmp_path, monkeypatch):
+    first, w1 = _click(tmp_path, 'one')
+    ses = _editor(first, w1)
+    _note(ses)
+    ses.command('save')
+    client = _vault(tmp_path)
+    second, w2 = _click(tmp_path, 'two', kind=functools.partial(NowACopy, client=client), name='Rail', monkeypatch=monkeypatch, client=client)
+    new = _editor(second, w2).doc['properties']['pn']
+    before = _texts(ses.doc)
+    answer = ses.rebuilt(w2, ses.path)
+    assert new in answer['problem'] and 'stays the drawing of PRT-0001' in answer['problem'] and _texts(ses.doc) == before
+
+
+def test_a_number_from_another_vault_still_keeps_its_drawing_at_a_rebuild(tmp_path):
+    first, w1 = _click(tmp_path, 'one', number='PRT-0001')
+    ses = _editor(first, w1)
+    _note(ses)
+    ses.command('save')
+    work = str(tmp_path / 'two')
+    tdj._run(work, Side(tmp_path, number='PRT-0431'))
+    assert 'said' in ses.rebuilt(work, ses.path) and ses.doc['properties']['pn'] == 'PRT-0431' and 'KEEP ME' in _texts(ses.doc)
+
+
 def test_a_drawing_that_was_moved_away_is_said_plainly(tmp_path):
     first, work = _click(tmp_path, 'one')
     ses = _editor(first, work)
@@ -223,6 +283,7 @@ def _vault(tmp_path):
     fake = FakeVault(str(tmp_path / 'fv'))
     state = fake._load()
     state['issued']['PRT-0001'] = {'kind': 'PRT', 'by': 'dan', 'at': ''}
+    state['counters']['PRT'] = 1
     fake._save(state)
     return fake
 

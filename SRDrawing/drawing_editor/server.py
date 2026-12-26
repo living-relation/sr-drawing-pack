@@ -423,6 +423,9 @@ def main(argv=None):
         httpd = make_server(ses, 0, token=token)
     url = 'http://127.0.0.1:%d/' % httpd.server_address[1]
     print('Drawing editor: %s' % url)
+    if os.name == 'nt':
+        from srdp_lifecycle import looks
+        looks.sweep()                    # what a crashed editor left of files opened view only (ADR-338)
     with httpd.busy:
         ses.views.start(httpd.busy)      # section, exploded and detail views in the background (ADR-176)
         ses.rebuild.lock = httpd.busy    # and Rebuild (ADR-298)

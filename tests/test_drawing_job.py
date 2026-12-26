@@ -149,7 +149,7 @@ def test_save_to_vault_is_an_editor_command(tmp_path, monkeypatch):
     ses = Session(doc, path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
     ses.vault_client = FakeVault(str(tmp_path / 'fv'))      # U1: handed in, never a vault.json mode
     panel = ses.scene()['vault']
-    assert panel['flags'] == [] and 'drawing_pdf' in panel['ticked']
+    assert panel['flags'] == []
     out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
     assert out['vault']['uploaded'] and 'ASY-0001' in out['vault']['message']
     assert 'ASY-0001.sparkcad.json' in os.listdir(out['vault']['folder'])

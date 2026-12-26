@@ -13,9 +13,9 @@ from .canvas import BALLOON_R, STY, bom_header_height, bom_row_cells, bom_row_he
 from .commands import execute
 from .font import text_width_mm
 from .model import DrawingDocument, _bom_colw, _bom_text_h, bom_regions, layout_bom, size_of
-from .render import dimension_text, render_sheets
+from .render import dimension_text, hole_lines, render_sheets
 from .suggest import status_bar
-from .annotate import TEXT_FIELDS, hole_callout_lines
+from .annotate import TEXT_FIELDS
 from .bomlink import NO_NUMBER, numberless
 
 NO_NUMBER_RED = '#c62828'
@@ -153,7 +153,7 @@ def piece_geometry(doc, sheet_id):
         x0 = x1 - sum(colw)
         header = bom_header_height(h, continued)
         boxes = []
-        up = bool(seg.get('up'))       # header at the bottom, rows stacked upward (ADR-221)
+        up = bool(seg.get('up'))       # saved before ADR-346: header at the bottom, rows stacked upward
         band = header - (h * 2.1 if continued else 0.0)       # the column heads without the "continued" line
         head_y0 = float(seg['bottom']) if up else top - header
         y = float(seg['bottom']) + band if up else top - header
@@ -373,7 +373,7 @@ def _readouts(doc, sheet):
                              alt_decimals=el.get('alt_decimals'),
                              arc_ends=ends if (el.get('measure') or 'linear') == 'linear' else {}))
         else:
-            callouts.append(dict(common, text='\n'.join(hole_callout_lines(el, doc.properties))))
+            callouts.append(dict(common, text='\n'.join(hole_lines(doc, el))))
     return dims, callouts
 
 

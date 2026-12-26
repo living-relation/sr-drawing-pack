@@ -7,12 +7,16 @@ check. SR Fastener writes only to a part it has just made."""
 import json
 import time
 
-ASK = ('query($modelId: ID!) { model(modelId: $modelId) { id component { id isStandalone name { value } partNumber { value } '
-       'primaryModel { id } } } }')
+RECORD = ('{ id component { id isStandalone name { value } partNumber { value } description { value } primaryModel { id designItem { name tipRootModel { id } } } } }')
+ASK = 'query($modelId: ID!) { model(modelId: $modelId) %s }' % RECORD
+MODEL = '%s: model(modelId: $%s) ' + RECORD
+MANY = 40       # models in one question. Fusion's cloud answers 400 above 58 of them with these fields: it counts points for
+                # every field asked, so ask for more and it takes fewer (work Fusion 2026-12-26)
 TAKEN = ('query($hubId: ID!, $partNumber: String!) { sharedPartNumber(hubId: $hubId, partNumber: $partNumber) { isPresent isModeled '
          'component { primaryModel { designItem { name } } } } }')
 GIVE = ('mutation($input: AssignPartNumberInput!) { assignModelPartNumber(input: $input) { model { id component { id isStandalone '
         'partNumber { value } primaryModel { id } } } } }')
+TEXT = 'mutation($input: UpdateComponentDescriptionInput!) { updateComponentDescription(input: $input) { id description { value } } }'
 OWN_FIRST = 'Give it its own part number first.'       # ends every text about a number that another file has
 WAIT = 'Fusion is still working on this file in its cloud. Try again in a minute.'
 GIVEN_WAIT_S = 3    # right after a component got its own record, Fusion still writes to the old one (seen live 2026-12-24)
@@ -57,11 +61,16 @@ def _data(comp, design):
 
 
 def _state(model):
-    """('own' | 'first' | 'copy', the name on the record, its number). 'first': the record is this model's, others use it too."""
+    """('own' | 'first' | 'copy' | 'split', the file whose record it is, its number). 'first': the record is this model's, others use it
+    too. 'copy': it is another file's. 'split': it is that of a part inside another file. Split off an assembly, a part keeps that record,
+    and it is the only thing that tells it from a copy (62 of 62 in work Fusion, 2026-12-26)."""
     record = model['component']
     text = [((record.get(k) or {}).get('value') or '') for k in ('name', 'partNumber')]
-    if (record.get('primaryModel') or {}).get('id') not in (None, model['id']):
-        return ['copy'] + text
+    first = record.get('primaryModel') or {}
+    if first.get('id') not in (None, model['id']):
+        file = first.get('designItem') or {}
+        top = (file.get('tipRootModel') or {}).get('id')
+        return ['split' if top and top != first['id'] else 'copy', file.get('name') or text[0], text[1]]
     return ['first' if record.get('isStandalone') is False else 'own'] + text
 
 
@@ -71,7 +80,7 @@ def on_record(design):
 
 
 def look(comp, design, send=_send):
-    """('own' | 'first' | 'copy' | 'wait', the model's id, the name on the record, its number)."""
+    """('own' | 'first' | 'copy' | 'split' | 'wait', the model's id, the file whose record it is, its number)."""
     if _file(comp) is None or not on_record(design):
         return 'own', '', '', ''        # never saved: no record yet
     data = _data(comp, design)
@@ -80,6 +89,72 @@ def look(comp, design, send=_send):
         return 'wait', '', '', ''
     state, name, number = _state(send(ASK, {'modelId': model_id})['model'])
     return state, model_id, name, number
+
+
+def of_other_files(parts, inside, design, send=None):
+    """{part id: the name of the file} of the parts whose number is another file's (ADR-344): typed by hand in Fusion, which says nothing
+    and shows the other file's description from then on. parts: {part id: component} to look at. inside: every component in this
+    file; one that shares with another part of the same file is not meant here. {} when Fusion's cloud does not say: `ready` asks again
+    before anything is written."""
+    if not parts or _file(design.rootComponent) is None or not on_record(design):
+        return {}
+    try:
+        ours = {_model(c, design) for c in inside}
+        return {part: _state(record)[1] for part, record in _records(parts, design, send).items()
+                if _state(record)[0] in ('copy', 'split') and record['component']['primaryModel']['id'] not in ours}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _model(comp, design):
+    data = _data(comp, design)
+    return data.mfgdmModelId if data is not None else ''
+
+
+def _records(parts, design, send=None):
+    """{part id: the cloud's record} of the parts that have one, MANY in one question. parts: {part id: component}."""
+    asked, out = [(part, _model(comp, design)) for part, comp in parts.items()], {}
+    asked = [(part, model_id) for part, model_id in asked if model_id]
+    for at in range(0, len(asked), MANY):
+        some = {'m%d' % i: pair for i, pair in enumerate(asked[at:at + MANY])}
+        answer = (send or _send)('query(%s) { %s }' % (', '.join('$%s: ID!' % k for k in some), ' '.join(MODEL % (k, k) for k in some)),
+                                 {k: model_id for k, (_part, model_id) in some.items()})
+        out.update({part: answer[key] for key, (part, _model_id) in some.items() if answer.get(key)})
+    return out
+
+
+def words(parts, design, send=None):
+    """{part id: [part number, description]} as Fusion shows them, in one question: 63 parts took 1.1 s, field by field 49 s, with no
+    difference, also right after one was typed, and for parts without a number, which have a time stamp (work Fusion 2026-12-26). Left out,
+    and so read from Fusion: a part with no entry yet (a linked one for some seconds after opening, all of them after a first save), and
+    everything when the cloud does not say. Names are never taken from here: the cloud keeps the old one until the file is saved."""
+    if _file(design.rootComponent) is None or not on_record(design):
+        return {}
+    try:
+        text = {part: [((record['component'].get(k) or {}).get('value') or '') for k in ('partNumber', 'description')]
+                for part, record in _records(parts, design, send).items()}
+        return {part: both for part, both in text.items() if both[0]}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def describe(comp, design, text, send=None):
+    """Write the description of a part that got its own number in this session, by Fusion's cloud and into that very record. Fusion's own
+    `description` still goes to the record the part had before, so into the other file, until Fusion had about a second to itself; waiting
+    by the clock does not help, and the part shows its new number all the while (work Fusion 2026-12-26). True: written. False: the
+    cloud did not take it, so nothing was written. None: no such part, Fusion can write it itself."""
+    send = send or _send
+    try:
+        model_id = _model(comp, design) if on_record(design) else ''
+        if not model_id or model_id not in _given:
+            return None
+        model = send(ASK, {'modelId': model_id})['model']
+        if _state(model)[0] not in ('own', 'first'):
+            return False
+        kept = send(TEXT, {'input': {'componentId': model['component']['id'], 'description': text}})['updateComponentDescription']
+        return ((kept.get('description') or {}).get('value') or '') == text
+    except Exception:  # noqa: BLE001 - not written is better than written into another file
+        return False
 
 
 def _used(send, hub, number):
@@ -101,13 +176,21 @@ def in_use(number, send=None, hub=None):
         return ''
 
 
-def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None, given=None):
+def _shown(comp):
+    try:
+        return comp.partNumber
+    except Exception:  # noqa: BLE001 - Fusion has none to show
+        return ''
+
+
+def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None, given=None, only_ask=False):
     """'' when the component's record is its own, so a write stays in this file; else why nothing may be written. number: the
     part number it is about to get. A component that shares its record takes that number first, which gives it a record of
     its own; the answer is then WAIT, and the caller asks again. With no number to give, or one that is in use, nothing is
-    written. keeps: the states ('first', 'copy') in which the part may be changed under the number it shares, because the
+    written. keeps: the states ('first', 'copy', 'split') in which the part may be changed under the number it shares, because the
     number is its own: others were copied from it, or it was split off an assembly. had(): True when the number is on this part or on another one in the same file already. given(): called
     once the component got the number."""
+    # only_ask: nothing is given or written, so '' says only that nothing stands against it now
     send, hub = send or _send, hub or _hub
     try:
         state, model_id, name, has = look(comp, design, send)
@@ -116,7 +199,9 @@ def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None, give
         if state in keeps and number == has:
             return ''
         if state == 'own':
-            used = '' if not model_id or number in ('', has) or (had is not None and had()) else _used(send, hub, number)
+            used = '' if not model_id or number in ('', has, _shown(comp)) else _used(send, hub, number)
+            if used and had is not None and had():      # asked last: it reads every part of the file, one cloud question each
+                return ''
             return used and 'The number %s is in use already %s. %s' % (number, used, OWN_FIRST)
         shares = 'It shares its part number with %s, so a change here would change that file too.' % (
             'a file that was copied from it' if state == 'first' else 'the file "%s"' % name if name else 'another file')
@@ -125,6 +210,8 @@ def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None, give
         used = _used(send, hub, number)
         if used:
             return '%s The number %s is in use already %s. %s' % (shares, number, used, OWN_FIRST)
+        if only_ask:
+            return ''
         send(GIVE, {'input': {'modelId': model_id, 'partNumber': number, 'isConfigurationRuleIgnored': True}})
         if look(comp, design, send)[0] != 'own':
             return '%s Fusion did not give it the number %s.' % (shares, number)

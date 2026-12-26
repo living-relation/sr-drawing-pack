@@ -46,7 +46,7 @@ def test_add_remove_reorder_sheets_and_size():
 
 def test_title_fields_bind_across_sheets():
     doc, _info = _go(None, 'add_sheet', id='s1')
-    doc, _info = _go(doc, 'add_sheet', id='s2', scale='AS SHOWN')
+    doc, _info = _go(doc, 'add_sheet', id='s2', scale='2:1')
     before = json.dumps(doc)
     doc, _info = _go(doc, 'set_title', field='project', value='ALPHA')
     doc, _info = _go(doc, 'set_title', field='title', value='BRACKET')
@@ -57,7 +57,7 @@ def test_title_fields_bind_across_sheets():
     assert a['project'] == b['project'] == 'ALPHA'
     assert a['title'] == b['title'] == 'BRACKET'
     assert a['sheet'] == '1 OF 2' and b['sheet'] == '2 OF 2'
-    assert a['scale'] == '1:2' and b['scale'] == 'AS SHOWN'
+    assert a['scale'] == '1:2' and b['scale'] == '2:1'
     assert a['size'] == 'B' and a['size_label'] == 'B (11x17)'
     doc, _info = _go(doc, 'reorder_sheets', order=['s2', 's1'])
     assert execute(doc, 'title_block', {'sheet': 's1'})['result']['sheet'] == '2 OF 2'
@@ -135,7 +135,7 @@ def test_bom_splits_across_sheets_and_balloons_follow_renumber():
         doc, 'place_bom', id='bom2', sheet='s2', x1=400, ytop=220,
         max_height=80, text_h=h)
     assert placed['segment']['continued'] is True
-    assert placed['segment']['rows'] == ['k3', 'k4', 'k5']
+    assert placed['segment']['rows'] == ['k2', 'k3', 'k4', 'k5']      # the first piece says where the list goes on: one row less (ADR-346)
     assert placed['overflow'] == []
     doc, _info = _go(doc, 'place_balloon', id='bal', sheet='s1', bom_key='k2', x=10, y=10, ax=20, ay=20)
     marks = execute(doc, 'sheet_marks', {'sheet': 's1'})['result']

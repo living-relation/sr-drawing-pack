@@ -143,15 +143,15 @@ Help text goes in a tooltip, not a paragraph.
 - **From vault** (ADR-112, ADR-303): pick a part and open its drawing here, its model in Fusion (`SRDrawing/vault_open.py`), or
   both. Checked out to you in sparkCAD first: the `.srdrawing` and STEP come down into `vault-work/<part number>` in the
   settings folder, to change; Save to vault sends only what changed. Anything else opens view only from a temporary folder: the
-  mark is in the drawing itself, so no copy of it ever goes to the vault. Command `open_from_vault` (`what`, `which`).
+  mark is in the drawing itself, so no copy of it ever goes to the vault. Which version opens is sparkCAD's answer (ADR-338). Command `open_from_vault` (`what`).
 - Explode states to sparkCAD (ADR-136): when the drawing has named explode states planned on this model, Save to
   vault also sends `<name>.explode.glb` (the 3D copy they were made on) and `<name>.explode-states.json`; sparkCAD's
   3D viewer lists the states in its explode picker. States made on an older model are not sent; the message says so.
 - No DXF (ADR-127, Daniel 2026-12-12): the machines run on the DXF Fusion exports itself. SR Drawing has
-  Fusion write it with the STEP, and the unsliced 3MF of a printed part too (ADR-311); nobody attaches one.
+  Fusion write it with the STEP (ADR-311); nobody attaches one, and no 3MF is made (ADR-335).
 - One universal Part (ADR-166): how it is made is the PROCESS note, edited on the Sheet tab or in Save to vault, with a
-  suggestion from the model to accept (command `set_process`). **Pick steps…** ticks more than one, each kept on its own (ADR-314). Save to vault shows the shop file the steps ask
-  for: made with this save, or not needed (`set_shop_files`, ADR-311). A type list shows only when sparkCAD offers more than one
+  suggestion from the model to accept (command `set_process`). **Pick steps…** ticks more than one, each kept on its own (ADR-314). Save to vault shows the cut file that
+  goes along, or that the part is made from the STEP: the steps decide alone (ADR-335). A type list shows only when sparkCAD offers more than one
   type for the item (`set_part_type`); the last list read is kept in `sparkcad-part-types.json` for offline use.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
 - Tolerance (ADR-146): select a dimension; its Tolerance box sets General, Basic, Bilateral, Limit, Symmetric,
