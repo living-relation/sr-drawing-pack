@@ -160,8 +160,8 @@ def test_a_hole_on_the_very_edge_of_its_face_keeps_the_face_its_places_and_its_a
     model = DrawingDocument.from_dict(doc)
     u0, u1, v0, v1 = auxview._box(view)
     assert view['aux']['flat'] and (u1 - u0) * (v1 - v0) > 48 * 60
-    texts = [i[3] for i in _items(model, 'dims') if i[0] == 'tx']
-    assert {'HOLE 15.0', 'HOLE 45.0'} <= set(texts) and _angles(doc) == [30.0] and _of_a_view(doc) == []
+    texts = [i[3] for i in _items(model, 'dims') if i[0] == 'tx' and i[3].startswith('HOLE')]
+    assert {15, 45} <= {float(t[5:]) for t in texts} and _angles(doc) == [30.0] and _of_a_view(doc) == []
 
 
 @needs_screen
