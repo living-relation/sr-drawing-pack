@@ -37,21 +37,22 @@ def _plate(path, hole_x, stamp='1', length=100):
 class Side(tdj.Side):
     """One saved Fusion design, a single part."""
 
-    def __init__(self, tmp, hole_x=30, stamp='1', number='PRT-0001', name='Plate', client=None, design='urn:plate'):
+    def __init__(self, tmp, hole_x=30, stamp='1', number='PRT-0001', name='Plate', client=None, design='urn:plate', description=None, metal='Steel'):
         tdj.Side.__init__(self, tmp, client=client)
         self.hole_x, self.stamp, self.number, self.name, self.design = hole_x, stamp, number, name, design
+        self.description, self.metal = name.upper() if description is None else description, metal
         self.reader = self
 
     def list_step(self, out_dir):
         with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as f:
             json.dump({'document': ('%s %s' % (self.number, self.name)).strip(), 'design_id': self.design,
-                       'length_units': 'mm', 'bodies': [{'key': 'a', 'name': self.name}],
+                       'length_units': 'mm', 'bodies': [{'key': 'a', 'name': self.name, 'comp': 'r'}],
                        'placements': [{'key': 'a', 'occ': ''}]}, f)
         return {'seconds': 0.1}
 
     def records(self):
         return [dict(id='r', name=('%s %s' % (self.number, self.name.upper())).strip(), part_number=self.number,
-                     description=self.name.upper(), material='Steel', material_soft=False, is_root=True,
+                     description=self.description, material=self.metal, material_soft=False, is_root=True,
                      has_children=False, source_override='', kind_override='')]
 
     def export_step(self, path):
@@ -90,7 +91,10 @@ def _editor(result, work):
     from drawing_editor.session import Session
     opened = docio.open_file(result['drawing'])
     data = flow.load_work(work)
-    return Session(opened['document'], path=result['drawing'], step=data['step'], source=opened['source'], work=data)
+    ses = Session(opened['document'], path=result['drawing'], step=data['step'], source=opened['source'], work=data)
+    if ses.doc['properties'].get('process_confirmed') is False:
+        ses.command('set_process', {'text': 'CNC MILLED', 'confirm': True})       # the first drawing's question (ADR-301)
+    return ses
 
 
 def _note(ses, text='KEEP ME'):
@@ -127,7 +131,7 @@ def test_the_second_click_opens_the_same_drawing_and_update_views_brings_the_new
     ses = _editor(second, work2)
     assert 'KEEP ME' in _texts(ses.doc)
     assert ses.model_changed() and _hole_x(ses) == 30.0           # asked, not done behind the engineer's back
-    with pytest.raises(ValueError, match='Update views'):
+    with pytest.raises(ValueError, match='Rebuild'):
         ses.command('save_to_vault', {})
     ses.command('update_views')
     assert not ses.model_changed() and _hole_x(ses) == 60.0 and 'KEEP ME' in _texts(ses.doc)
@@ -184,13 +188,14 @@ def test_a_draft_is_found_again_after_it_got_its_number_and_a_new_name(tmp_path)
     assert _click(tmp_path, 'three', number='PRT-0001')[0]['drawing'] == saved['path']
 
 
-def test_a_title_the_engineer_typed_stays(tmp_path):
+def test_the_title_is_always_the_models(tmp_path):
+    """ADR-319: a title an older version let the engineer type goes back to the model's description."""
     first, work = _click(tmp_path, 'one')
     ses = _editor(first, work)
     ses.doc['properties']['title'] = 'MY OWN WORDS'
     ses.command('save')
     second, work2 = _click(tmp_path, 'two', name='Other')
-    assert _editor(second, work2).doc['properties']['title'] == 'MY OWN WORDS'
+    assert _editor(second, work2).doc['properties']['title'] == 'OTHER'
 
 
 def test_another_design_and_an_unsaved_one_get_their_own_drawing(tmp_path):
@@ -295,7 +300,7 @@ def test_open_from_vault_beside_the_open_design_uses_that_model(tmp_path, monkey
     monkeypatch.setattr(ses, '_start_model', lambda: None)
     ses.command('open_from_vault', {'part_number': 'PRT-0001'})
     assert ses.step == flow.load_work(work2)['step'] and ses.model_changed()
-    with pytest.raises(ValueError, match='Update views'):
+    with pytest.raises(ValueError, match='Rebuild'):
         ses.command('save_to_vault', {})
 
 
@@ -306,7 +311,7 @@ def test_a_drawing_of_another_design_never_goes_out_with_this_model(tmp_path, mo
     monkeypatch.setattr(ses, '_start_model', lambda: None)
     ses.command('open', {'path': other['drawing']})
     assert ses.step is None and ses.vault_panel() is None
-    with pytest.raises(ValueError, match='click SR Drawing'):
+    with pytest.raises(ValueError, match='click Rebuild'):
         ses.command('save_to_vault', {})
     ses.command('open', {'path': first['drawing']})
     assert ses.step == flow.load_work(work)['step']

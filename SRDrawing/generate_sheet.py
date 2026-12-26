@@ -32,8 +32,8 @@ def editor_script():
     return path if os.path.isfile(path) else None
 
 
-def component_rows(occurrences, records=()):
-    """One record per component. qty is how many times that part is placed, hidden ones and all: hiding a part in
+def component_rows(occurrences, records=(), by_file=True):
+    """One record per part or sub-assembly that sits in the design. qty is how many times that part is placed, hidden ones and all: hiding a part in
     Fusion never changes the BOM (SPEC, ADR-172), and a part of several bodies counts once, unless they
     are equal screws or the like (fusion_read.pieces).
 
@@ -42,14 +42,16 @@ def component_rows(occurrences, records=()):
     A placement with no description is skipped. Two components can carry one description (every screw of a kind does), so
     they are counted by Fusion's own id for each, 'comp'; which of them are one part is decided by the number
     (sheet2d.callouts, ADR-292). A read from before that has the description only. A bought part made of several components is one row, counted once for each time
-    the whole is placed; 'names' says which components it is (ADR-291).
+    the whole is placed; 'names' says which components it is (ADR-291). So is a sub-assembly that is its own file, with 'sub'
+    and in 'inside' the parts in it (ADR-317). by_file=False: every part of it a row instead, as drawings from before list them.
     """
+    from srdp_lifecycle.bom_list import one_row
     counts = {}
     order = []
     units, whole = {}, set()
     for r in records or ():
-        if r.get('holds'):
-            units[r.get('id')] = units[r.get('fusion_name') or r.get('name')] = r['holds']
+        if one_row(r) and (by_file or r.get('holds')):
+            units[r.get('id')] = units[r.get('fusion_name') or r.get('name')] = r.get('holds')
     parts = occurrences.get('parts')        # every placed part; a read from before ADR-172 has the visible bodies only
     if parts is not None:
         parts = parts + [p for p in occurrences.get('placements') or [] if not p.get('occ')][:1]    # bodies in the design itself
@@ -58,11 +60,12 @@ def component_rows(occurrences, records=()):
         path = path_steps(item.get('occ'))
         ids, boxes = item.get('ids') or [], item.get('boxes') or []
         at = next((i for i, step in enumerate(path) if (ids[i] if i < len(ids) else component_name(step)) in units), None)
+        inner, again = None, False
         if at is not None:
-            if tuple(path[:at + 1]) in whole:
-                continue
+            inner = {'names': [component_name(step) for step in path[at + 1:]], 'part': (ids or path)[-1]}
+            again = tuple(path[:at + 1]) in whole
             whole.add(tuple(path[:at + 1]))
-            item, ids, boxes = {'occ': path[at]}, ids[:at + 1], boxes[:at + 1]
+            item, ids = {'occ': path[at]}, ids[:at + 1]
         body = bodies.get(item.get('key')) or {}
         name = (component_name(item.get('occ') or '') or body.get('name') or '').strip()
         if not name:
@@ -74,17 +77,27 @@ def component_rows(occurrences, records=()):
             counts[key] = {'component_name': name, 'description': name, 'part_number': '', 'qty': 0}
             if comp:
                 counts[key]['comp'] = comp
-            if at is not None:
-                counts[key]['names'] = [name] + units.get(comp, units.get(name) or [])
-        counts[key]['qty'] += item.get('pieces') or 1
+            if inner:
+                holds = units.get(comp, units.get(name))
+                counts[key]['names'] = [name] + list(holds or [])
+                if holds is None:
+                    counts[key].update(sub=True, inside=[])
+        if inner:
+            names, inside = counts[key]['names'], counts[key].get('inside')
+            names += [n for n in dict.fromkeys(inner['names']) if n and n not in names]
+            if inside is not None and inner['part'] not in inside:
+                inside.append(inner['part'])
+        if not again:
+            counts[key]['qty'] += item.get('pieces') or 1
         if boxes and boxes[-1]:
             counts[key].setdefault('boxes', []).append(boxes[-1])
     return [counts[key] for key in order]
 
 
 def tipped(rows, tips):
-    """The rows with the leader tip found for each: on any of its components, where a row has several."""
-    found = [(row, next((tips[n] for n in _seen_as(row) if n in tips), None)) for row in rows]
+    """The rows with the leader tip found for each: on the component that shows most, where a row has several."""
+    seen = [(row, set(_seen_as(row))) for row in rows]
+    found = [(row, next((tip for n, tip in tips.items() if n in names), None)) for row, names in seen]
     return [dict(row, at=at) if at else row for row, at in found]
 
 
@@ -101,6 +114,7 @@ def with_part_numbers(rows, out_dir):
     records (taken from Fusion after the automatic numbering), matched by Fusion's id for the component (by its name in
     a read without ids, and then only when one component has it), by the N4 rule (part_numbers.bom_cells). A name like "FH-201_Flange_revA" gives the number and description where Fusion's
     fields are blank (part_numbers.with_name_fields), with or without that file."""
+    from srdp_lifecycle.bom_list import material_with
     from srdp_lifecycle.flow import load_work
     from srdp_lifecycle.hardware import read_name
     from srdp_lifecycle.part_numbers import bom_cells, with_name_fields
@@ -123,14 +137,17 @@ def with_part_numbers(rows, out_dir):
             cells = bom_cells(rec)
             row = dict(row, part_number=cells['pn'], description=cells['desc'] or row['description'],
                        mfr_pn=cells['mfr'], material=cells['mat'])
-            if rec.get('material_soft') and not cells['mat']:
+            if row.get('sub'):
+                inner = {i: bom_cells(by_id[i])['mat'] if i in by_id else '' for i in row.get('inside') or []}
+                row['material'] = material_with(rec, cells['mat'], inner)
+            elif rec.get('material_soft') and not cells['mat']:
                 row['mat_default'] = (rec.get('material') or '').strip()     # a weldment's cut list may use it (ADR-161)
         out.append(row)
     return out
 
 
-def model_bom_rows(out_dir, occurrences=None):
-    """The model's BOM component rows for the read folder: one per placed part, filled by the N4 rule. The one
+def model_bom_rows(out_dir, occurrences=None, by_file=True):
+    """The model's BOM component rows for the read folder: one per part or sub-assembly file in the design, filled by the N4 rule. The one
     source of BOM cells, for a new drawing and for refreshing an opened one (ADR-134). [] without a read."""
     if occurrences is None:
         path = os.path.join(out_dir, 'occurrences.json')
@@ -139,7 +156,7 @@ def model_bom_rows(out_dir, occurrences=None):
         with open(path, encoding='utf-8') as handle:
             occurrences = json.load(handle)
     from srdp_lifecycle.flow import load_work
-    return with_part_numbers(component_rows(occurrences, (load_work(out_dir) or {}).get('records')), out_dir)
+    return with_part_numbers(component_rows(occurrences, (load_work(out_dir) or {}).get('records'), by_file), out_dir)
 
 
 def description_of(name, number=''):
@@ -152,6 +169,16 @@ def description_of(name, number=''):
     if parsed and parsed['desc']:
         return parsed['desc']
     return name
+
+
+def model_description(out_dir, document):
+    """The title-block description: the design's own Description property, the one the hand-over record and the BOM give (ADR-296).
+    A blank one stops Save to vault; until then the file name shows. document: the design's name in Fusion."""
+    from srdp_lifecycle.flow import load_work
+    from srdp_lifecycle.part_numbers import WRITER_TEXT_RE
+    root = (((load_work(out_dir) or {}).get('records') or [{}])[0]) or {}
+    typed = '' if root.get('description_from_name') else ' '.join((root.get('description') or '').split())
+    return typed if typed and not WRITER_TEXT_RE.match(typed) else description_of(document, drawing_number(out_dir))
 
 
 def source_file_name(name):
@@ -184,7 +211,7 @@ def build_drawing(out_dir, wait=None):
     with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
         occurrences = json.load(handle)
     number = drawing_number(out_dir)
-    title = description_of(occurrences.get('document'), number)
+    title = model_description(out_dir, occurrences.get('document'))
     source = source_file_name(occurrences.get('file') or occurrences.get('document'))
     step = view_step(out_dir)
     rows = model_bom_rows(out_dir, occurrences)
@@ -230,6 +257,9 @@ def build_drawing(out_dir, wait=None):
         if holes:
             from sheet2d.tapsymbol import mark_open
             mark_open(doc['properties'], holes())       # which end a thread starts from, and what stands in front (ADR-245)
+    studs = (occurrences.get('tapped') or {}).get('studs')
+    if part and studs is not None:
+        doc.setdefault('properties', {})['studs'] = studs       # none read is not the same as none there (ADR-319)
     if part and occurrences.get('typed_sizes'):
         from sheet2d.units import typed_rows
         doc.setdefault('properties', {})['typed_sizes'] = typed_rows(occurrences['typed_sizes'])     # ADR-295
@@ -245,23 +275,27 @@ def build_drawing(out_dir, wait=None):
             # How the part is made is a note the engineer edits (ADR-166); a sheet metal part has its own notes. It
             # goes on before the dimensions, so they keep clear of it.
             from srdp_lifecycle import processnote
-            found = processnote.suggest(((load_work(out_dir) or {}).get('records') or [None])[0])
-            if found:
-                doc = execute(doc, 'set_process', {'text': found['text']})['document']
-            # the engineer confirms how the part is made before its first drawing counts: the editor asks (ADR-221)
-            doc.setdefault('properties', {})['process_confirmed'] = False
+            said = processnote.chosen(((load_work(out_dir) or {}).get('records') or [None])[0])
+            if said:
+                doc = execute(doc, 'set_process', {'text': said, 'confirm': True})['document']
+            else:
+                # nothing prints and no process tolerance is used until the engineer says: the editor asks (ADR-221, ADR-301)
+                doc.setdefault('properties', {})['process_confirmed'] = False
     elif rows:
         doc = execute(doc, 'bom_from_components', {
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'above_title', 'continue_sheets': True,
             'max_height': list_height,
         })['document']
+        doc.setdefault('properties', {})['bom_by_file'] = True      # ADR-317
     if wait:
         wait.say(waitpage.BALLOONS)
     if step:
         # dimensions before balloons: a dimension has two places, a balloon many, so balloons move round them. A part's
         # Dimensions sheet comes first: an overall size its ordinates give is not repeated on sheet 1 (ADR-221).
         if part:
-            doc = place_part_dimensions(doc, step, bool(occurrences.get('sheet_metal')))
+            if occurrences.get('sheet_metal'):      # its flat pattern sheet gives the holes, so it is there first (ADR-304)
+                doc = place_sheet_metal(doc, occurrences['sheet_metal'], step)
+            doc = place_part_dimensions(doc, step)
         doc = place_overall_dims(doc, part)
     if rows and not part:
         tips = balloon_tips(doc, step) if step else {}
@@ -275,12 +309,10 @@ def build_drawing(out_dir, wait=None):
         if step:
             from drawing_editor.first_explode import WANTED
             doc.setdefault('properties', {})[WANTED] = True      # the editor adds it (ADR-201)
-    doc = follow_titles(doc, model_titles(out_dir))
+    doc = follow_titles(doc, model_titles(out_dir), design_id(out_dir))
     doc = sign_drawn(doc)
-    if part and occurrences.get('sheet_metal'):
-        doc = place_sheet_metal(doc, occurrences['sheet_metal'], step)
-        if step and not any(sh['id'] == 'flat' for sh in doc['sheets']):
-            doc = place_part_dimensions(doc, step)      # no flat pattern to size the holes of a slanted flange
+    if part and occurrences.get('sheet_metal') and not step:
+        doc = place_sheet_metal(doc, occurrences['sheet_metal'])
     if occurrences.get('tapped_error'):
         note_problem(out_dir, 'The threads of tapped holes could not be read from Fusion (%s): check every hole callout.'
                      % occurrences['tapped_error'])
@@ -351,9 +383,11 @@ def _occupied(drawing, sheet):
     return occupied, (m, m, width - m, height - m)
 
 
-def place_overall_dims(doc, part):
+def place_overall_dims(doc, part, again=()):
     """Overall dimensions on the first sheet: a part's in full, an assembly's as reference sizes in parentheses
-    (ADR-121, `sheet2d.autodims.overall_dims`), each on a side that is clear of everything already there."""
+    (ADR-121, `sheet2d.autodims.overall_dims`), each on a side that is clear of everything already there.
+    again: ids of those that are there and only take the side that is clear now; what they say stays. A size has two sides and a
+    balloon many places, so the program's own balloons give way."""
     from sheet2d.autodims import overall_dims
     from sheet2d.layoutcheck import element_box
     from sheet2d.model import DrawingDocument
@@ -361,22 +395,26 @@ def place_overall_dims(doc, part):
     sheet = drawing.sheets[0]
     occupied, bounds = _occupied(drawing, sheet)
     # the two dimensioned views themselves do not block their own dimensions
-    own = [element_box(drawing, el) for el in sheet.get('elements') or [] if el.get('id') in ('v_front', 'v_right')]
+    own = [element_box(drawing, el) for el in sheet.get('elements') or [] if el.get('id') in ('v_front', 'v_right') + tuple(again)
+           or again and el.get('type') == 'balloon' and el.get('auto') and not el.get('by_hand')]
     blocked = [r for r in occupied if r not in own]
     from sheet2d.partdims import overall_given
     given = overall_given(drawing) if part else set()
     for args in overall_dims(drawing, sheet, reference=not part, blocked=blocked, bounds=bounds):
         if args.get('id') in given:
             continue        # the Dimensions sheet's far ordinate line is this size: one method per drawing (ADR-221)
+        if again:
+            if args['id'] not in again:
+                continue
+            args = {k: args[k] for k in ('id', 'x1', 'y1', 'x2', 'y2', 'orient', 'offset', 'view', 'exact')}
         doc = execute(doc, 'place_dimension', dict(args, sheet='s1'))['document']
     return doc
 
 
-def place_part_dimensions(doc, step, flat=False):
-    """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-160).
-    flat: a flat pattern sheet follows (`place_sheet_metal`)."""
+def place_part_dimensions(doc, step):
+    """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-160)."""
     try:
-        return execute(doc, 'part_dimensions', {'step': step, 'overall': True, 'flat': flat})['document']
+        return execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
     except ImportError:     # no hole finder without OCP: the drawing keeps its views and overall dimensions
         return doc
 
@@ -498,7 +536,7 @@ def model_titles(out_dir):
         occurrences = json.load(handle)
     from srdp_lifecycle.flow import load_work
     number = drawing_number(out_dir)
-    out = {'pn': number, 'title': description_of(occurrences.get('document'), number).upper(),
+    out = {'pn': number, 'title': model_description(out_dir, occurrences.get('document')).upper(),
            'source': source_file_name(occurrences.get('file') or occurrences.get('document'))}
     rows = model_bom_rows(out_dir, occurrences)
     if is_part_drawing(rows, (load_work(out_dir) or {}).get('records')):
@@ -506,18 +544,19 @@ def model_titles(out_dir):
     return out
 
 
-def follow_titles(doc, titles):
-    """Title fields that still say what the model said last time follow the model (ADR-173); a field the engineer typed
-    over stays. Returns the drawing (the same one when nothing changed)."""
-    props = doc.get('properties') or {}
-    before = props.get('from_model') or {}
+def follow_titles(doc, titles, design='', units=None):
+    """The title fields, the units and the Fusion file a drawing belongs to always say what the model says (ADR-173, ADR-319).
+    Returns the drawing (the same one when nothing changed)."""
     out = doc
     for field, value in titles.items():
-        now = props.get(field) or ''
-        if value and value != now and (not now or now == before.get(field) or field in ('pn', 'source')):
+        if value != ((out.get('properties') or {}).get(field) or '') and (value or field == 'material'):
             out = execute(out, 'set_title', {'field': field, 'value': value})['document']
-    if before != titles:
-        out = dict(out, properties=dict(out['properties'], from_model=dict(titles)))
+    if units:
+        said = execute(out, 'set_drawing_units', {'units': units, 'source': 'fusion'})['document']
+        if any(said['properties'].get(k) != out['properties'].get(k) for k in ('units', 'units_from')):
+            out = said
+    if design and (out.get('properties') or {}).get('design') != design:
+        out = dict(out, properties=dict(out['properties'], design=design))
     return out
 
 
@@ -630,7 +669,7 @@ def waiting_titles(out_dir):
     with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
         name = json.load(handle).get('document')
     number = drawing_number(out_dir)
-    return number, description_of(name, number).upper()
+    return number, model_description(out_dir, name).upper()
 
 
 def generate(out_dir, open_editor=False, popen=None, wait=None):

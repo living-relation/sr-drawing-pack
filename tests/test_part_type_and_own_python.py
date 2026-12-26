@@ -1,5 +1,4 @@
-"""ADR-166. One universal Part type; Save to vault asks whether the shop files are attached, coming later or not
-needed, and the drawing file keeps the answer. G8a: SR Drawing sets up its own Python with OCP per Windows user the first time it is needed;
+"""ADR-166. One universal Part type (its shop file: test_shop_files.py). G8a: SR Drawing sets up its own Python with OCP per Windows user the first time it is needed;
 SRDRAWING_PYTHON is an optional override; while neither is there the AP242 copy is left out and the reason given."""
 import json
 import os
@@ -11,7 +10,7 @@ import runtime_python as rt
 from fake_vault import FakeVault  # noqa: E402
 
 
-# ---- the part type and the shop files question (ADR-166; sparkCAD's list, ADR-109) ----
+# ---- the part type (ADR-166; sparkCAD's list, ADR-109) ----
 
 @pytest.fixture(autouse=True)
 def _own_settings(monkeypatch, tmp_path):
@@ -74,19 +73,6 @@ def test_the_kind_gives_the_part_type_until_one_is_picked(monkeypatch):
     assert _session(monkeypatch, kind='ASY').scene()['vault']['ticked'] == ['drawing_pdf', 'parts_list']
 
 
-def test_the_drawing_file_keeps_the_shop_files_answer(monkeypatch, tmp_path):
-    from drawing_editor import docio
-    ses = _session(monkeypatch)
-    assert ses.scene()['vault']['shop_files']['answer'] == ''            # never answered for the engineer
-    ses.command('set_shop_files', {'answer': 'later'})
-    path = ses.command('save', {'path': str(tmp_path / 'DRAFT-PLATE.srdrawing')})['path']
-    again = _session(monkeypatch, doc=docio.open_file(path)['document'])
-    assert again.scene()['vault']['shop_files']['answer'] == 'later'
-    with pytest.raises(ValueError, match='Attached, Coming later, Not needed'):
-        again.command('set_shop_files', {'answer': 'maybe'})
-    assert _session(monkeypatch, kind='ASY').scene()['vault']['shop_files'] is None
-
-
 @pytest.mark.parametrize('pick', ['plate', 'laser', 'print_mjf', 'other'])
 def test_an_older_drawing_with_a_process_pick_is_a_part_now(monkeypatch, pick):
     from sheet2d.sample import build_sample
@@ -114,30 +100,6 @@ def test_the_list_comes_from_sparkcad_once_signed_in_and_is_kept_offline(monkeyp
     assert later.scene()['vault']['part_type'] == 'waterjet'
 
 
-def test_save_to_vault_sends_the_answer_and_one_shop_file_of_a_kind_and_never_makes_a_dxf(monkeypatch, tmp_path):
-    from drawing_editor import exports
-    from srdp_lifecycle import flow
-    ses = _session(monkeypatch)
-    ses.path = str(tmp_path / 'p.srdrawing')
-    sent = []
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: {'path': path})
-    monkeypatch.setattr(flow, 'save_to_vault',
-                        lambda *a, **k: sent.append((k['part_type'], k['shop_files'], sorted(a[1]), sorted(a[2]), a[3])) or
-                        {'folder': 'f', 'message': 'ok', 'upload': None})
-    monkeypatch.setattr(type(ses), '_vault', lambda self, a: None)
-    ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
-    made = ['drawing_pdf', 'drawing_source']
-    assert sent[-1] == ('part', None, made, made, {})
-    ses.command('set_shop_files', {'answer': 'attached'})
-    ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'shop_files': ['a.dxf', 'op1.nc', 'op3.mpf']})
-    assert sent[-1] == ('part', 'attached', made, ['drawing_pdf', 'drawing_source', 'dxf', 'nc', 'shop_file'],
-                        {'dxf': ['a.dxf'], 'nc': ['op1.nc'], 'shop_file': ['op3.mpf']})
-    for two, names in ((['op1.nc', 'op2.tap'], 'op1.nc, op2.tap'), (['setup.pdf'], 'setup.pdf cannot be a shop file')):
-        with pytest.raises(ValueError, match=names):         # one file of a kind (ADR-261)
-            ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'shop_files': two})
-    assert len(sent) == 2 and ses.scene()['vault']['shop_files']['one_each']['kinds']['.tap'] == 'CNC program'
-
-
 def test_an_assembly_sends_its_parts_list_made_from_the_drawing_bom(monkeypatch, tmp_path):
     """Assemblies tick Parts list by default; Save to vault refused 'parts_list: no file' because nothing made it
     (12-14 and 12-17 walk-throughs). The editor now writes the drawing's own BOM rows as a CSV."""
@@ -148,7 +110,7 @@ def test_an_assembly_sends_its_parts_list_made_from_the_drawing_bom(monkeypatch,
     assert ses.doc.get('bom'), 'the sample drawing has a BOM'
     ses.path = str(tmp_path / 'ASY-0001.srdrawing')
     sent = {}
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: {'path': path})
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, info=None: {'path': path})
     monkeypatch.setattr(flow, 'save_to_vault',
                         lambda *a, **k: sent.update(files=dict(a[1]), wanted=list(a[2])) or
                         {'folder': 'f', 'message': 'ok', 'upload': None})
@@ -181,7 +143,7 @@ def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keep
     ses.path = str(tmp_path / 'p.srdrawing')
     ses.doc['draft'] = 1
     seen = {'pdf': []}
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: seen['pdf'].append(doc.get('draft')) or {'path': path})
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, info=None: seen['pdf'].append(doc.get('draft')) or {'path': path})
     monkeypatch.setattr(flow, 'save_to_vault',
                         lambda *a, **k: seen.update(map=k.get('stamp_map')) or
                         {'folder': 'f', 'message': 'ok', 'upload': None})
@@ -193,7 +155,7 @@ def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keep
     assert ses.doc['draft'] == 1                      # the drawing itself still says draft
     # a plain Export PDF keeps the mark
     got = []
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: got.append(doc.get('draft')) or {'path': path})
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, info=None: got.append(doc.get('draft')) or {'path': path})
     ses.command('export_pdf', {'path': str(tmp_path / 'x.pdf')})
     assert got == [1]
 
@@ -205,7 +167,7 @@ def test_the_editor_export_pdf_is_always_a_draft_check_print_even_with_no_draft_
     ses = _session(monkeypatch)
     ses.doc['draft'] = None
     got = []
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: got.append(doc.get('draft')) or {'path': path})
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path, info=None: got.append(doc.get('draft')) or {'path': path})
     ses.command('export_pdf', {'path': str(tmp_path / 'x.pdf')})
     assert got == [1]
     assert ses.doc['draft'] is None

@@ -8,16 +8,59 @@ File names (ADR-090): the Fusion model is the working copy everything is made fr
 `<part number> <description>`, the number our own (vault KIND-####, or a legacy prefix such as FH-201, with a
 warning), and no name may carry a revision, version, copy word or date. Name problems marked 'block' stop Save to
 vault until the name is fixed in Fusion; 'warn' is advice (description order, legacy number).
+
+File name, part number and description are three separate properties (Daniel 2026-12-24, ADR-296): a description that is
+only in the file name leaves the Description property blank, and that stops Save to vault too.
 """
 import re
 
 from . import hardware
 from .materials import missing
-from .part_numbers import bom_cells, classify, default_kind, is_hardware_name, is_vault_number, parse_name, revision_words
+from .part_numbers import (PLACEHOLDER_RE, REV_WORD_RE, VERSION_RE, bom_cells, classify, default_kind, is_shop_hardware, named_hardware,
+                           is_vault_number, parse_name, reads_as_catalogue, revision_words)
 
 BLOCK = 'block'
 WARN = 'warn'
 NO_NUMBER = ('no part number', 'no maker number', 'no customer number')
+
+
+NO_DESCRIPTION = 'no description'
+
+
+def no_description(rec):
+    """True when Fusion's Description property is blank, whatever the file name says (ADR-296). Hardware whose name is its
+    type, size and material says it all (ADR-201)."""
+    if classify(rec)['source'] == 'bought' and hardware.read_name(rec.get('name')):
+        return False
+    return not (rec.get('description') or '').strip() or bool(rec.get('description_from_name'))
+
+
+def _file(rec):
+    """The name the file-name rules are about: the hub's own, else the component's."""
+    return rec.get('file_name') or rec.get('name')
+
+
+def bought_files(records):
+    """[(file name, what it lacks)] for bought parts with a file of their own whose file name does not hold the maker's
+    number or says nothing about what the part is (ADR-296). Advice only. SR Fastener and other hardware is left out."""
+    out = []
+    for rec in records:
+        name = VERSION_RE.sub('', (rec.get('file_name') or '').strip())
+        c = classify(rec)
+        if not name or c['source'] != 'bought' or is_shop_hardware(rec):
+            continue
+        number = '' if c['blank'] else (rec.get('part_number') or '').strip()
+        rest, found = name, False
+        if number:                  # "LC1D18-BD" and "LC1D18 BD" are one number: a file name cannot hold every sign
+            signs = r'[^A-Za-z0-9]*'.join(re.escape(ch) for ch in number if ch.isalnum())
+            rest, found = re.subn(r'(?<![A-Za-z0-9])%s(?![A-Za-z0-9])' % signs, ' ', name, flags=re.I) if signs else (name, 0)
+        lacks = ["the maker's number"] if number and not found else []
+        words = [w for w in re.findall(r'[A-Za-z]{3,}', rest) if not REV_WORD_RE.match(w)]
+        if not words or (not found and reads_as_catalogue(name)):
+            lacks.append('a description')
+        if lacks and (name, ' and '.join(lacks)) not in out:
+            out.append((name, ' and '.join(lacks)))
+    return out
 
 
 def check(records):
@@ -46,8 +89,8 @@ def check(records):
             add(rec, 'description differs from sparkCAD\'s "%s"; Save to vault sends this one'
                 % rec['vault_description_note'], WARN)
         _revision_check(rec, add)
-        if not (rec.get('description') or '').strip() and not said:
-            add(rec, 'no description')
+        if no_description(rec):
+            add(rec, NO_DESCRIPTION)
         if id(rec) in bare:
             add(rec, 'no material')
         if rec.get('vault_material'):           # changed on sparkCAD's Data Card (ADR-224, ADR-260)
@@ -73,8 +116,12 @@ def clashes(records):
     One of our numbers on two Fusion files stops the save: a number of ours is one item. The same bought part or screw may
     well be in two files, so for those it is a warning, and only when the descriptions differ. Two components from one
     file (an older version of it deeper in the tree) are one part."""
-    groups = {}
+    groups, waiting = {}, {}
     for rec in records:
+        typed = (rec.get('part_number') or '').strip()
+        file = rec.get('from_file') or rec.get('fusion_file')
+        if file and PLACEHOLDER_RE.search(typed):
+            waiting.setdefault(typed, {}).setdefault(file, rec.get('name') or rec.get('fusion_name') or '')
         cells = bom_cells(rec)
         number = cells['pn'] or cells['mfr']
         if number:
@@ -95,8 +142,13 @@ def clashes(records):
         said = descriptions if differ else [rec.get('name') or rec.get('fusion_name') or '' for rec, _desc in parts]
         text = 'on %d different parts, and the parts list shows them as one row: %s. ' % (len(parts), ' | '.join(said))
         out.append((number, text + ('Open the one that was copied and click SR Drawing there: it gets its own number. Then click '
-                                    'SR Drawing here again' if ours else 'Check the maker\'s number, or give them one description'),
+                                    'Rebuild' if ours else 'Check the maker\'s number, or give them one description'),
                     BLOCK if ours else WARN))
+    for typed, names in waiting.items():        # "TBD" is a number to Fusion, which keeps one description for it (ADR-322)
+        if len(names) > 1:
+            out.append((typed, 'on %d different files, and Fusion keeps only one description for them, so these rows can show '
+                        'the wrong one: %s. Give each its own number, then check its description' % (
+                            len(names), ' | '.join(names.values())), WARN))
     return out
 
 
@@ -116,14 +168,14 @@ def suggested_name(rec, number=''):
 
 
 def _skip(rec):
-    return bool(rec.get('fastener_pn')) or is_hardware_name(rec.get('name'))
+    return bool(rec.get('fastener_pn')) or named_hardware(rec)
 
 
 def _name_checks(rec, number, add):
     """A made part's Fusion name: `<part number> <description>`, agreeing with the part number (ADR-090)."""
     if _skip(rec):
         return
-    parsed = parse_name(rec.get('name'))
+    parsed = parse_name(_file(rec))
     hint = suggested_name(rec, number)
     if not parsed:
         add(rec, 'file name must be "%s"' % hint)
@@ -141,7 +193,7 @@ def _revision_check(rec, add):
     if _skip(rec):
         return
     number = (rec.get('part_number') or '').strip().lower() if classify(rec)['source'] == 'bought' else ''
-    words = [w for w in revision_words(rec.get('name')) if w.lower() not in number]     # part of the maker's number (ADR-291)
+    words = [w for w in revision_words(_file(rec)) if w.lower() not in number]     # part of the maker's number (ADR-291)
     if words:
         add(rec, 'file name has a revision or version (%s); remove it in Fusion, the vault keeps the rev'
             % ', '.join(words))

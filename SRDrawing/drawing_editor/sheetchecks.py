@@ -4,7 +4,7 @@ an item; what prints on a block or the border stops Save to vault (ADR-289). The
 import math
 import re
 
-from sheet2d.layoutcheck import _touches
+from sheet2d.layoutcheck import _touches, bom_rect, layout_bom
 from sheet2d.model import FRAME_MARGIN, DrawingDocument, _sheet_wh, item_of, note_number
 
 SLACK = 1.5          # mm: frames this close to each other share only empty paper
@@ -18,6 +18,27 @@ def _touching(doc, sheet):
              for el in sheet.get('elements') or [] if el.get('type') == 'balloon']
     return [(a, b) for i, (a, x, y, r) in enumerate(found) for b, x2, y2, r2 in found[:i]
             if math.hypot(x - x2, y - y2) < r + r2 - SLACK]
+
+
+def _leaders(doc, sheet, tables):
+    """[(balloon, what its line runs over)] on one sheet (ADR-292): the BOM table, another balloon, another balloon's line.
+    Read from where the balloons are now, so it follows a drag. Two balloons that touch are `_touching`'s."""
+    from sheet2d.callouts import _through, crosses
+    from sheet2d.canvas import balloon_radius
+    from sheet2d.layoutcheck import _crosses
+    found = [(el, (float(el['x']), float(el['y']), float(el['ax']), float(el['ay'])),
+              balloon_radius(item_of(doc, el.get('bom_key')) or ''))
+             for el in sheet.get('elements') or [] if el.get('type') == 'balloon']
+    out = [(el, 'the BOM table') for el, p, _r in found if any(_crosses(p[:2], p[2:], t) for t in tables)]
+    for i, (el, p, r) in enumerate(found):
+        for j, (other, q, r2) in enumerate(found):
+            if i == j or math.hypot(p[0] - q[0], p[1] - q[1]) < r + r2:
+                continue
+            if _through(p, q, r2):
+                out.append((el, _name(doc, sheet, other).lower()))
+            elif j < i and not _through(q, p, r) and crosses(p[:2], p[2:], q[:2], q[2:]):
+                out.append((el, 'the line of %s' % _name(doc, sheet, other).lower()))
+    return out
 
 
 def _short(text, n=28):
@@ -104,15 +125,29 @@ def overlap_stops(found):
 
 
 def vault_stops(doc):
-    """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227)."""
+    """What on the drawing stops Save to vault, one line each: words or limits that say something else than the model
+    (ADR-319), a part whose process nobody picked, so its tolerance block is empty (ADR-301), and a BOM row with no part
+    number (ADR-227)."""
     from sheet2d.bomlink import rows_without_number
+    from sheet2d.model import PROCESS_OPEN, process_open
+    from sheet2d.modelrule import problems
+    out = problems(doc) + ([PROCESS_OPEN.rstrip('.')] if process_open(doc.properties) else [])
     rows = rows_without_number(doc)
     if not rows:
-        return []
+        return out
     items = [str(row.get('item')) for row in rows]
-    return ["BOM item%s %s: no part number. Every part needs a Spark part number or a maker's number: set it in Fusion "
-            'and click SR Drawing again, or type the maker\'s number in MFR P/N on the drawing'
+    return out + ["BOM item%s %s: no part number. Every part needs a Spark part number or a maker's number: set it in Fusion "
+            'and click Rebuild, or type the maker\'s number in MFR P/N on the drawing'
             % ('' if len(items) == 1 else 's', _some(items))]
+
+
+def blank_views(doc):
+    """[(sheet, view, line)]: views that print "Out of date" in place of their lines (ADR-114). They stop Save to vault."""
+    from sheet2d.render import out_of_date
+    many = len(doc.sheets) > 1
+    return [(sheet, el, '%s%s prints "Out of date", not the model' % (_name(doc, sheet, el), ' (sheet %d)' % (n + 1) if many else ''))
+            for n, sheet in enumerate(doc.sheets) for el in sheet.get('elements') or []
+            if el.get('type') == 'view' and out_of_date(doc, el)]
 
 
 def _typed_fasteners(doc):
@@ -143,11 +178,12 @@ def drafting(doc, skip=(), slopes=None):
     """Drafting practice (`sheet2d.draftcheck`), one line each: sizes on a 3D view on every drawing, the rest on a part's. A check that
     breaks says so, so no line always means looked at and fine. slopes: the model's, once they are read."""
     from sheet2d.draftcheck import angles_not_true, on_3d_views, problems
+    from sheet2d.formedpart import repeats
 
     def name(sheet, el):
         return _name(doc, sheet, el) or 'A label'
     try:
-        found = on_3d_views(doc, name) + angles_not_true(doc, name, slopes) + problems(doc, name, skip)
+        found = on_3d_views(doc, name) + repeats(doc, name) + angles_not_true(doc, name, slopes) + problems(doc, name, skip)
     except Exception as exc:        # a line that says so, never an editor that does not open
         return [{'text': 'The drafting check did not run on this drawing (%s); report it' % (exc or type(exc).__name__),
                  'sheet': doc.sheets[0].get('id'), 'id': None, 'kind': 'view'}]
@@ -241,9 +277,9 @@ def _own_words(doc, sheet, el):
         return ' '.join(str(el.get(k) or '') for k in TEXT_FIELDS)
     if kind == 'view':
         return el.get('label') or ''
-    if kind == 'part_dims':
-        return ' '.join(str(e.get('name') or '') for e in el.get('edits') or [])
-    return ''
+    from sheet2d.annotate import TEXT_FIELDS
+    typed = [str(o.get(k) or '') for o in el.get('own') or [] for k in TEXT_FIELDS]        # on a size the drawing writes (ADR-295)
+    return ' '.join([str(e.get('name') or '') for e in el.get('edits') or []] + typed)
 
 
 def naming_checks(doc):
@@ -270,7 +306,9 @@ def sheet_checks(ses, printed=()):
     drawing; each is listed, once."""
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
-    out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc) + _not_stainless(doc)
+    blank = [] if ses.views.busy() else blank_views(doc)       # while views are being drawn that is no news
+    out = [{'text': line, 'sheet': sheet.get('id'), 'id': el['id'], 'kind': 'view', 'rebuild': True} for sheet, el, line in blank]
+    out += no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc) + _not_stainless(doc)
     from sheet2d.partdims import SHEET, face_checks
     from sheet2d.smallsteps import step_checks
     for text, sheet, view, size in face_checks(doc):    # one click adds the size where the sheet can hold it (ADR-248)
@@ -279,6 +317,10 @@ def sheet_checks(ses, printed=()):
     for text, sheet, view in step_checks(doc):      # with the model, one click adds the detail (ADR-248)
         out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'], 'id': view['id'], 'kind': 'view',
                     'detail': ses.step is not None})
+    from sheet2d.ownsize import lost
+    for sheet, el, typed in lost(doc):
+        out.append({'text': '%s was typed on a size the model no longer has, so it does not print: type it again where it belongs' % typed,
+                    'sheet': sheet['id'], 'id': el.get('id'), 'kind': el['type']})
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}
@@ -287,6 +329,7 @@ def sheet_checks(ses, printed=()):
     block = next(((sh, el) for sh in doc.sheets for el in sh.get('elements') or [] if el.get('type') == 'notes'), None)
     out += [{'text': line, 'sheet': (block[0] if block else doc.sheets[0]).get('id'), 'id': block[1]['id'] if block else None,
              'kind': 'notes'} for sh, _el, line in naming if sh is None]
+    parts = layout_bom(doc)['segments']
     for index, sheet in enumerate(doc.sheets):
         by_id = {el.get('id'): el for el in sheet.get('elements') or []}
         wide, high = _sheet_wh(doc, sheet)
@@ -309,10 +352,12 @@ def sheet_checks(ses, printed=()):
             for sh, item, line in naming:
                 if item is el:
                     add(el, line)
-            if el.get('id') in crossing:        # handbuilt-cad DRAWING-RULES 62 (ADR-221)
-                add(el, '%s crosses lines of its view on either side: give this size in another view' % _name(doc, sheet, el))
+            if el.get('id') in crossing:        # handbuilt-cad DRAWING-RULES 62 (ADR-221, ADR-323)
+                add(el, '%s crosses lines of its view or another dimension line on either side: give this size in another view' % _name(doc, sheet, el))
         for a, b in _touching(doc, sheet):
             add(a, '%s touches %s' % (_name(doc, sheet, a), _name(doc, sheet, b).lower()))
+        for el, what in _leaders(doc, sheet, [bom_rect(seg) for seg in parts if seg.get('sheet') == sheet.get('id') and seg.get('rows')]):
+            add(el, 'The line of %s runs over %s' % (_name(doc, sheet, el).lower(), what))
         views = []
         for ident, boxes in items.items():
             el = by_id[ident]

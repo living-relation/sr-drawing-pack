@@ -12,7 +12,7 @@ from test_rename_in_fusion import RenameSide, _finish
 
 def _named(tmp_path, descriptions, edits=True):
     """A design already named and numbered, and what sparkCAD says about its two items."""
-    vault = FakeVault(str(tmp_path / 'vault'))
+    vault = FakeVault(str(tmp_path / 'vault'), ('ASY-0001', 'PRT-0001'))
     os.makedirs(vault.folder)
     with open(vault._state_path(), 'w', encoding='utf-8') as f:
         json.dump({'counters': {}, 'issued': {}, 'uploads': [], 'descriptions': descriptions,
@@ -110,7 +110,7 @@ def test_a_linked_bought_part_with_its_makers_number_never_stops_the_save():
     """An off-the-shelf part is a Fusion file of its own with the maker's number and no Spark number: listed as bought,
     no vault item, no material or file-name check. Without any number it is asked for, and the message says how."""
     root = dict(id='r', name='ASY-0001 FRAME', part_number='ASY-0001', description='FRAME', is_root=True, has_children=True)
-    rail = dict(id='m', name='MGN12H Linear Carriage', part_number='MGN12H', description='', is_linked=True, material='')
+    rail = dict(id='m', name='MGN12H Linear Carriage', part_number='MGN12H', description='Carriage', is_linked=True, material='')
     assert part_numbers.classify(part_numbers.with_name_fields([root, rail])[1])['source'] == 'bought'
     assert flow.vault_blockers({'records': [root, rail]}) == []
     assert part_numbers.counted_as_bought([root, rail]) == [{'name': 'MGN12H Linear Carriage', 'number': 'MGN12H'}]
@@ -121,8 +121,8 @@ def test_a_linked_bought_part_with_its_makers_number_never_stops_the_save():
 def test_a_wrong_file_name_still_stops_the_save_and_is_fixed_with_sparkcads_text():
     rec = dict(id='r', name='poop', part_number='PRT-0034', description='', material='Steel', is_root=True)
     marked = vault_sync.mark([rec], {'PRT-0034': 'BRACKET, MOTOR'})
-    (line,) = flow.vault_blockers({'records': marked})
-    assert line.startswith('poop: file name')
+    bare, line = flow.vault_blockers({'records': marked})
+    assert bare.startswith('1 part has no description: poop.') and line.startswith('poop: file name')
     (row,) = naming.proposals(part_numbers.with_name_fields(marked))
     assert (row['description'], row['source'], row['stops']) == ('BRACKET, MOTOR', 'sparkCAD', True)
 

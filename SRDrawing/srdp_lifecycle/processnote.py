@@ -2,10 +2,11 @@
 made is a drawing note the engineer edits freely, "PROCESS: MJF, PA12". Nothing here limits what a part can be.
 
 Best clue first:
-  1. how it is made, named in the description, component name or material ("MJF", "laser cut", "5-axis machined")
+  1. how it is made, named in the description, file name or material ("MJF", "laser cut", "5-axis machined")
   2. a print material ("PA12", "PLA")
   3. a flat plate of one thickness: laser cut for metal, CNC routed for wood and plastic sheet
-Nothing found is no suggestion, never a made-up one. Plain Python; the words and the shape come in as arguments.
+Nothing found is no suggestion, never a made-up one. Only a process written in the description counts as chosen; every
+other clue is offered in the editor and prints nothing until the engineer picks it (`chosen`, ADR-301). Plain Python; the words and the shape come in as arguments.
 """
 import re
 
@@ -40,7 +41,7 @@ PRINT_MATERIALS = (
 )
 METAL = re.compile(r'steel|stainless|alumin|\bbrass\b|\bbronze\b|\bcopper\b|\btitanium\b|\biron\b', _I)
 SHEET_GOODS = re.compile(r'plywood|\bMDF\b|\bwood\b|\boak\b|\bbirch\b|\bpine\b|\bHDPE\b|\bfoam\b|polyethylene', _I)
-FIELDS = (('description', 'description'), ('name', 'component name'), ('material', 'material'))
+FIELDS = (('description', 'description'), ('name', 'file name'), ('material', 'material'))
 
 
 def _words(record):
@@ -72,8 +73,8 @@ CHOICES = (('CNC MILLED', 'Machined: milled'), ('CNC TURNED', 'Machined: turned'
            ('SAW CUT', 'Machined: sawn and drilled'),
            ('3D PRINTED, FDM', '3D printed: FDM'), ('3D PRINTED, MJF', '3D printed: MJF'),
            ('3D PRINTED, SLS', '3D printed: SLS'), ('3D PRINTED, SLA', '3D printed: SLA'),
-           ('LASER CUT', 'Cut only: laser'), ('WATERJET CUT', 'Cut only: waterjet'), ('PLASMA CUT', 'Cut only: plasma'),
-           ('CNC ROUTED', 'Cut only: router'), ('PUNCHED', 'Cut only: punch'))
+           ('LASER CUT', 'Cut: laser'), ('WATERJET CUT', 'Cut: waterjet'), ('PLASMA CUT', 'Cut: plasma'),
+           ('CNC ROUTED', 'Cut: router'), ('PUNCHED', 'Cut: punch'))
 
 
 def suggest(record, flat=None):
@@ -95,10 +96,19 @@ def suggest(record, flat=None):
     return None
 
 
+def chosen(record):
+    """The process note's text when the part's description names the process, else ''. The engineer wrote it there, so it
+    prints as said (ADR-301); a clue from the file name, the material or the shape is only a suggestion."""
+    record = record or {}
+    if not _words({'description': record.get('description')})[0]:
+        return ''
+    return suggest(record)['text']
+
+
 def material_warning(record, printed):
     """A line when a 3D printed part's model still has a metal set as its material: MATERIAL would print wrong."""
     material = ((record or {}).get('material') or '').strip()
     if printed and METAL.search(material):
         return ('The model\'s material is %s, and the title block prints it. If the part is printed, set the material '
-                'in Fusion and click SR Drawing again.' % material)
+                'in Fusion and click Rebuild.' % material)
     return ''

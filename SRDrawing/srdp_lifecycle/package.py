@@ -1,17 +1,16 @@
-"""Save to vault (a button inside the drawing editor): outputs checklist, outside maker files, and the package folder.
+"""Save to vault (a button inside the drawing editor): outputs checklist and the package folder.
 
-The package folder holds every file of one item plus its hand-over record, ready for the vault client's upload.
-Maker files made by other software (G-code, .nc, .3mf / .gcode.3mf) are attached here; the sparkCAD vault keeps them with the item.
+The package folder holds every file of one item plus its hand-over record, ready for the vault client's upload. Every file
+in it is made from the one model in the same read; nothing is attached by hand (shopfiles, ADR-311).
 """
 import os
 import shutil
 
 from . import handover as ho
 
-# A part is one universal Part (E8a, ADR-166): how it is made is a drawing note, and the engineer says whether its shop
-# files are attached, coming later or not needed. The list is sparkCAD's own data (Q6a, ADR-109): each type is a recipe
-# of required files that an Engineer or Platform Admin edits there. Save to vault shows a choice only when sparkCAD
-# offers more than one type for the item's kind. It is read when signed in and kept in a cache file for offline use;
+# A part is one universal Part (E8a, ADR-166): how it is made is a drawing note. The list is sparkCAD's own data (Q6a,
+# ADR-109): each type is a recipe of required files that an Engineer or Platform Admin edits there. Save to vault shows a
+# choice only when sparkCAD offers more than one type for the item's kind. It is read when signed in and kept in a cache file for offline use;
 # SEED_PART_TYPES (a copy of sparkCAD's list, 2026-12-21) is used only when neither is there. The type is kept in the
 # drawing (properties.part_type) and sent in the hand-over record, and sparkCAD sets it on the item.
 _MODEL_AND_DRAWING = [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'Drawing PDF', 'ext': ['pdf']}]
@@ -21,15 +20,10 @@ SEED_PART_TYPES = [
     {'key': 'part', 'label': 'Part', 'kinds': ['PRT'], 'files': _MODEL_AND_DRAWING + [_F3D]},
     {'key': 'cable', 'label': 'Cable / wire', 'kinds': ['CBL', 'WIR'], 'files': _MODEL_AND_DRAWING},
 ]
-# The one question before Submit (E8a): kept in the drawing (properties.shop_files), sent in the hand-over record.
-SHOP_FILES = (('attached', 'Attached'), ('later', 'Coming later'), ('none', 'Not needed'))
 ROLE_LABELS = {
     'drawing_pdf': 'Drawing PDF',
-    'dxf': 'Fusion DXF cut file (.dxf)',
-    'nc': 'CNC program (.nc)',
-    'gcode': '3D print G-code',
-    'print_3mf': '3D print file (.3mf or .gcode.3mf)',
-    'shop_file': 'Shop file',
+    'dxf': 'Cut file (.dxf)',
+    'print_3mf': '3D print file (.3mf)',
     'parts_list': 'Parts list',
     'drawing_source': 'Editable drawing file',
 }
@@ -39,18 +33,15 @@ ROLE_EXT = {
     'bom_json': ('.json',),
     'f3d': ('.f3d',),
     'drawing_pdf': ('.pdf',),
-    'dxf': ('.dxf',),               # Fusion's own DXF export, never made here (ADR-127)
-    'nc': ('.nc', '.ngc', '.tap', '.cnc'),
-    'gcode': ('.gcode', '.gco', '.g', '.bgcode'),
-    'print_3mf': ('.3mf',),        # an MJF print file, or a sliced Bambu .gcode.3mf (its last suffix is .3mf)
-    'shop_file': None,              # any other file the shop needs: a machine's own program, a setup sheet (ADR-166)
+    'dxf': ('.dxf',),               # Fusion's own DXF export, never made by our engine (ADR-127)
+    'print_3mf': ('.3mf',),         # Fusion's own 3MF, never a sliced .gcode.3mf (ADR-311)
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
     'explode_copy': ('.glb',),      # the engine's 3D copy the explode states were made on (ADR-136)
     'explode_states': ('.json',),   # the drawing's named explode states for sparkCAD's viewer (ADR-136)
 }
-OUTSIDE_ROLES = ('dxf', 'nc', 'gcode', 'print_3mf', 'shop_file')     # made by other software (Fusion's DXF too), attached by the user
-CHECKLIST_ROLES = ('drawing_pdf', 'dxf', 'nc', 'gcode', 'print_3mf', 'shop_file', 'parts_list', 'drawing_source')
+SHOP_ROLES = ('dxf', 'print_3mf')       # Fusion writes them with the STEP (shopfiles)
+CHECKLIST_ROLES = ('drawing_pdf',) + SHOP_ROLES + ('parts_list', 'drawing_source')
 
 
 class PackageError(Exception):
@@ -109,57 +100,6 @@ def default_outputs(part_type, types=None):
     return ['drawing_pdf'] + (['parts_list'] if t and set(t['kinds']) & {'ASY', 'SUB'} else [])
 
 
-def shop_role(path):
-    """The role of a shop file the engineer attached, from its extension: Fusion's DXF, a CNC program, G-code, a print
-    file, or any other file the shop needs. The engine makes none of them (ADR-127)."""
-    return next(r for r in OUTSIDE_ROLES if role_fits(r, path))
-
-
-def by_role(paths):
-    """The attached shop files as {role: [paths]}."""
-    out = {}
-    for path in paths or []:
-        out.setdefault(shop_role(path), []).append(path)
-    return out
-
-
-# What the vault counts as one kind of shop file (sparkCAD step 0294): one of each per item, anything else one per ending.
-SHOP_KINDS = (('Cut file (DXF)', ('.dxf', '.dwg')), ('CNC program', ROLE_EXT['nc']), ('3D print G-code', ROLE_EXT['gcode']),
-              ('3D print file', ROLE_EXT['print_3mf']), ('Laser file', ('.lbrn', '.lbrn2')),
-              ('Table', ('.csv', '.tsv', '.xls', '.xlsx', '.xlsm')),
-              ('Picture', ('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.tif', '.tiff', '.heic')))
-# The drawing and the model: every save sends its own, so none of these is a shop file.
-SENT_BY_ITSELF = ('.pdf', '.srdrawing', '.slddrw', '.step', '.stp', '.stl', '.iges', '.igs', '.x_t', '.x_b', '.sat', '.obj',
-                  '.f3d', '.f3z', '.sldprt', '.sldasm', '.ipt', '.iam')
-
-
-def shop_kinds():
-    """What the editor needs to keep shop files to one of a kind while they are picked (ADR-261)."""
-    return {'kinds': {ext: label for label, exts in SHOP_KINDS for ext in exts}, 'sent': list(SENT_BY_ITSELF)}
-
-
-def check_attached(paths):
-    """One file of a kind per item (Daniel, 2026-12-23, ADR-261): PackageError naming both when two are of one kind, or
-    when one is a drawing or model beside the ones the save sends."""
-    kinds, seen = shop_kinds()['kinds'], {}
-    for path in paths or []:
-        name, ext = os.path.basename(path), os.path.splitext(path)[1].lower()
-        if ext in SENT_BY_ITSELF:
-            raise PackageError('%s cannot be a shop file: Save to vault sends the drawing and the model by itself, one of '
-                               'each. Remove it from the list' % name)
-        kind = kinds.get(ext, ext or 'no ending')
-        if kind in seen:
-            raise PackageError('the vault keeps one file of a kind, and these are both "%s": %s, %s. Remove one'
-                               % (kind, seen[kind], name))
-        seen[kind] = name
-
-
-def check_shop_files(value):
-    if value not in [k for k, _label in SHOP_FILES]:
-        raise ValueError('shop files are one of: %s' % ', '.join(label for _k, label in SHOP_FILES))
-    return value
-
-
 def _paths(value):
     """A role's files: one path, or a list of paths."""
     if isinstance(value, (list, tuple)):
@@ -168,8 +108,8 @@ def _paths(value):
 
 
 def role_fits(role, path):
-    allowed = ROLE_EXT.get(role, ())
-    return allowed is None or os.path.splitext(path or '')[1].lower() in allowed
+    name = (path or '').lower()
+    return os.path.splitext(name)[1] in ROLE_EXT.get(role, ()) and not name.endswith('.gcode.3mf')
 
 
 def build_package(out_root, handover, files, wanted):
@@ -181,13 +121,13 @@ def build_package(out_root, handover, files, wanted):
     no longer matches the record's fingerprint (the model was exported again after the drawing was made).
     Returns (folder, record)."""
     if handover.get('status') != 'ready':
-        raise PackageError('this drawing is a draft (%s); set up the vault, then click SR Drawing in Fusion again'
+        raise PackageError('this drawing is a draft (%s); set up the vault, then click Rebuild'
                            % '; '.join(handover.get('draft_reasons') or ['not ready']))
     step = files.get('step') or ''
     if not step or not os.path.isfile(step):
-        raise PackageError('the model file is missing; click SR Drawing in Fusion again')
+        raise PackageError('the model file is missing; click Rebuild')
     if ho.sha256_file(step) != handover.get('step_sha256'):
-        raise PackageError('the STEP changed after the drawing was made; click SR Drawing in Fusion again')
+        raise PackageError('the STEP changed after the drawing was made; click Rebuild')
     problems = []
     for role in wanted:
         paths = _paths(files.get(role))
@@ -195,9 +135,9 @@ def build_package(out_root, handover, files, wanted):
             problems.append('the %s was not made; click Save to vault again' % ROLE_LABELS.get(role, role))
         for path in paths:
             if not os.path.isfile(path):
-                problems.append('%s is not there any more; attach it again, or make it again' % os.path.basename(path))
+                problems.append('%s is not there any more; click Rebuild' % os.path.basename(path))
             elif not role_fits(role, path):
-                problems.append('%s is not a %s; attach the right file' % (os.path.basename(path), ROLE_LABELS.get(role, role)))
+                problems.append('%s is not a %s; click Rebuild' % (os.path.basename(path), ROLE_LABELS.get(role, role)))
     if problems:
         raise PackageError('; '.join(problems))
     number = handover['part_number']
@@ -214,7 +154,7 @@ def build_package(out_root, handover, files, wanted):
         for src in _paths(files[role]):
             dst = os.path.join(folder, os.path.basename(src))
             if os.path.exists(dst):
-                raise PackageError('two files are both named %s; rename one of them, then attach it again'
+                raise PackageError('two files are both named %s; rename one of them'
                                    % os.path.basename(src))
             shutil.copy2(src, dst)
             entry = {'role': role, 'name': os.path.basename(dst), 'sha256': ho.sha256_file(dst),

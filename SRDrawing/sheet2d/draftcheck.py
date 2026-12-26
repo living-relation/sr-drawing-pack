@@ -36,6 +36,7 @@ SAME = 0.03          # model mm: the same position
 SNAP = re.compile(r'(?<![A-Z])(SNAPS?|CATCH(?:ES)?|LATCH(?:ES)?|BARBS?|BUMPS?)(?![A-Z])')
 OVER_BUMPS = re.compile(r'\bOVER\s+(?:THE\s+)?(?:\w+\s+)?BUMPS?\b')
 SIZE = re.compile(r'(?<![A-Z0-9])(\u2300|\u00d8|R)\s*(\d*\.?\d+)')
+SIZED = re.compile(r'[\u2300\u00d8\u21a7\u2334\u2335]|\bM\d|#\d')
 MODEL_NOTE = re.compile(r'\bMODEL\b')
 OPPOSITE = {'below': 'above', 'above': 'below', 'left': 'right', 'right': 'left'}
 WHERE = {'below': 'below', 'above': 'above', 'left': 'left of', 'right': 'right of'}
@@ -43,7 +44,7 @@ WHERE = {'below': 'below', 'above': 'above', 'left': 'left of', 'right': 'right 
 
 # ---------------------------------------------------------------- what is on a sheet
 def _is_standard(view):
-    return view.get('kind') not in ('detail', 'section', 'exploded')
+    return view.get('kind') not in ('detail', 'section', 'exploded', 'auxiliary')
 
 
 def _places(doc, sheet):
@@ -312,6 +313,32 @@ def _leaders(doc, sheet, views, name):
     return out
 
 
+def _two_leaders(doc, sheet, views, name):
+    """Rule 21d: one leader for each hole in a view. A size typed or dimensioned on a hole that has its callout is a second one."""
+    from .features import rims
+    out, said = [], []
+    items = [e for e in sheet.get('elements') or [] if e.get('type') in ('hole', 'dim', 'text_note')]
+    for el in sorted(items, key=lambda e: e['type'] != 'hole'):         # the hole's own callout comes first
+        view = (el.get('bind') or {}).get('view') or el.get('view')
+        a = (el.get('anchors') or {}).get('p1' if el['type'] == 'dim' else 'a') or {}
+        if view not in views or a.get('lost'):
+            continue
+        if el['type'] == 'text_note':
+            if 'ax' not in el or not SIZED.search(_text(doc, sheet, el).upper()):
+                continue
+            at, room = to_model(views[view][1], float(el['ax']), float(el['ay'])), 0.6 / views[view][1]['s']
+        elif 'u' not in a or el['type'] == 'dim' and el.get('measure') not in ('diameter', 'radius'):
+            continue
+        else:
+            at, room = (a['u'], a['v']), None
+        if any(v == view and (math.dist(c, at) <= r + room if room else math.dist(c, at) < 0.05 and (el['type'] == 'hole' or (a.get('r') or 0) <= r + 0.05))
+               for v, c, r in said):
+            out.append(('%s is a second leader on a hole that has its callout: take it off, or put its words on the callout' % name(el), sheet, el))
+        elif el['type'] == 'hole':
+            said.append((view, at, max(rims(el['feature'])) if el.get('feature') else a.get('r') or 0))
+    return out
+
+
 def _near_line(idx, u, v, tol):
     from .anchors import _round_distance, _seg_distance
     return any(_seg_distance(e['a'], e['b'], u, v)[0] <= tol for e in idx.edges) or any(
@@ -337,6 +364,12 @@ def _angles(doc, sheet, name):
 
 def _printed(it):
     """(x0, y0, x1, y1) of the letters of one text item: its lines without the space above and below them."""
+    pts = _letters(it)
+    return min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)
+
+
+def _letters(it):
+    """The four corners of the letters of one text item, turned as they print."""
     from .font import text_width_mm
     _k, x, y, text, h, ha, va, rot, bold = it[:9]
     rows = text.split('\n')
@@ -344,7 +377,16 @@ def _printed(it):
     left = {'center': -w / 2, 'right': -w}.get(ha, 0.0)
     low = {'center': -tall / 2, 'top': -tall}.get(va, 0.0)
     a, b, c, d = left + 0.2, low + 0.3 * h, left + w - 0.2, low + tall - 0.3 * h
-    return (x - d, y + a, x - b, y + c) if rot == 90 else (x + a, y + b, x + c, y + d)
+    c0, s0 = {0: (1.0, 0.0), 90: (0.0, 1.0)}.get(rot) or (math.cos(math.radians(rot)), math.sin(math.radians(rot)))
+    return [(x + u * c0 - v * s0, y + u * s0 + v * c0) for u, v in ((a, b), (c, b), (c, d), (a, d))]
+
+
+def _in_text(p, q, pts):
+    """Sheet mm of the line p - q inside a text with these corners (`_letters`)."""
+    (x, y), w = pts[0], math.dist(pts[0], pts[1]) or 1.0
+    e = ((pts[1][0] - x) / w, (pts[1][1] - y) / w)
+    p, q = (((a[0] - x) * e[0] + (a[1] - y) * e[1], (a[1] - y) * e[0] - (a[0] - x) * e[1]) for a in (p, q))
+    return _run_in(p, q, (0.0, 0.0, w, math.dist(pts[1], pts[2])))
 
 
 def _run_in(p, q, box):
@@ -369,6 +411,7 @@ def _overprint(doc, name, listed, canvases):
     """Rule 13a: text over other text and lines through a text, on the sheets as they print. One line for each item and kind.
     One-letter marks sit on lines on purpose, a text with its own white ground hides what is under it, and text round an angle
     is rule 72's. listed: ids of items on the part already (rule 49), whose text the part's own lines are bound to run through."""
+    from .auxview import _meet
     out = []
     for sheet, canvas in zip(doc.sheets, canvases):
         views = {e.get('id'): e for e in sheet.get('elements') or [] if e.get('type') == 'view'}
@@ -377,9 +420,9 @@ def _overprint(doc, name, listed, canvases):
             for it in canvas.items[first:end]:
                 if it[0] == 'pl' and len(it[1]) > 1:
                     lines.append((el, it[1] + it[1][:1] if it[3] else it[1]))
-                elif it[0] == 'tx' and it[3].strip() and not it[9] and it[7] in (0, 90) and el.get('measure') != 'angle':
-                    texts.append((el, ' '.join(it[3].split()), _printed(it)))
-        for n, (_el, _text_, box) in enumerate(texts):
+                elif it[0] == 'tx' and it[3].strip() and not it[9] and el.get('measure') != 'angle':
+                    texts.append((el, ' '.join(it[3].split()), _printed(it), _letters(it)))
+        for n, (_el, _text_, box, _pts) in enumerate(texts):
             for c in _cells(*box):
                 grid.setdefault(c, []).append(n)
 
@@ -387,20 +430,20 @@ def _overprint(doc, name, listed, canvases):
             shown = el if el.get('type') in ('dim', 'hole', 'text_note') else views.get(el.get('view'), el)
             return (name(sheet, el) if shown is el and el.get('type') != 'view' else '"%s"' % text), shown
         over, through = {}, {}
-        for n, (el, text, a) in enumerate(texts):
+        for n, (el, text, a, pts) in enumerate(texts):
             for m in {m for c in _cells(*a) for m in grid[c] if m > n}:
                 b = texts[m][2]
-                if min(a[2], b[2]) - max(a[0], b[0]) > 0 and min(a[3], b[3]) - max(a[1], b[1]) > 0:
+                if min(a[2], b[2]) - max(a[0], b[0]) > 0 and min(a[3], b[3]) - max(a[1], b[1]) > 0 and _meet(pts, texts[m][3]):
                     over.setdefault(id(texts[m][0]), []).append((texts[m], texts[n]))
         for el, pts in lines:
             for p, q in zip(pts, pts[1:]):
                 hits = {n for c in _cells(min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])) for n in grid.get(c, ())}
                 for n in hits:
                     own = texts[n][0]
-                    if len(texts[n][1]) > 1 and not (el.get('type') == 'view' and own.get('id') in listed) and _run_in(p, q, texts[n][2]) > THROUGH_MM:
+                    if len(texts[n][1]) > 1 and not (el.get('type') == 'view' and own.get('id') in listed) and _in_text(p, q, texts[n][3]) > THROUGH_MM:
                         through.setdefault(id(own), {})[n] = texts[n]
         for pairs in over.values():
-            (el, text, _b), (el2, text2, _b2) = pairs[0]
+            (el, text, *_a), (el2, text2, *_b) = pairs[0]
             (what, shown), (other, _s) = say(el, text), say(el2, text2)
             out.append(('%s is printed over %s%s: move one of them, or draw the view larger'
                         % (what, _lower(other), _more(len(pairs))), sheet, shown))
@@ -424,8 +467,11 @@ def _decimals(doc, sizes):
     if fine:
         out.append(('%s %s more decimals than the tolerance block has rows, so no tolerance applies: give %s one, or change it in Fusion'
                     % (_some(fine), 'has' if len(fine) == 1 else 'have', 'it' if len(fine) == 1 else 'each'), None, None))
-    for text, low, high in sorted(sizes.mixed):
-        if text in sizes:
+    for text, low, high, untyped in sorted(sizes.mixed):
+        if text in sizes and untyped:
+            out.append(('%s is typed in Fusion with %d decimals for one hole and not typed for another, and nothing tells which of them this '
+                        'one is a copy of; the drawing prints %d' % (text, high, low), None, None))
+        elif text in sizes:
             out.append(('%s is typed in Fusion with %d and with %d decimals, and nothing tells which feature this is; the drawing '
                         'prints %d' % (text, low, high, low), None, None))
     return out
@@ -437,8 +483,8 @@ def _some(texts, most=6):
 
 
 def on_3d_views(doc, name):
-    """Rule 49 (ADR-302): [(line, sheet, item)] for sizes on a view that looks along no model axis, on any drawing (one made before
-    has them), and for the notes and note flags an engineer put on one of a part or weldment. Balloons belong there."""
+    """Rule 49 (ADR-302, ADR-305): [(line, sheet, item)] for sizes on a view that looks along no model axis or on a round edge a view
+    shows at an angle, on any drawing (one made before has them), and for the notes and note flags an engineer put on one of a part or weldment. Balloons belong there."""
     from .weldment import data_of
     one = not doc.bom or data_of(doc.properties) is not None
     out = []
@@ -446,6 +492,9 @@ def on_3d_views(doc, name):
         views = {k for k, (_el, place) in _places(doc, sheet).items() if is_pictorial(place)}
         for el in sheet.get('elements') or []:
             if el.get('view') not in views:
+                rim = (el.get('anchors') or {}).get('a' if el.get('type') == 'hole' else 'p1') or {}
+                if rim.get('kind') == 'ellipse' and (el['type'] == 'hole' or el.get('measure') in ('diameter', 'radius')):
+                    out.append(('%s sizes a round edge its view shows at an angle: give it in a view that looks straight at it' % name(sheet, el), sheet, el))
                 continue
             if el['type'] in ('dim', 'hole'):
                 out.append(('%s is on a 3D view: give it in a view that looks straight at its feature' % name(sheet, el), sheet, el))
@@ -556,7 +605,7 @@ def problems(doc, name, skip=()):
         on = _on_part(doc, sheet, views, say)
         listed |= {el['id'] for _line, _sheet, el in on}
         out += on + _sides(sheet, lengths, say, skip) + _pairs(doc, sheet, lengths, say)
-        out += _mixed(sheet, lengths, say) + _leaders(doc, sheet, views, say) + _angles(doc, sheet, say)
+        out += _mixed(sheet, lengths, say) + _leaders(doc, sheet, views, say) + _two_leaders(doc, sheet, views, say) + _angles(doc, sheet, say)
     by_id = {id(el): sheet for sheet, el, _p in rows}
     out += _twice(doc, rows, lambda el: name(by_id[id(el)], el))
     with watch_sizes() as sizes:

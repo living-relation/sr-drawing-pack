@@ -4,7 +4,9 @@ A cosmetic thread is not in the STEP: the hole there is a plain bore. SR Drawing
 (`fusion_read.tapped_holes`) and the drawing keeps them in properties['tapped'], so a drawing opened later from the vault
 still knows them. Each one: {'a', 'b': the bore's two ends (model mm, the STEP's coordinates), 'dia': the bore,
 'major', 'designation', 'class', 'length': thread length or None for the whole bore,
-'starts': 'a' when Fusion's hole, or a thread put on a plain bore, starts at that end; not there when Fusion does not say}.
+'starts': 'a' when Fusion's hole, or a thread put on a plain bore, starts at that end; not there when Fusion does not say,
+'left': True for a left-hand thread}. A part's threads on the outside of a shaft are in properties['studs'], the same way
+(ADR-319).
 
 A STEP hole gets its thread only where Fusion has a tapped bore on the same axis, of the same size and at the same depth;
 a thread is never guessed (DRAWING-RULES 21a). Plain Python.
@@ -67,13 +69,14 @@ def with_threads(features, props):
 
 
 def _typed(features, props):
-    typed = [r for r in (props or {}).get('typed_sizes') or () if r[3] == 'dia' and r[4:] and r[4]]
+    typed = [r for r in (props or {}).get('typed_sizes') or () if r[3] in ('dia', 'depth', '') and r[4:]]
     if not typed or not features:
         return features
     holes = []
     for rec in features.get('holes') or []:
         sizes = [rec['dia']] * (not rec.get('thread')) + [s['dia'] for s in rec.get('steps') or ()]
-        said = [typed_at(typed, dia, rec.get('center')) for dia in sizes]
+        deep = [rec.get('depth'), (rec.get('thread') or {}).get('length')] + [s['value'] for s in rec.get('steps') or () if s['kind'] == 'cbore']
+        said = [typed_at(typed, v, rec.get('center'), kind) for kind, vs in (('dia', sizes), ('depth', deep)) for v in vs if v]
         holes.append(dict(rec, typed=said) if any(said) else rec)
     return dict(features, holes=holes)
 
@@ -90,7 +93,8 @@ def _threads(features, props):
         # one record for a cut and a cosmetic thread of the same size, so both count in one callout; the pitch is in the name
         holes[i]['thread'] = {'major': tap['major'], 'pitch': 0.0, 'length': length,
                               'through': bool(holes[i].get('through')) and length > bore - 0.05,
-                              'designation': tap['designation'], 'class': tap.get('class') or ''}
+                              'designation': tap['designation'], 'class': tap.get('class') or '',
+                              **({'left': True} if tap.get('left') else {})}
         if tap.get('starts') == 'a' and holes[i].get('through') and not holes[i]['thread']['through']:
             # which face the tap goes in from: the note says FAR SIDE in a view from the other one (ADR-243)
             holes[i]['thread']['out'] = tuple(round(c / bore, 6) for c in _sub(tap['a'], tap['b']))

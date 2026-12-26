@@ -70,6 +70,22 @@ def test_a_copy_in_the_same_group_does_not_change_the_first_part():
     assert group.number == 'PRT-0050'
 
 
+@pytest.mark.parametrize('state, typed', [(('own', 'm1', '', ''), True), (('first', 'm1', '', ''), False), (('copy', 'm1', '', ''), False),
+                                          (('own', '', '', ''), False), (None, False)])
+def test_a_number_typed_over_in_fusion_is_called_that_and_not_shared(monkeypatch, state, typed):
+    """Work Fusion, 2026-12-25: PRT-0413 typed over to PRT-9413, and Checks blamed another file."""
+    from srdp_lifecycle import own_record
+
+    def look(_comp, _design):
+        if state is None:
+            raise RuntimeError('the cloud does not answer')
+        return state
+    monkeypatch.setattr(own_record, 'look', look)
+    records = lf.component_records(design('PLATE', Group('PRT-9413'), 'urn:one', vault_file='urn:one', vault_number='PRT-0413'))
+    (_name, text), = part_numbers.shared_notes(records)
+    assert 'stays PRT-0413' in text and ('changed by hand' in text and 'Put PRT-0413 back' in text) == typed == ('another file' not in text)
+
+
 def test_a_part_taken_out_of_the_group_gets_its_number_back_in_fusion():
     d = design('PLATE', Group(STAMP), 'urn:one', vault_file='urn:one', vault_number='PRT-0034')
     records = lf.component_records(d)
@@ -99,8 +115,41 @@ def test_a_linked_part_keeps_its_own_number_in_the_parts_list():
     assert [r['part_number'] for r in lf.component_records(top)] == ['ASY-0009', 'PRT-0034']
 
 
+def test_what_fusion_loads_again_after_a_rename_is_no_change():
+    """Work Fusion, 2026-12-25: the first save of a new assembly said "the model changed". Fusion loads each part's number and
+    description again after the file got its new name, some time after SR Drawing wrote them."""
+    from model_stamp import differs, with_words
+    child = design('Component1', Group('Component1'), 'urn:top').rootComponent
+    child.id, child.description = 'child', ''
+    top = design('Untitled', Group(STAMP), 'urn:top')
+    occ = NS(component=child, isReferencedComponent=False, assemblyContext=None)
+    top.rootComponent.allOccurrences = top.rootComponent.occurrences = NS(count=1, item=lambda _i: occ)
+
+    def now():
+        return with_words('shape', lf.said(top, {}))
+    known = {}
+    lf.component_records(top, known)
+    before = now()
+    for cid, name, number in (('root', 'ASY-0001 FRAME', 'ASY-0001'), ('child', 'PRT-0002 PIN', 'PRT-0002')):
+        assert lf.rename_part(top, cid, {'name': name, 'number': number, 'description': name[9:]}, known) == []
+    child.group.number, child.description = 'Component1', ''            # the old ones, for a moment
+    kept = with_words('shape', lf.said(top, known))
+    assert kept != before
+    child.group.number, child.description = 'PRT-0002', 'PIN'
+    assert differs(kept, now()) == ''
+    child.description = 'PIN, LONG'                                     # the engineer
+    assert differs(kept, now()) == 'words'
+
+
+def test_a_number_fusion_filled_in_follows_the_name_and_is_no_change():
+    part = design('Component1', Group('Component1'), 'urn:one')
+    before = lf.said(part, {})
+    part.rootComponent.name = part.rootComponent.group.number = 'Pin'
+    assert lf.said(part, {}) == before == [['root', '', 'PLATE']]
+
+
 def test_the_click_goes_on_and_the_editor_says_which_number_counts(tmp_path):
-    side = Side(tmp_path, FakeVault(tmp_path))
+    side = Side(tmp_path, FakeVault(tmp_path, ('ASY-0001', 'PRT-0034', 'PRT-0050')))
     side.pn = {'r': 'ASY-0001', 'b': 'PRT-0034'}
     records = side.records
     side.records = lambda: [dict(r, fusion_number='PRT-0050') if r['id'] == 'b' else r for r in records()]

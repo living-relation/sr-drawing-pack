@@ -528,12 +528,12 @@ def two_line_place(w, h, lines):
     """{'size', 'y'}: two lines of MATERIAL in their box: inside its width and height, and clear of the MATERIAL label
     when the top line is long enough to reach it (handbuilt-cad `dwg._on_label`)."""
     from .font import text_width_mm
-    y = 1.0 if lines[1].startswith('(') else 0.6      # brackets hang below the line of text
+    y = 1.0 if lines[1].startswith('(') else 0.5      # brackets hang below the line of text
     size, block = _two_line_size(lines, w), 2.6 + 0.15     # two lines 1.6 x the height apart, and room for marks
     size = min(size, (float(h) - 0.6 - y) / block)
     left, bottom, label_w, _lh = label_rect(w, h, 'MATERIAL')
     if (float(w) - text_width_mm(lines[0], size)) / 2.0 < left + label_w + 0.5:
-        size = min(size, (bottom - 0.3 - y) / block)
+        size = min(size, (bottom - VALUE_GAP - y) / block)
     return {'size': size, 'y': y}
 
 

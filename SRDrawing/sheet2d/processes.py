@@ -45,6 +45,26 @@ def keys(note):
     return list(dict.fromkeys(m.lastgroup for m in _WORDS.finditer(str(note or ''))))
 
 
+_STEP = re.compile(r'\s*(?:[,;+&]|(?<!\w)(?:AND|THEN)(?!\w))\s*', re.I)
+
+
+def split(note):
+    """The steps a process note names, one text each, in the order written (ADR-314): "WATERJET CUT, CNC MILLED" is two.
+    Words that name no step stay with the one before ("MJF, PA12"), "3D PRINTED, FDM" is one. No step named: the whole note."""
+    text = re.sub(r'^\s*PROCESS(?:ES)?\b\s*:?\s*', '', str(note or ''), flags=re.I).strip()
+    out, start, end, before = [], 0, 0, None
+    for m in list(_STEP.finditer(text)) + [None]:
+        now = keys(text[end:m.start() if m else len(text)])
+        if now:
+            if before and not (['printed'] in (before, now) and all(PROCESSES[k][0] == 'printed' for k in before + now)):
+                out.append(text[start:cut].strip())
+                start = end
+            before = now
+        if m:
+            cut, end = m.start(), m.end()
+    return out + [text[start:].strip()] if text else []
+
+
 def kind(note):
     """'welded', 'bent', 'pcb', 'harness', 'printed', 'cut', 'machined' or 'generic', the strongest the note names; '' when
     it names none. A cut part that is also machined, or a cut tube, is 'machined'; marks alone are 'generic'."""
@@ -54,9 +74,10 @@ def kind(note):
     return next((k for k in STRONGEST if k in kinds), 'generic' if kinds else '')
 
 
-def cut_process(note):
-    """How a flat part that is only cut is cut ('laser', 'plasma', 'router' ...), else None."""
-    return next((k for k in keys(note) if PROCESSES[k][0] == 'cut'), None) if kind(note) == 'cut' else None
+def is_plate_cut(note):
+    """True when a note names a cut from sheet or plate, also with machining after it. A cut tube is no plate."""
+    return any(PROCESSES[k][0] in ('cut', 'bent') for k in keys(note)) and not _TUBE.search(str(note)) \
+        and kind(note) in ('cut', 'bent', 'machined')
 
 
 def is_soft(material):

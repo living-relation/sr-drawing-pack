@@ -39,21 +39,29 @@ BUILTIN_SIZES = {
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'new_view_style', 'new_view_scale',
                 'projection', 'units_from')
 # Save to vault's part type and shop files answer, kept with the drawing (ADR-166; values in srdp_lifecycle.package).
-DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
+DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'view_only', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
+                   'bom_by_file',                                        # the BOM has one row per sub-assembly file, ADR-317
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
+                   'studs',                                              # a part's threads on the outside of a shaft, ADR-319
+                   'cut_sketch',                                         # the lines of the engineer's own "Cut file" sketch, ADR-319
+                   'design',                                             # the Fusion file the drawing belongs to, ADR-319
                    'typed_sizes',                                        # sizes typed in Fusion, with their decimals, ADR-295
                    'tapped_open',                                        # where the blind ones open, ADR-235
                    'tapped_behind',                                      # their ends hidden by a hole in line, ADR-245
                    'tilted_holes',                                       # holes along no model axis, ADR-172
                    'hole_unread',                                        # steps found in holes that no callout gives, ADR-280
+                   'cut_told',                                           # and those that got a section along the hole, ADR-309
+                   'aux_told',                                           # directions and callouts that got an auxiliary view, ADR-305
                    'tilted_radii',                                       # rounded corners along no model axis, ADR-227
                    'model_steps',                                        # flat faces along X, Y, Z, ADR-222
                    'unseen_holes',                                       # holes no standard view shows, ADR-160
                    'customer', 'spark_logo',                             # who owns the design, and the logo it carries, ADR-204
                    'process_confirmed',                                  # False until the engineer says how the part is made, ADR-221
                    'callouts_beside',                                    # callouts stand beside the views; absent: as last issued, ADR-263
+                   'words_mean',                                         # what the engineer said a changed text means, ADR-319
+                   'lines_to_features',                                  # the ordinates' lines run to their features; absent: as last issued, ADR-324
                    'first_explode')                                      # the first exploded view is still to come, ADR-201
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'drawn', 'approved',
@@ -279,12 +287,19 @@ def process_text(doc):
     return '', False
 
 
+def process_steps(doc):
+    """Every step the part is made in, one text each (ADR-314): as ticked, else read from the note's words."""
+    from .processes import split
+    note = process_note(doc)
+    return list((note or {}).get('processes') or split(process_text(doc)[0]))
+
+
 def props_with_process(doc):
     """The title fields plus the process note's words and the part's thinnest size: the tolerance block follows them
     (ADR-166, ADR-168). An assembly mixes part types, so it gets the general block whatever its note says, unless it is a
     harness or a circuit board (ADR-208)."""
     text = process_text(doc)[0]
-    if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 for row in doc.bom):      # one row placed once is a part
+    if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 or row.get('sub') for row in doc.bom):      # one row placed once is a part
         return dict(doc.properties, process=text if process_kind(text) in ('harness', 'pcb') else 'ASSEMBLY')
     return dict(doc.properties, process=text, thin_mm=thinnest_mm(doc)) if text else doc.properties
 
@@ -605,11 +620,15 @@ def _bom_warnings(doc, warnings):
 
 def process_open(properties):
     """True while a part's first drawing still waits for the engineer to say how the part is made (ADR-221,
-    handbuilt-cad DRAWING-RULES 58a). Only a drawing made with the question carries the mark; older ones never ask."""
-    return (properties or {}).get('process_confirmed') is False
+    handbuilt-cad DRAWING-RULES 58a). Only a drawing made with the question carries the mark; older ones never ask. A
+    weldment and a sheet metal part have their own process, so they never wait. While it waits the tolerance block has no
+    rows and Save to vault stops (ADR-301)."""
+    from .weldment import data_of
+    props = properties or {}
+    return props.get('process_confirmed') is False and not props.get('sheet_metal') and data_of(props) is None
 
 
-PROCESS_OPEN = 'How the part is made is not confirmed: it sets the tolerance block. Answer the question, or type the Process note.'
+PROCESS_OPEN = 'How the part is made is not picked, so the tolerance block is empty and Save to vault stops. Pick it on the Sheet tab, or type it.'
 
 
 def document_warnings(doc):

@@ -5,26 +5,25 @@ import zipfile
 from xml.sax.saxutils import escape
 
 # Column key, header, in BOM order. Item is auto-numbered (1, 2 / 1.1, 1.2) and never editable.
-# Fusion-writable: part_number, description, material (written to the component).
-# Component name, vendor, vendor part number and notes are never BOM columns (Daniel's rule). The component
+# Fusion-writable: part_number, description, mfr_pn, material (written to the component; Fusion has one number per part,
+# so ours and the maker's go to the same place and the number itself says which column it shows in, as on the drawing).
+# Component name, vendor and notes are never BOM columns (Daniel's rule). The component
 # name is still read so the report can say which component a message is about.
 COLUMNS = [
     ('item', 'Item'),
     ('qty', 'QTY'),
     ('part_number', 'Part Number'),
     ('description', 'Part Description'),
+    ('mfr_pn', 'MFR P/N'),
     ('material', 'Material'),
 ]
 KEYS = [k for k, _ in COLUMNS]
 HEADERS = dict(COLUMNS)
-EDITABLE = ['part_number', 'description', 'material']
-REQUIRED = ['part_number', 'description', 'material']
-DEFAULT_COLUMNS = ['item', 'qty', 'part_number', 'description', 'material']
+EDITABLE = ['part_number', 'description', 'mfr_pn', 'material']
+DEFAULT_COLUMNS = list(KEYS)
 STYLES = [('top', 'Top level'), ('indented', 'Indented (layered)'), ('parts', 'Parts only')]
-DEFAULTS = {'folder': '', 'style': 'top', 'columns': DEFAULT_COLUMNS}
-# Where SR Drawing keeps the material an engineer picked in its window (SRDrawing/lifecycle_fusion.py, ADR-201).
-CHOSEN_GROUP, CHOSEN_NAME = 'SRDrawingPack', 'material_chosen'
-NODE_FIELDS = ['id', 'name', 'part_number', 'description', 'material', '_soft']
+# 'shown_columns': a list saved before MFR P/N was a column ('columns') would hide a bought part's number, so it is not read.
+DEFAULTS = {'folder': '', 'style': 'top', 'shown_columns': DEFAULT_COLUMNS}
 
 
 def pick_columns(selected):
@@ -34,55 +33,10 @@ def pick_columns(selected):
     return out or list(DEFAULT_COLUMNS)
 
 
-def _group(nodes):
-    """[(first node, count)] grouping sibling occurrences by component id, first-seen order."""
-    order, first, count = [], {}, {}
-    for n in nodes:
-        i = n['id']
-        if i not in first:
-            order.append(i)
-            first[i] = n
-            count[i] = 0
-        count[i] += 1
-    return [(first[i], count[i]) for i in order]
-
-
-def _row(node, qty, item, level):
-    r = {k: (list(node[k]) if k == '_soft' else node[k]) for k in NODE_FIELDS if k in node}
-    r.update(item=item, qty=qty, level=level, top=level == 0, has_children=bool(node.get('children')))
-    r['_orig'] = {k: r.get(k, '') for k in EDITABLE}
-    return r
-
-
-def build_rows(tree, style='top'):
-    """tree: root's occurrences as nested dicts (NODE_FIELDS + 'children'). Styles:
-    top = root's direct children only, qty per assembly; indented = every level, item 1, 1.1, 1.1.1,
-    qty per one parent; parts = leaf parts only, total qty across the whole assembly."""
-    rows = []
-    if style == 'parts':
-        totals, first, order = {}, {}, []
-
-        def walk(nodes, mult):
-            for n, c in _group(nodes):
-                if n.get('children'):
-                    walk(n['children'], mult * c)
-                else:
-                    if n['id'] not in first:
-                        first[n['id']] = n
-                        order.append(n['id'])
-                        totals[n['id']] = 0
-                    totals[n['id']] += mult * c
-        walk(tree, 1)
-        return [_row(first[i], totals[i], str(k), 0) for k, i in enumerate(order, 1)]
-
-    def add(nodes, prefix, level):
-        for k, (n, c) in enumerate(_group(nodes), 1):
-            item = prefix + str(k)
-            rows.append(_row(n, c, item, level))
-            if style == 'indented' and n.get('children'):
-                add(n['children'], item + '.', level + 1)
-    add(tree, '', 0)
-    return rows
+def edits(row):
+    """{column: new text} for the cells that no longer say what the model says."""
+    was = row.get('_orig') or {}
+    return {k: row.get(k, '') for k in EDITABLE if row.get(k, '') != was.get(k, '')}
 
 
 def merge_edits(rows):
@@ -115,18 +69,6 @@ def spread_edits(rows, merged):
 def cell(row, key):
     v = row.get(key, '')
     return v if v is not None else ''
-
-
-def count_parts(component_names):
-    """Ordered {component name: count} from the list of every occurrence's component name."""
-    counts = {}
-    for n in component_names:
-        counts[n] = counts.get(n, 0) + 1
-    return counts
-
-
-def empty_cells(rows, required=REQUIRED):
-    return [(r['name'], k) for r in rows for k in required if not str(r.get(k) or '').strip()]
 
 
 TEXT_LIMIT = 255        # Excel takes no longer quoted text; a longer cell is never read as a number or a date
@@ -193,17 +135,25 @@ def write_xlsx(path, rows, sheet='BOM', columns=None):
     return path
 
 
-def report(rows, blocked):
-    """blocked: list of (row name, field, reason)."""
+FIELDS = {'part_number': 'part number', 'mfr_pn': 'MFR P/N', 'all': 'every change'}
+SAID = 5        # lines the message box names; the rest is in the report file
+
+
+def not_written(blocked, most=SAID):
+    """What could not be written and why, for the message box: one line for each part and reason. blocked: as in `report`."""
+    found = {}
+    for name, field, why in blocked:
+        found.setdefault((name, why), []).append(FIELDS.get(field, field))
+    lines = ['%s (%s): %s' % (name, ', '.join(dict.fromkeys(fields)), why) for (name, why), fields in found.items()]
+    if len(lines) > most:
+        lines[most:] = ['%d more in the report file.' % (len(lines) - most)]
+    return lines
+
+
+def report(rows, blocked, missing=(), checks=()):
+    """blocked: [(name, field, reason)]; missing: [(row, what it lacks)]; checks: lines on what to put right."""
     lines = ['SR BOM report', '', 'Parts: %d rows, %d pieces' % (len(rows), sum(int(r.get('qty') or 0) for r in rows))]
-    rows = merge_edits(rows) if any('id' in r for r in rows) else rows
-    lines += ['', 'Blocked (%d):' % len(blocked)] + ['  %s: %s - %s' % b for b in blocked]
-    emp = empty_cells(rows)
-    lines += ['', 'Still empty (%d):' % len(emp)] + ['  %s: %s' % e for e in emp]
+    lines += ['', 'Blocked (%d):' % len(blocked)] + ['  %s: %s - %s' % (name, FIELDS.get(field, field), why) for name, field, why in blocked]
+    lines += ['', 'Checks (%d):' % len(checks)] + ['  %s' % c for c in checks]
+    lines += ['', 'Still empty (%d):' % len(missing)] + ['  Item %s, %s: %s' % (r['item'], r['name'], what) for r, what in missing]
     return '\n'.join(lines) + '\n'
-
-
-def material_unchosen(name, default, chosen=''):
-    """True when a component only carries the material Fusion gives every new body: nobody chose it. Fusion's
-    default counts as chosen once it was picked in SR Drawing's window (the same rule as SR Drawing, ADR-201)."""
-    return bool(name and default and name == default and chosen != default)

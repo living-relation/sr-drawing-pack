@@ -37,6 +37,7 @@ def test_name_without_a_leading_number_gives_nothing(name):
     ('Plate copy', ['copy']),
     ('PRT-0012 BRACKET, MOUNTING, MOTOR', []),
     ('PRT-0013 PLATE, BASE, 300 X 200', []),
+    ('PRT-100000 PLATE', []), ('PRT-0013 PLATE 300612', ['300612']),
 ])
 def test_revision_words_are_found(name, words):
     assert revision_words(name) == words
@@ -99,7 +100,7 @@ def test_fusions_time_stamp_is_never_shown_as_the_number():
 
 def test_a_linked_part_without_a_vault_number_says_where_to_fix_it():
     from srdp_lifecycle import flow
-    plate = dict(_rec('BASE PLATE', '2026-12-22-07-48-20-931'), id='p', is_linked=True)
+    plate = dict(_rec('BASE PLATE', '2026-12-22-07-48-20-931', 'Plate'), id='p', is_linked=True)
     assert flow.vault_blockers({'records': [plate]}) == ['1 part has no part number: BASE PLATE. ' + flow.NO_NUMBER]
     assert 'open its own design' in flow.NO_NUMBER and "maker's number" in flow.NO_NUMBER
 
@@ -144,7 +145,7 @@ def test_many_bad_names_get_one_line_that_fixes_them_all():
     recs = [{'id': str(i), 'name': 'Lid %d' % i, 'part_number': 'PRT-%04d' % i, 'description': '', 'material': 'PLA',
              'is_root': False, 'has_children': False} for i in (1, 2, 3)]
     work = {'records': recs, 'checks': []}
-    assert flow.flags(work) == ['Click SR Drawing in Fusion again and approve the new names in the window that opens']
+    assert flow.flags(work) == ['Click SR Drawing in Fusion again and approve the new file names in the window that opens']
     linked = [dict(r, is_linked=True) for r in recs]            # renamed in their own designs
     assert flow.fix_note({'records': linked}) == ''
 

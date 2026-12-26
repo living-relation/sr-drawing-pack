@@ -8,7 +8,7 @@ alone.
 
 Up to MOST items is one view of every part. A bigger machine is taken apart in steps, as few as keep the balloons readable:
 the whole with its subassemblies in one piece, then each subassembly on its own (two small ones share a sheet), a crowded
-one in neighbouring stretches. Items none of them could show get another view of just those, a speck by itself.
+one in neighbouring stretches. A sub-assembly that is one row of the parts list stays in one piece, with one balloon (ADR-317). Items none of them could show get another view of just those, a speck by itself.
 """
 import math
 
@@ -24,7 +24,7 @@ from . import explode_panel, links
 WANTED = 'first_explode'        # the drawing's property: its exploded view is still to come
 MARK = 'first'                  # on such a view until it has its scale and balloons: {'items': its BOM rows, 'half', 'row': its
                                 # part of the sheet (_halves), 'rest': the round}
-LABEL = 'Exploded view'
+LABEL = explode_panel.LABEL
 EDGE = 12.0                     # sheet edge to the inside of the border
 STRIP = 12.0                    # the title strip of a later sheet, with its gap
 BALLOONS = 26.0                 # round the view, for its balloons
@@ -52,14 +52,15 @@ def _views(ses):
     doc = DrawingDocument.from_dict(ses.doc)
     found = {v['id']: v for v in (ses.explode.plan or {}).get('variants') or []}
     count = sum(1 for row in doc.bom if row.get('shown', True))
-    whole = (found.get('parts') if count <= MOST else None) or found.get('all') or found.get('parts')
+    apart = count <= MOST and not any(row.get('sub') for row in doc.bom)
+    whole = (found.get('parts') if apart else None) or found.get('all') or found.get('parts')
     if whole is None or len(whole.get('paths') or []) < 2:
         return []
     keys, names = {}, names_apart(ses.step, doc, ses.explode.copy['names'])
     for name in set(names):
         keys[name] = bom_key_of(doc, name)
     every = {row.get('key') for row in doc.bom if row.get('shown', True)}
-    if count <= MOST:
+    if apart:
         return [{'variant': whole['id'], 'items': sorted(every), 'hide': [], 'label': LABEL, 'half': None}]
     own = [v for v in found.values() if str(v['id']).startswith('g:')]
     inside = {i for v in own for i in _solids(v)}
@@ -216,7 +217,7 @@ def off_the_assembled_view(doc, step=None):
 def _to_the_flat_views(doc, step):
     """The drawing with the assembled view's leftover automatic balloons on the front, top or right view where the part
     shows. A view that cannot be read (no lines yet, no part picture) is passed over."""
-    from sheet2d.partpick import _frame, leader_tips, link_for, parts_shown
+    from sheet2d.partpick import leader_tips, parts_shown
     sid = doc['sheets'][0]['id']
 
     def autos(view):
@@ -249,13 +250,7 @@ def _to_the_flat_views(doc, step):
         tips = dict(has, **{key: {'x': tip['x'], 'y': tip['y']} for key, tip in new.items()})
         doc = execute(doc, 'auto_balloons', {'sheet': sid, 'view': vid, 'tips': tips, 'layout': 'square',
                                              'skip_untargeted': True})['document']
-        drawing = DrawingDocument.from_dict(doc)
-        _sheet, el = links.find_view(doc, vid)
-        to_view, _to_sheet = _frame(drawing, el, geom)
-        for item in autos(vid):
-            if item['bom_key'] in new:
-                u, v = to_view(float(item['ax']), float(item['ay']))
-                item['link'] = link_for(drawing, el, geom, new[item['bom_key']]['solid'], u, v)
+        tie(doc, vid, new)
     return doc
 
 
@@ -315,8 +310,10 @@ def _clear_caption(doc, vid, wish):
 def finish(doc, vid, parts):
     """Its lines are in: the largest standard scale that leaves room for balloons, the middle of the sheet, and a balloon
     on each of its BOM items that shows, tied to its part. Returns the drawing."""
+    from sheet2d.annotate import view_caption
+    from sheet2d.canvas import VIEW_CAPTION_H
     from sheet2d.model import find_element, size_of
-    from sheet2d.partpick import _frame, leader_tips, link_for
+    from sheet2d.partpick import leader_tips
     from sheet2d.viewsheet import CAPTION_ROOM, STD_SCALES
     sheet, el = links.find_view(doc, vid)
     mark = el.pop(MARK)
@@ -325,12 +322,13 @@ def finish(doc, vid, parts):
     u0, u1, v0, v1 = geom['extent']
     spec = size_of(DrawingDocument.from_dict(doc), sheet.get('size') or 'B')
     wide, high = float(spec['width']), float(spec['height'])
-    low = EDGE + STRIP + CAPTION_ROOM
+    under = CAPTION_ROOM + 1.6 * VIEW_CAPTION_H * max(0, len(view_caption({'kind': 'exploded', 'label': el.get('label')}, None)) - 1)
+    low = EDGE + STRIP + under
     x0, x1 = (EDGE, wide - EDGE) if half is None else ((EDGE, wide / 2.0), (wide / 2.0, wide - EDGE))[half]
     y0, y1 = low, high - EDGE
     if mark.get('row') is not None:             # half as high: the upper one's caption is above the middle
         middle = (y0 + y1) / 2.0
-        y0, y1 = ((y0, middle), (middle + CAPTION_ROOM, y1))[mark['row']]
+        y0, y1 = ((y0, middle), (middle + under, y1))[mark['row']]
     room = (x1 - x0 - 2 * BALLOONS) / max(u1 - u0, 1e-6), (y1 - y0 - 2 * BALLOONS) / max(v1 - v0, 1e-6)
     el['scale'] = next((name for value, name in STD_SCALES if value <= min(room)), STD_SCALES[-1][1])
     links._resize(doc, sheet, el)
@@ -346,12 +344,18 @@ def finish(doc, vid, parts):
         return doc
     wish = {'sheet': sheet['id'], 'view': vid, 'tips': rows, 'layout': 'square', 'skip_untargeted': True}
     doc = _clear_caption(execute(doc, 'auto_balloons', wish)['document'], vid, wish)
-    drawing = DrawingDocument.from_dict(doc)
-    _s, el = links.find_view(doc, vid)
-    to_view, _to_sheet = _frame(drawing, el, geom)
-    for sheet in doc['sheets']:
-        for item in sheet.get('elements') or []:
-            if item.get('type') == 'balloon' and item.get('view') == vid:
-                u, v = to_view(float(item['ax']), float(item['ay']))
-                item['link'] = link_for(drawing, el, geom, rows[item['bom_key']]['solid'], u, v)
+    tie(doc, vid, rows)
     return doc
+
+
+def tie(doc, vid, rows):
+    """The program's balloons of view `vid` on the BOM items of `rows` {BOM row: its leader tip}, each tied to its part."""
+    from sheet2d.partpick import _frame, link_for
+    drawing = DrawingDocument.from_dict(doc)
+    sheet, el = links.find_view(doc, vid)
+    geom = view_geometry(el['geom'])
+    to_view, _to_sheet = _frame(drawing, el, geom)
+    for item in sheet['elements']:
+        if item.get('type') == 'balloon' and item.get('view') == vid and item.get('auto') and item['bom_key'] in rows:
+            u, v = to_view(float(item['ax']), float(item['ay']))
+            item['link'] = link_for(drawing, el, geom, rows[item['bom_key']]['solid'], u, v)

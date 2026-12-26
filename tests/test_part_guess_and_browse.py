@@ -11,7 +11,9 @@ import pytest
 
 from drawing_editor import filedialog, server as srv
 from drawing_editor.session import Session
+from drawing_editor.sheetchecks import vault_stops
 from fake_vault import FakeVault
+from sheet2d.model import PROCESS_OPEN, DrawingDocument, process_open
 from sheet2d.sample import build_sample
 from srdp_lifecycle import flow, processnote, vault_client
 
@@ -61,6 +63,11 @@ def _tolerance(ses):
     return block_value(dict(props, tol_tiers=None), 2)      # the X.XX row the process gives, without the sample's own rows
 
 
+def _block(ses):
+    from sheet2d.annotate import block_text
+    return block_text(dict(ses.doc['properties'], tol_tiers=None, units='mm'))
+
+
 def test_the_window_suggests_the_note_and_the_tolerance_follows_it(monkeypatch):
     ses = _session(monkeypatch)
     v = ses.scene()['vault']
@@ -98,6 +105,49 @@ def test_a_parts_first_drawing_asks_how_it_is_made_until_the_engineer_says(monke
     assert PROCESS_OPEN not in execute(ses.doc, 'check', {})['result']['warnings']
 
 
+def test_the_question_knows_the_shape_is_still_being_read(monkeypatch):
+    """ADR-314: the question can open before the model's shape is read; the page then asks again for its star."""
+    ses = _session(monkeypatch, dict(LID, name='PLATE', description='Base plate', material='Steel'))
+    ses.step = 'plate.step'
+    box = ses._features['plate.step'] = {'done': threading.Event(), 'value': None}
+    got = ses._process()
+    assert got['reading'] and not got['suggested'] and got['steps'] == []
+    box['value'] = {'flat': 3.0}
+    box['done'].set()
+    got = ses._process()
+    assert not got['reading'] and got['suggested'] == 'PROCESS: LASER CUT' and got['steps'] == ['LASER CUT']
+    ses._features['plate.step'] = {'done': threading.Event(), 'value': None}
+    ses.work['records'][0]['description'] = 'MILLED PLATE'       # the words are enough: nothing to wait for
+    assert not ses._process()['reading']
+
+
+def test_only_a_process_written_in_the_description_counts_as_chosen(monkeypatch):
+    """ADR-301: any other clue is offered in the picker, prints nothing and sets no tolerance until the engineer picks it."""
+    assert processnote.chosen(LID) == 'PROCESS: MJF, PA12' and processnote.chosen({'description': 'Bracket, laser cut'})
+    assert not any(processnote.chosen(r) for r in (
+        {'name': 'CLIP FDM'}, {'material': 'PA 12'}, {'description': 'BRACKET', 'material': 'PLA'}, {}, None))
+    ses = _session(monkeypatch, {'id': 'a', 'name': 'CLIP FDM', 'description': 'CLIP', 'material': 'PLA', 'is_root': True})
+    ses.doc['properties']['process_confirmed'] = False
+    got = ses.scene()['process']
+    assert got['ask'] and got['text'] == '' and got['suggested'] == 'PROCESS: FFF, PLA' and _tolerance(ses) is None
+    assert 'NOT SET' in _block(ses) and '\u00b1' not in _block(ses) and vault_stops(DrawingDocument.from_dict(ses.doc)) == [PROCESS_OPEN.rstrip('.')]
+    with pytest.raises(ValueError, match='not picked'):
+        ses.command('save_to_vault', {})
+    ses.command('set_process', {'text': got['suggested']})          # on the sheet, but nobody said so yet
+    assert _tolerance(ses) is None
+    ses.command('set_process', {'text': got['suggested'], 'confirm': True})
+    assert _tolerance(ses) == 1.0 and '\u00b1' in _block(ses) and not vault_stops(DrawingDocument.from_dict(ses.doc))
+    ses.command('set_process', {'text': ''})                        # taken away again: the question is open again
+    assert _tolerance(ses) is None and 'NOT SET' in _block(ses)
+    ses.command('place_text_note', {'sheet': 's1', 'x': 20, 'y': 60, 'text': 'Process: CNC milled'})     # typed counts as said
+    assert _tolerance(ses) == .2 and not ses.scene()['process']['ask']
+
+
+def test_a_weldment_or_a_sheet_metal_part_never_waits_for_a_process():
+    assert process_open({'process_confirmed': False}) and not process_open({}) and not process_open({'process_confirmed': True})
+    assert not process_open({'process_confirmed': False, 'weldment': {}}) and not process_open({'process_confirmed': False, 'sheet_metal': {'t': 1}})
+
+
 def test_the_sheet_tab_lists_the_sheet_sizes_and_changes_every_sheet(monkeypatch):
     """The Sheet size list (ADR-221): the standard sizes, the current one marked, one size for the whole drawing."""
     ses = _session(monkeypatch)
@@ -118,17 +168,44 @@ def test_a_process_typed_as_a_note_on_the_sheet_counts_and_is_not_doubled(monkey
     assert got['text'].strip() == 'Process: SLS nylon' and got['own'] and not got['suggested'] and _tolerance(ses) == .5
 
 
-def test_an_assembly_and_a_sheet_metal_part_have_no_process_note_here(monkeypatch):
+def test_a_part_can_have_several_steps_and_each_is_kept_on_its_own(monkeypatch):
+    """ADR-314: ticked one by one, printed as one note, the tolerance block the looser value per row."""
+    ses = _session(monkeypatch)
+    ses.command('set_process', {'processes': ['WATERJET CUT', 'CNC MILLED'], 'confirm': True})
+    note = next(n for n in ses.doc['notes'] if 'PROCESS' in n['text'])
+    assert note['text'] == 'PROCESS: WATERJET CUT, CNC MILLED' and note['processes'] == ['WATERJET CUT', 'CNC MILLED']
+    assert ses.scene()['process']['steps'] == ['WATERJET CUT', 'CNC MILLED'] and _tolerance(ses) == .5
+    ses.command('edit_note', {'key': note['key'], 'text': 'PROCESS: CNC MILLED'})      # typed over on the sheet
+    assert ses.scene()['process']['steps'] == ['CNC MILLED'] and _tolerance(ses) == .2
+    ses.command('set_process', {'processes': []})
+    assert not any('PROCESS' in n['text'] for n in ses.doc['notes'])
+
+
+@pytest.mark.parametrize('note, steps', [
+    ('PROCESS: MJF, PA12', ['MJF, PA12']), ('PROCESS: 3D PRINTED, FDM, CNC MILLED', ['3D PRINTED, FDM', 'CNC MILLED']),
+    ('laser cut and milled', ['laser cut', 'milled']), ('A36, PLASMA CUT + BENT', ['A36, PLASMA CUT', 'BENT']),
+    ('5-axis machined, then anodized', ['5-axis machined, then anodized']), ('INJECTION MOLDED', ['INJECTION MOLDED']), ('', [])])
+def test_typed_words_are_read_as_steps(note, steps):
+    from sheet2d.processes import split
+    assert split(note) == steps
+
+
+def test_an_assembly_has_no_process_note_and_a_sheet_metal_part_only_adds_to_its_own(monkeypatch):
     assert _session(monkeypatch, dict(LID, has_children=True), kind='ASY').scene()['process'] is None
     ses = _session(monkeypatch)
     ses.doc['properties']['sheet_metal'] = {'facts': {}, 'answers': {}}
-    assert ses._process() is None
+    got = ses._process()
+    assert got['also'] and not got['suggested'] and not got['ask']
+    assert [c[0] for c in got['choices']] == ['CNC MILLED', 'CNC TURNED', 'SAW CUT']       # its cut is its own answer
 
 
 class _Gate(object):
     """A signed-in Engineer whose sign-in came from Fusion."""
     def __init__(self, client):
         self.client = client
+
+    def vault_client(self):
+        return self.client
 
     def check(self, name):
         pass
@@ -186,16 +263,15 @@ def test_tests_never_touch_the_real_settings_folder():
 
 # ---- browsing ----
 
-def test_a_shop_file_can_be_any_type(monkeypatch):
+def test_only_a_drawing_is_browsed_for(monkeypatch):
     asked = []
     monkeypatch.setattr(filedialog, 'ask', lambda title, filters, save=False, current=None:
                         asked.append((title, [p for _l, p in filters], save, current)) or 'C:\\x\\part')
-    assert filedialog.browse('shop_file') == 'C:\\x\\part'
-    filedialog.browse('open')
-    assert asked == [('Add a shop file', [], False, None), ('Open a drawing', ['*.srdrawing', '*.json'], False, None)]
+    assert filedialog.browse('open') == 'C:\\x\\part'
+    assert asked == [('Open a drawing', ['*.srdrawing', '*.json'], False, None)]
     assert filedialog.filter_text(()) == 'All files (*.*)\0*.*\0\0'
     with pytest.raises(ValueError):
-        filedialog.browse('drawing_pdf')
+        filedialog.browse('shop_file')          # Fusion makes them (ADR-311)
 
 
 def test_save_as_adds_the_extension_and_never_replaces_unasked():
@@ -224,15 +300,15 @@ def _post(url, body):
 
 def test_the_server_answers_the_path_and_only_to_a_signed_in_engineer(monkeypatch):
     ses = Session(build_sample())
-    monkeypatch.setattr(filedialog, 'ask', lambda *a, **k: 'C:\\jobs\\lid.3mf')
+    monkeypatch.setattr(filedialog, 'ask', lambda *a, **k: 'C:\\jobs\\lid.srdrawing')
     httpd = srv.make_server(ses, 0)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     url = 'http://127.0.0.1:%d' % httpd.server_address[1]
     try:
-        assert _post(url, {'for': 'shop_file'}) == (200, {'path': 'C:\\jobs\\lid.3mf'})
+        assert _post(url, {'for': 'open'}) == (200, {'path': 'C:\\jobs\\lid.srdrawing'})
         assert _post(url, {'for': 'nonsense'})[0] == 400
         monkeypatch.setattr(ses, 'can_view', lambda: False)
-        assert _post(url, {'for': 'shop_file'})[0] == 403
+        assert _post(url, {'for': 'open'})[0] == 403
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -242,7 +318,7 @@ def test_no_place_on_the_page_asks_for_a_typed_path():
     static = os.path.join(os.path.dirname(srv.__file__), 'static')
     text = ''.join(open(os.path.join(static, n), encoding='utf-8').read() for n in ('index.html', 'editor.js'))
     assert not re.search(r'full path[,)]|window\.prompt\([^)]*(path|file)', text, re.I)
-    assert "browse('open'" in text and "browse('save_as'" in text and "browse('shop_file'" in text
+    assert "browse('open'" in text and "browse('save_as'" in text and "browse('shop_file'" not in text
 
 
 # ---- the shape, from a STEP (needs OCP) ----

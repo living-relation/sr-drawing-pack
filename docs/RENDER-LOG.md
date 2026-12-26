@@ -3,8 +3,80 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-25 · ADR-329 · leaders and bend radii on the flat pattern sheet
+- Folder: `2026-12-25-flat-leaders-radii/`: `flat-pattern-sheet.png` (before and after, a made-up bent part with bends of R2.0 and R5.0).
+- Result: no leader over a bend line, words or another leader on seven made-up parts (6 crossed a bend line before); the bend table gives R2.0 and R5.0 with their allowances. Found in work Fusion on 2026-12-25, fixed in the cloud, second look in Fusion to come.
+
+## 2026-12-25 · ADR-328 · a view square to an angled face after a change
+- Folder: `2026-12-25-angled-face-changes/`: `countersinks-at-the-edge.png` and `face-turned.png` (before and after, a made-up block with a face at 35 degrees, two countersunk holes and a blind one).
+- Result: with the countersinks through the edge the view stays whole with both callouts and all places; at 25 degrees the callout stands clear of HOLE 45.0. Found in work Fusion on 2026-12-25, fixed in the cloud, second look in Fusion to come.
+
+## 2026-12-25 · ADR-327 · a bend's radius once, in the note
+- Folder: `2026-12-25-bend-radius-once/`: `dimensions-sheet.png` (before and after, a made-up bent plate with one flange at 45 degrees and one at 90).
+- Result: `2X R2.0 INSIDE` and `2X R3.5 OUTSIDE` are gone from the Dimensions sheet; the bend note gives R2.0 INSIDE. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-308 · slots and cut-outs of a bent part on the flat pattern
+- Folder: `2026-12-24-cutouts-on-flat/`: `cuts-before-after.png` (a made-up bent part with two slots, a rectangle and an L-shaped cut-out; the flat pattern sheet).
+- Result: a slot was placed by both round ends and a rectangle by four edges with no callout; now each has one callout and one place. The extra sheet that gave only bend radii is gone. Cloud, not tried in Fusion.
+
+## 2026-12-25 · ADR-314 · a thick plate that is cut and milled
+- Folder: `2026-12-25-two-steps/`: `before-after.png` (a made-up 100 x 60 x 10 steel plate, laser cut and milled), `suggestion-star.png` (the question once the shape is read).
+- Result: the block prints ±4, ±0.8, ±0.50 as for the laser cut alone (it was ±2, ±0.3, ±0.20). The star comes about a second after the shape is read and never over the engineer's own tick. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-313 · sheet metal and weld lines from the model
+- Folder: `2026-12-24-model-words/`: `sheet-metal.png` (the SM-101 sample as Stainless Steel) and `weldment.png` (the notes of a made-up frame), before and after; `editor.png` (the new boxes).
+- Result: MATERIAL says STAINLESS STEEL with no grade or finish, no grain arrow, no weld process or quality until typed. Drawn in the cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-301 · a process prints once it is picked
+- Folder: `2026-12-24-process-once-picked/`: `before-after.png` (a made-up plate whose file name says FDM), `picker.png` (the question with the suggestion marked).
+- Result: no PROCESS note, and TOLERANCES: NOT SET in the block, until Use these is pressed. Drawn in the cloud and in a test browser, not tried in Fusion.
+
+## 2026-12-25 · ADR-317 · a sub-assembly stays whole in the exploded view
+- Folder: `2026-12-25-sub-assembly-in-one-piece/`: `before-after.png` (a made-up machine: a linked frame of two plates and a screw, a cover with its screw, a block; the real editor page and planner).
+- Result: the frame's plate and screw stay in it with no dotted line; the cover, its screw and the block still move off. "Exploded, every part" is offered beside it. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-326 · zeros added to one size at a time
+- Folder: `2026-12-24-added-zeros/`: `editor-before-after.png` (the editor with a made-up plate: a slot width, a boss, an edge and one place in the hole table with 2 decimals asked for).
+- Result: 6.0 prints 6.00 and so on, each on that size only. Asking for 0 is refused with the model's size named, and a bend's allowance offers no Decimals. Cloud, in a browser; not tried in Fusion.
+
+## 2026-12-24 · ADR-324 · location lines that run to their features
+- Folder: `2026-12-24-lines-to-features/`: `panel-before-after.png` (a made-up panel's flat pattern with cut-outs, a slot and a notch), `plate-before-after.png` (a made-up plate with holes).
+- Result: each line starts at its hole's centre mark or just off its edge. The cut-outs show four sides and one radius. No line runs through words. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-320 · an angled flange fully sized, no size twice
+- Folder: `2026-12-24-angled-flange-sizes/`: `z-part.png` (before and after of a made-up Z with a web at 60 degrees).
+- Result: the web is placed by one size to the sharp corner of its first bend, with thin lines run on to it. A plain bracket prints no size more than its overall sizes and angle. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-309 · each hole called out once, and a section for one no view can show
+- Folder: `2026-12-24-holes-called-out-once/`: `both-sides.png` (before and after of a made-up block with equal blind holes from both faces and equal countersinks), `inside-a-box.png` (a box with holes in
+  its inside walls; before, Checks said that 3 holes were not dimensioned).
+- Result: one callout with `BOTH SIDES` and no sheet for the bottom; sections A-A and B-B with `2X ⌀4.0 ↧ 7.0` and `⌀6.0 ↧ 6.0`. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-305 · a view square to each angled face with holes
+- Folder: `2026-12-24-angled-faces/`: before and after of a made-up machined block (`block-dimensions.png`), a bent part with its flat pattern (`bent-dimensions.png`, `bent-flat-pattern.png`)
+  and a plain plate (`plate-dimensions.png`); `strut.png` (holes from both sides, one view) and `face-turned-two-ways.png`.
+- Result: the block's three holes are called out and placed in VIEW A, lined up with the front view, which gives the 35 degrees and the ends of the face. The bent part gets no such view and the plate
+  prints as before. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-304 · a bent part's holes on the flat pattern sheet only
+- Folder: `2026-12-24-bent-holes-on-flat/`: `dimensions-sheet.png`, `flat-pattern-sheet.png` (before and after, a made-up bent plate with one flange at 45 degrees and one at 90).
+- Result: the Dimensions sheet gives the two flanges and the bend radii, the flat pattern sheet all seven holes. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-295 · typed decimals stay with their own feature
+- Folder: `2026-12-25-own-feature-decimals/`: `before-after.png` (a made-up 100 x 60 x 20 plate in inches, three 5 mm holes nobody typed, 12.00 and 5.00 mm typed elsewhere).
+- Result: the holes print .20 and .47 (they were .197 and .472); the 20.00 mm typed on the plate's extrude still prints .787. Cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-315 · nothing about what goes into a hole
+- Folder: `2026-12-24-hole-use/`: `before-after.png` (the SM-101 sample with 5.41 holes and an M4 clinch nut picked).
+- Result: the CLINCH HARDWARE table, H1 and the maker's tolerance are gone; the hole prints as modeled. Drawn in the cloud, not tried in Fusion.
+
+## 2026-12-24 · ADR-314 · several steps for one part
+- Folder: `2026-12-24-several-processes/`: `pick-steps.png` (tick boxes), `sheet-metal-extra-step.png` (a made-up tray that is also milled).
+- Result: the note prints both steps, the block takes the looser values. Browser here (cloud), not tried in Fusion.
+
 ## 2026-12-24 · ADR-295 · the decimals typed in Fusion
 - Folder: `2026-12-24-typed-decimals/`: `before-after.png` (a made-up 100 x 60 plate, typed decimals given by hand).
+- `tolerance-box-dimensions.png`: a tolerance and words typed on a slot, a hole table size, a location and a boss, in the editor.
 - Result: 2.150 prints as typed (it was 2.2), 30.25 and 12.50 too, a tapped hole prints its thread only. Checks lists 2.150: no tolerance row. Cloud, not tried in Fusion.
 - `as-typed-in-fusion.png`: a made-up plate drawn from the 17 sizes work Fusion gave for it (two through holes of one size typed 5.00 and 5.0). Each prints as typed. Drawn in the cloud.
 

@@ -13,6 +13,7 @@ from .engines import SHADED
 from .pdf import write_pdf
 from .section import draw_section_mark, section_out_of_date
 from .exploded import exploded_out_of_date, view_trails
+from . import auxview, ordlines
 from .detailview import detail_out_of_date
 from .viewsheet import draw_view_lines, geometry_pct, min_line_mm, small_feature_mm, view_geometry, view_stale
 
@@ -64,13 +65,9 @@ def render_sheets(doc):
             if kind == 'view':
                 shown = resolved_view(doc, sheet, el)
                 caption = view_caption(shown, sheet_scale(doc, sheet))
-                if el.get('kind') == 'exploded' and (exploded_out_of_date(doc, el) or view_stale(el.get('geom'))):
-                    # Never old lines (ADR-114): blank with the warning until it is drawn from the new plan.
-                    draw_out_of_date(canvas, shown, caption, EXPLODE_OUT_OF_DATE)
-                    continue
-                if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el):
-                    # Never stale lines (ADR-114): blank with the warning until the parent's lines are redrawn.
-                    draw_out_of_date(canvas, shown, caption, OUT_OF_DATE)
+                old = out_of_date(doc, el)
+                if old:
+                    draw_out_of_date(canvas, shown, caption, old)
                     continue
                 geom = view_geometry(el.get('geom'))
                 if geom is not None and el.get('kind') == 'detail':
@@ -145,6 +142,7 @@ def render_sheets(doc):
                     draw_note_flag(canvas, float(el['x']), float(el['y']), float(el['ax']), float(el['ay']), number)
         canvas.drawn.append((len(canvas.items), None))
         _detail_marks(doc, sheet, canvas)
+        ordlines.stop_at_words(canvas)
         out.append(canvas)
     return out
 
@@ -188,6 +186,17 @@ def draw_annotation(canvas, doc, sheet, el):
     elif kind == 'hole':
         draw_hole_callout(canvas, el, hole_callout_lines(el, doc.properties))
 
+def out_of_date(doc, el):
+    """The warning a view prints in place of its lines, or '': never old lines (ADR-114), blank until it is drawn from the
+    new plan or its parent's new lines."""
+    if el.get('kind') == 'exploded' and (exploded_out_of_date(doc, el) or view_stale(el.get('geom'))):
+        return EXPLODE_OUT_OF_DATE
+    if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el) or \
+            auxview.out_of_date(doc, el):
+        return OUT_OF_DATE
+    return ''
+
+
 def linked_out_of_date(doc, el):
     """True when a detail or section view's parent view has changed and its lines are not redrawn yet: the
     parent's lines are marked out of date (a redraw is running or failed), or were made with another display or
@@ -224,6 +233,7 @@ def _detail_ratio(doc, sheet, el, shown):
 
 def _detail_marks(doc, sheet, canvas):
     """Detail circles and section cut lines drawn on parent views that sit on this sheet."""
+    auxview.draw_marks(doc, sheet, canvas)
     ids = {el.get('id') for el in sheet.get('elements') or []}
     for other in doc.sheets:
         for el in other.get('elements') or []:
@@ -252,9 +262,10 @@ def value_text(doc, sheet, el):
     """
     from .anchors import feature_test, measure as true_size
     from .features import num
+    from .bendplaces import dimension_units
     from .units import alt_text, from_mm, primary_decimals, printed, units_of
     tol = el.get('tol')
-    from .units import degree_places, shown_units
+    from .units import degrees_text, shown_units
     units = shown_units(doc.properties)
     kind = el.get('measure') or 'linear'
     if kind == 'chamfer':
@@ -262,29 +273,27 @@ def value_text(doc, sheet, el):
         leg = float(el.get('leg') or 0.0)
         angle = float(el.get('angle') or 45.0)
         if abs(angle - 45.0) <= 0.5:
-            return sized(el, 'size', leg, units, doc.properties, 'C', el.get('decimals'))
-        return '%s X %s' % (sized(el, 'size', leg, units, doc.properties, '', el.get('decimals')), angled(el, 'angle', angle))
+            return sized(el, 'size', leg, units, doc.properties, 'C', el.get('decimals'), 'cham')
+        return '%s X %s' % (sized(el, 'size', leg, units, doc.properties, '', el.get('decimals'), 'cham'), angled(el, 'angle', angle))
     if kind == 'angle':
         deg = el.get('value')
         if deg in (None, ''):
             deg = true_size(doc, sheet, el)
         if deg is None:
             return '?\u00b0'
-        dec = el.get('decimals')
-        if dec is None:
-            dec = degree_places(deg, .005)       # as modeled: 22.25 prints 22.25
-        return _with_degrees(dim_text(round(float(deg), int(dec)), tol, decimals=int(dec)))
+        return _with_degrees(dim_text(degrees_text(deg, el.get('decimals'), .005), tol))      # as modeled: 22.25 prints 22.25
     value = el.get('value')
     value_mm = None
     if value in (None, ''):
         value_mm = true_size(doc, sheet, el)
         if value_mm is None:
             value_mm = round(dim_measure(el) / _paper_scale(doc, sheet, el), 6)
+        units = dimension_units(doc, el, units)
         value = from_mm(value_mm, units)
-        asked = 'dia' if kind == 'diameter' else None, feature_test(doc, el) if getattr(units, 'typed', None) else None
+        asked = {'diameter': 'dia', 'radius': 'rad'}.get(kind), feature_test(doc, el) if getattr(units, 'typed', None) else None
         decimals = primary_decimals(value_mm, units, el.get('decimals'), *asked)
     else:
-        decimals = el.get('decimals')
+        value, decimals = _with_zeros(doc, sheet, el, value, units), None
     prefix = el.get('prefix')
     if prefix is None:
         prefix = {'diameter': '\u2300', 'radius': 'R'}.get(kind, '')
@@ -296,6 +305,26 @@ def value_text(doc, sheet, el):
         lines = text.split('\n')
         lines[0] = '%s %s' % (lines[0], alt_text(value_mm, el['alt_units'], el.get('alt_decimals')))
         text = '\n'.join(lines)
+    return text
+
+
+def _with_zeros(doc, sheet, el, value, units):
+    """A size kept as text (an overall size) with the decimals the engineer asked for, when it is the model's size: words and a number that
+    is not the model's stay as they are (ADR-326)."""
+    from .anchors import measure as true_size
+    from .units import from_mm, places_text, printed
+    said, asked = str(value).strip(), el.get('decimals')
+    if asked is None:
+        return value
+    if isinstance(value, (int, float)):
+        return places_text(value, asked)
+    model = true_size(doc, sheet, el)
+    short = lambda t: t[1:] if t.startswith('0.') else t
+    if model is None or int(asked) <= len(said.partition('.')[2]) or short(places_text(from_mm(model, units), len(said.partition('.')[2]))) != short(said):
+        return value
+    text = places_text(from_mm(model, units), asked)
+    if not el.get('tol'):
+        printed(short(text), units)
     return text
 
 
@@ -317,7 +346,7 @@ def _paper_scale(doc, sheet, el):
     return scale or scale_value(sheet_scale(doc, sheet)) or 1.0
 
 
-def export_pdf(doc, path):
+def export_pdf(doc, path, info=None):
     sheets = render_sheets(doc)
-    missing = write_pdf(sheets, path)
+    missing = write_pdf(sheets, path, info)
     return len(sheets), missing

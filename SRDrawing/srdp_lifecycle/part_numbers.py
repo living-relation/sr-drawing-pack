@@ -12,6 +12,7 @@ from . import hardware
 from .vault_client import VaultError, VaultUnavailable
 
 KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
+OUR_NUMBER_RE = re.compile(r'^(?:PRT|SUB|ASY|CBL|WIR)-\d{4,}(?=[ _;]|$)')
 SOURCES = ('made', 'bought', 'customer')
 PN_RE = re.compile(r'^(PRT|SUB|ASY|CBL|WIR)-(\d{4,})$')
 # A STEP import's stand-in number: a shape word (Fusion adds _1, _2 to a repeat), or the program that wrote the file,
@@ -99,6 +100,7 @@ def revision_words(name):
     """The words in a name that mark a revision, version, copy or date ('revA', '_v2', 'final', '2026-11-30'),
     in order. Empty when there are none. Fusion's own version on the end of a design name (" v3") is not counted."""
     text = VERSION_RE.sub('', (name or '').strip())     # Fusion's own " v3" on the design name is not ours
+    text = OUR_NUMBER_RE.sub('', text)                  # six digits in "PRT-100000 PLATE" are no date
     found = DATE_RE.findall(text)
     rest = DATE_RE.sub(' ', text)
     tokens = [t for t in re.split(r'[ _\-.()]+', rest) if t]
@@ -110,32 +112,92 @@ def revision_words(name):
     return found
 
 
+SPACER_RE = re.compile(r'(?<![^\W_])spacers?(?![^\W_])', re.I)
+
+
+def named_hardware(rec):
+    """`is_hardware_name` for a component. One that holds parts is an assembly, whatever its name says (ADR-292)."""
+    return not rec.get('has_children') and is_hardware_name(rec.get('name'))
+
+
 def is_hardware_name(name):
     """True for a screw, nut or the like by its name (is_hardware), but not for a part that starts with a number of ours and
-    only mentions one: "CC-804 Clamp cross-bolt block" (ADR-292). A standard's number is not ours."""
+    only mentions one: "CC-804 Clamp cross-bolt block" (ADR-292). A standard's number is not ours. The word spacer alone says
+    nothing: shops make those (ADR-292)."""
     parsed = parse_name(name)
-    return is_hardware(name or '') and not (parsed and not STANDARD_RE.match(parsed['pn']) and not hardware.read_name(name))
+    return is_hardware(SPACER_RE.sub(' ', name or '')) and not (parsed and not STANDARD_RE.match(parsed['pn']) and not hardware.read_name(name))
 
 
 def with_name_fields(records):
     """Records with the part number and description taken from the component name where Fusion's own fields are
-    blank (the name is the file name for a linked part). Marks 'number_from_name' and keeps 'name_rev'.
+    blank (the name is the file name for a linked part). Marks 'number_from_name' and 'description_from_name', and keeps
+    'name_rev'.
     Hardware and SR Fastener parts are left as they are."""
     out = []
     for rec in records or []:
         rec = dict(rec)
         if WRITER_TEXT_RE.match((rec.get('description') or '').strip()):
             rec['description'] = ''
-        parsed = None if rec.get('fastener_pn') or is_hardware_name(rec.get('name')) else parse_name(rec.get('name'))
+        parsed = None if rec.get('fastener_pn') or named_hardware(rec) else parse_name(rec.get('name'))
         if parsed:
             rec['name_rev'] = parsed['rev']
             number = (rec.get('part_number') or '').strip()
             ours = is_vault_number(parsed['pn']) and not is_vault_number(number)       # the name keeps it when Fusion lost it
-            if is_blank(number, rec.get('name')) or ours or (number == parsed['pn'] and not is_vault_number(number)):
+            if parsed['pn'] == rec.get('not_given'):
+                pass            # another vault's number in the name (ADR-325)
+            elif is_blank(number, rec.get('name')) or ours or (number == parsed['pn'] and not is_vault_number(number)):
                 rec['part_number'] = parsed['pn']
                 rec['number_from_name'] = True
             if not (rec.get('description') or '').strip() and parsed['desc']:
                 rec['description'] = parsed['desc']
+                rec['description_from_name'] = True         # the property itself is still blank (ADR-296)
+        out.append(rec)
+    return out
+
+
+def our_numbers(rec):
+    """The numbers in the vault's format that a part carries: the one it goes by, then what Fusion shows and what stands in
+    its name."""
+    named = with_name_fields([rec])[0]
+    found = [named.get('part_number'), rec.get('part_number'), rec.get('fusion_number'),
+             (parse_name(rec.get('name')) or {}).get('pn')]
+    return list(dict.fromkeys(n for n in ((f or '').strip() for f in found) if is_vault_number(n)))
+
+
+def never_given(records, client, kept=()):
+    """The numbers of these parts, and of `kept`, that this vault never handed out: they come from another vault, such as
+    the test one (ADR-325). Raises VaultError when the vault gives no clear answer, and when a part goes by such a number
+    while another number on it is a real one: which of the two is right is for the engineer to say."""
+    carried = [(rec, our_numbers(rec)) for rec in records]
+    asked = list(dict.fromkeys([n for _rec, numbers in carried for n in numbers] + [n for n in kept if is_vault_number(n)]))
+    if not asked:
+        return set()
+    issued = client.issued_numbers(asked)
+    for rec, numbers in carried:
+        real = [n for n in numbers if issued[n]]
+        if real and not issued[numbers[0]] and not (rec.get('number_typed') and real == [rec.get('fusion_number')]):
+            raise VaultError('%s goes by %s, which this sparkCAD never gave out, but it also carries %s, which it did. Put '
+                             'the right number in its Part Number and its file name' % (rec.get('name'), numbers[0], real[0]))
+    return {n for n in asked if not issued[n]}
+
+
+def without(records, foreign):
+    """The records with every number in `foreign` taken off, so the part counts as having none (ADR-325). 'not_given' keeps
+    the number, so that the one in its name does not come back. When only the design's own note has such a number and Fusion
+    shows a real one that no other file shares, the note is old: the part goes by Fusion's number ('old_note'), and
+    lost_numbers has it noted."""
+    out = []
+    for rec in records:
+        numbers = our_numbers(rec)
+        shown = rec.get('fusion_number')
+        if numbers and numbers[0] in foreign and rec.get('number_typed') and is_vault_number(shown) and shown not in foreign:
+            rec = dict(rec, part_number=shown, old_note=True)
+            for key in ('fusion_number', 'number_typed'):
+                rec.pop(key)
+        elif numbers and numbers[0] in foreign:
+            rec = dict(rec, part_number='', not_given=numbers[0],
+                       kind_override=rec.get('kind_override') or kind_of_number(numbers[0]))
+            rec.pop('fusion_number', None)
         out.append(rec)
     return out
 
@@ -149,6 +211,7 @@ def lost_numbers(records):
             and (rec.get('part_number') or '').strip() != named['part_number']}
     lost.update((rec['id'], rec['part_number']) for rec in records if 'fusion_number' in rec and not rec.get('is_linked')
                 and is_blank(rec['fusion_number'], rec.get('fusion_name') or rec.get('name')))
+    lost.update((rec['id'], rec['part_number']) for rec in records if rec.get('old_note') and not rec.get('is_linked'))
     return lost
 
 
@@ -157,10 +220,15 @@ UNSHARE = ('In Fusion, right-click the part in the Browser, choose Properties, c
            'choose Remove from shared part number. Then click SR Drawing again.')
 
 
+PUT_BACK = ('It was changed by hand in Fusion. Put %s back there: right-click the part in the Browser, choose Properties, Part Number. '
+            'Then click Rebuild.')
+
+
 def shared_notes(records):
     """[(name, text)] for the parts whose number in Fusion is not the one they have in sparkCAD (ADR-210)."""
-    return [(r['name'], 'Fusion shows part number %s, but this part is %s and stays %s. It probably shares its number with '
-                        'another file. %s' % (r['fusion_number'], r['part_number'], r['part_number'], UNSHARE))
+    return [(r['name'], 'Fusion shows part number %s, but this part is %s and stays %s. %s' % (
+        r['fusion_number'], r['part_number'], r['part_number'],
+        PUT_BACK % r['part_number'] if r.get('number_typed') else 'It probably shares its number with another file. ' + UNSHARE))
             for r in records if r.get('fusion_number') and not is_blank(r['fusion_number'], r.get('fusion_name') or r['name'])]
 
 
@@ -175,6 +243,8 @@ def is_shop_hardware(rec):
     """True for screws, nuts, washers, O-rings and clamps: SR Fastener's own, or named like one. They exist only inside
     the assembly that uses them, so they are BOM rows and never a sparkCAD item (ADR-201, Daniel 2026-12-22)."""
     name = rec.get('name') or ''
+    if rec.get('has_children') and not rec.get('fastener_pn'):
+        return False
     return bool(rec.get('fastener_pn') or is_hardware_name(name) or hardware.read_name(name))
 
 
@@ -233,7 +303,7 @@ def counted_as_bought(records):
     for rec in with_name_fields(records)[1:]:
         c = classify(rec)
         row = {'name': rec.get('name') or '', 'number': (rec.get('part_number') or '').strip()}
-        if c['source'] == 'bought' and not (rec.get('fastener_pn') or is_hardware_name(row['name'])) \
+        if c['source'] == 'bought' and not (rec.get('fastener_pn') or named_hardware(rec)) \
                 and row not in out:
             out.append(row)
     return out
@@ -279,9 +349,38 @@ def plan(records):
     return rows
 
 
-def request_numbers(rows, client, user):
+SKIP_LIMIT = 60     # numbers of one kind passed over in one click; the longest run in the hub was 18 (2026-12-24)
+
+
+def _reserve(client, kind, user, files):
+    """One number for each of `files`: the Fusion file it is for, None for a part with no file of its own yet (ADR-325)."""
+    more = (files,) if any(files) else ()
+    return list(client.reserve(kind, len(files), user, *more) or [])
+
+
+def _free(numbers, kind, client, user, used, files):
+    """The numbers, with each one that a file in the Fusion hub has already replaced by the next one the vault gives: Fusion
+    would tie the two files together (ADR-322). A number passed over stays unused."""
+    skipped = 0
+    while used:
+        taken = [i for i, n in enumerate(numbers) if used(n)]
+        if not taken:
+            break
+        skipped += len(taken)
+        if skipped > SKIP_LIMIT:
+            raise VaultError('the next %d %s numbers are all in use in Fusion already' % (skipped, kind))
+        more = _reserve(client, kind, user, [files[i] for i in taken])
+        if len(more) != len(taken):
+            raise VaultError('vault gave %d %s numbers for %d components' % (len(more), kind, len(taken)))
+        for i, n in zip(taken, more):
+            numbers[i] = n
+    return numbers
+
+
+def request_numbers(rows, client, user, used=None):
     """{component id: number}, one vault call per kind. Raises VaultError and returns nothing if the vault is
     missing or its answer is short, of the wrong kind, malformed or repeated: no number is ever made up here.
+    used(number): true when a file in the Fusion hub has it already; the next one is taken then.
 
     Every VaultError raised here carries `taken`, {component id: number} of the earlier kinds the vault had already
     handed out before the failing call. Those numbers stay reserved in the vault and are never reissued."""
@@ -291,13 +390,14 @@ def request_numbers(rows, client, user):
             raise VaultUnavailable('no vault is set up; the drawing stays DRAFT with no number')
         by_kind = {}
         for row in rows:
-            by_kind.setdefault(row['kind'], []).append(row['id'])
+            by_kind.setdefault(row['kind'], []).append((row['id'], row.get('fusion_file') or None))
         seen = set()
-        for kind, ids in by_kind.items():                   # first-seen order, so the tree order is kept
-            numbers = list(client.reserve(kind, len(ids), user) or [])
+        for kind, asked in by_kind.items():                 # first-seen order, so the tree order is kept
+            ids, files = [cid for cid, _file in asked], [name for _cid, name in asked]
+            numbers = _reserve(client, kind, user, files)
             if len(numbers) != len(ids):
                 raise VaultError('vault gave %d %s numbers for %d components' % (len(numbers), kind, len(ids)))
-            for number in numbers:
+            for number in _free(numbers, kind, client, user, used, files):
                 if kind_of_number(number) != kind:
                     raise VaultError('vault gave %r for a %s component' % (number, kind))
                 if number in seen:

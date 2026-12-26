@@ -548,9 +548,13 @@ def test_a_size_prints_the_decimals_typed_in_fusion():
     from sheet2d.units import primary_decimals, shown_units
     typed = [[2.15, 'mm', 3, 'dia'], [31.39157, 'mm', 2, ''], [25.4, 'in', 3, ''], [10.0, 'mm', 0, ''], [7.14375, 'in', 5, ''], [40.0, 'mm', 2, ''],
              [40.0, 'mm', 3, '']]
+    typed = [r + [{}] * (r[3] == '') for r in typed]
+
+    def at(_place):         # the feature it was typed on
+        return True
     mm, inch = shown_units({'units': 'mm', 'typed_sizes': typed}), shown_units({'units': 'in', 'typed_sizes': typed})
-    assert [num(v, mm) for v in (2.15, 31.39157, 10.0, 40.0)] == ['2.150', '31.39', '10.0', '40.00']       # typed two ways: the fewest
-    assert [num(v * 25.4, inch) for v in (1.0, .28125)] == ['1.000', '.28125']
-    assert num(25.4, mm) == '25.40'                                 # typed 1.000 in: the same row of the metric block
-    assert [primary_decimals(40.0, mm, n) for n in (0, 2, 3, 6)] == [2, 2, 3, 3]     # the engineer picks between the two, never past them
-    assert primary_decimals(2.15, mm, 1) == 3
+    assert [num(v, mm, kind=k, where=at) for v, k in ((2.15, 'dia'), (31.39157, None), (10.0, None), (40.0, None))] == ['2.150', '31.39', '10.0', '40.00']       # typed two ways: the fewest
+    assert [num(v * 25.4, inch, where=at) for v in (1.0, .28125)] == ['1.000', '.28125']
+    assert num(25.4, mm, where=at) == '25.40'                                 # typed 1.000 in: the same row of the metric block
+    assert [primary_decimals(40.0, mm, n, where=at) for n in (0, 2, 3, 5)] == [2, 2, 3, 5]     # the engineer adds to the fewest, and never takes away (ADR-326)
+    assert primary_decimals(2.15, mm, 1, 'dia') == 3

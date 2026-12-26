@@ -1,4 +1,4 @@
-"""Save to vault (lifecycle step 6): outputs checklist by part type, outside maker files, the package folder."""
+"""Save to vault (lifecycle step 6): outputs checklist by part type, shop files, the package folder."""
 import hashlib
 import json
 import os
@@ -24,7 +24,7 @@ def make(tmp_path, pn='PRT-0001', kind='PRT'):
     h = handover.build(item, str(step))
     files = {}
     for role, name, text in (('drawing_pdf', 'model.pdf', '%PDF'), ('dxf', 'model.dxf', '0\nEOF'),
-                             ('nc', 'op1.nc', 'G0 X0'), ('gcode', 'part.gcode', 'G1 X1'),
+                             ('print_3mf', 'model.3mf', 'PK'),
                              ('parts_list', 'parts.csv', 'item,qty')):
         p = src / name
         p.write_text(text, encoding='ascii')
@@ -33,65 +33,42 @@ def make(tmp_path, pn='PRT-0001', kind='PRT'):
     return h, files
 
 
-def test_default_outputs_and_shop_file_roles():
+def test_default_outputs_and_file_types():
     assert package.default_outputs('part') == ['drawing_pdf']         # no engine DXF (ADR-127)
     assert package.default_outputs('assembly') == ['drawing_pdf', 'parts_list']
-    assert package.by_role(['p.DXF', 'a.tap', 'b.gcode', 'c.gcode.3mf', 'd.mpf', 'setup.pdf', 'noext']) == {
-        'dxf': ['p.DXF'], 'nc': ['a.tap'], 'gcode': ['b.gcode'], 'print_3mf': ['c.gcode.3mf'],
-        'shop_file': ['d.mpf', 'setup.pdf', 'noext']}
-    assert package.by_role(None) == {}
-    package.check_attached(['p.dxf', 'a.tap', 'b.gcode', 'c.gcode.3mf', 'd.mpf', 'e.txt', 'f.lbrn2'])     # one of each (ADR-261)
-    for two in (['a.dxf', 'b.dwg'], ['a.mpf', 'b.MPF'], ['a.xlsx', 'b.csv'], ['noext', 'other']):
-        with pytest.raises(package.PackageError, match='one file of a kind'):
-            package.check_attached(two)
-    assert set(package.ROLE_EXT['step'] + package.ROLE_EXT['f3d'] + package.ROLE_EXT['drawing_source']) < set(package.SENT_BY_ITSELF)
-    assert set(package.OUTSIDE_ROLES) == {'dxf', 'nc', 'gcode', 'print_3mf', 'shop_file'}   # Fusion's DXF is attached, never made
-
-
-def test_role_accepts_only_its_file_types():
-    assert package.role_fits('nc', 'a.NC') and package.role_fits('gcode', 'b.gcode')
-    assert not package.role_fits('gcode', 'b.nc')
     assert not package.role_fits('drawing_pdf', 'x.dxf')
     assert package.role_fits('dxf', 'PLATE.DXF') and not package.role_fits('dxf', 'plate.pdf')
+    assert package.role_fits('print_3mf', 'lid.3mf')
+
+
+def test_no_role_takes_a_file_that_changes_every_run():
+    """Daniel 2026-12-24 (ADR-311): sliced files, nests and machine programs stay at the machine."""
+    for name in ('a.gcode', 'a.bgcode', 'a.gco', 'a.g', 'a.gcode.3mf', 'a.GCODE.3MF', 'a.nc', 'a.tap', 'a.lbrn2', 'noext'):
+        assert not [r for r in package.ROLE_EXT if package.role_fits(r, name)], name
 
 
 def test_build_package_copies_files_and_records_fingerprints(tmp_path):
     h, files = make(tmp_path)
     out = tmp_path / 'out'
-    folder, rec = package.build_package(str(out), h, files, ['drawing_pdf', 'dxf', 'nc'])
+    folder, rec = package.build_package(str(out), h, files, ['drawing_pdf', 'dxf'])
     assert os.path.basename(folder) == 'PRT-0001'
     names = sorted(os.listdir(folder))
-    assert names == sorted(['PRT-0001.sparkcad.json', 'model.step', 'model.pdf', 'model.dxf', 'op1.nc'])
+    assert names == sorted(['PRT-0001.sparkcad.json', 'model.step', 'model.pdf', 'model.dxf'])
     fp = h['step_sha256']
     by_role = {f['role']: f for f in rec['files']}
-    assert set(by_role) == {'step', 'drawing_pdf', 'dxf', 'nc'}
-    assert by_role['nc'] == {'role': 'nc', 'name': 'op1.nc', 'sha256': _sha(files['nc']), 'made_from': fp}
+    assert set(by_role) == {'step', 'drawing_pdf', 'dxf'}
+    assert by_role['dxf'] == {'role': 'dxf', 'name': 'model.dxf', 'sha256': _sha(files['dxf']), 'made_from': fp}
     assert by_role['step']['made_from'] is None
     assert json.load(open(os.path.join(folder, 'PRT-0001.sparkcad.json'), encoding='utf-8')) == rec
-    assert 'gcode' not in by_role                                  # not ticked, not copied
-
-
-def test_a_3mf_or_sliced_gcode_3mf_attaches_as_a_print_file(tmp_path):
-    """IAP Soft Goods pilot (2026-12-09): an MJF .3mf and a Bambu .gcode.3mf could not be attached."""
-    assert package.role_fits('print_3mf', 'lid.3mf') and package.role_fits('print_3mf', 'lid.gcode.3MF')
-    assert not package.role_fits('print_3mf', 'lid.gcode') and not package.role_fits('gcode', 'lid.gcode.3mf')
-    h, files = make(tmp_path)
-    for name in ('lid.3mf', 'lid.gcode.3mf'):
-        printed = tmp_path / 'src' / name
-        printed.write_bytes(b'PK\x03\x04')
-        folder, rec = package.build_package(str(tmp_path / ('o-' + name)), h, dict(files, print_3mf=str(printed)),
-                                            ['drawing_pdf', 'print_3mf'])
-        entry = [f for f in rec['files'] if f['role'] == 'print_3mf']
-        assert [f['name'] for f in entry] == [name] and entry[0]['made_from'] == h['step_sha256']
-        assert name in os.listdir(folder)
+    assert 'print_3mf' not in by_role                                  # not ticked, not copied
 
 
 def test_build_package_refuses_missing_or_wrong_files(tmp_path):
     h, files = make(tmp_path)
-    with pytest.raises(package.PackageError, match='3D print G-code was not made'):
-        package.build_package(str(tmp_path / 'o1'), h, dict(files, gcode=''), ['drawing_pdf', 'gcode'])
-    with pytest.raises(package.PackageError, match='is not a CNC program .*attach the right file'):
-        package.build_package(str(tmp_path / 'o2'), h, dict(files, nc=files['gcode']), ['drawing_pdf', 'nc'])
+    with pytest.raises(package.PackageError, match='3D print file .* was not made'):
+        package.build_package(str(tmp_path / 'o1'), h, dict(files, print_3mf=''), ['drawing_pdf', 'print_3mf'])
+    with pytest.raises(package.PackageError, match='is not a Cut file .*click Rebuild'):
+        package.build_package(str(tmp_path / 'o2'), h, dict(files, dxf=files['print_3mf']), ['drawing_pdf', 'dxf'])
 
 
 def test_build_package_refuses_a_draft(tmp_path):

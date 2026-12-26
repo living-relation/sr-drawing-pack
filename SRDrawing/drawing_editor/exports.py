@@ -12,8 +12,8 @@ from sheet2d.model import DrawingDocument
 from sheet2d.render import export_pdf as _engine_pdf
 
 
-def export_pdf(doc, path):
-    pages, missing = _engine_pdf(DrawingDocument.from_dict(doc), path)
+def export_pdf(doc, path, info=None):
+    pages, missing = _engine_pdf(DrawingDocument.from_dict(doc), path, info)
     return {'path': path, 'pages': pages, 'missing_glyphs': sorted(missing or [])}
 
 
@@ -26,7 +26,7 @@ def write_parts_list(doc, path):
     from sheet2d.canvas import BOM_HEADS, bom_row_cells
     rows = (doc.get('bom') if isinstance(doc, dict) else getattr(doc, 'bom', None)) or []
     if not rows:
-        raise ValueError('this assembly drawing has no parts list, and an assembly always sends one. Click SR Drawing in Fusion to read it again')
+        raise ValueError('this assembly drawing has no parts list, and an assembly always sends one. Click Rebuild to read it again')
     with open(path, 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f)
         w.writerow(BOM_HEADS)

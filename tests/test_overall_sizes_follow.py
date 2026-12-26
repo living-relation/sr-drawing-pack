@@ -1,5 +1,5 @@
 """The automatic overall sizes follow a changed model (ADR-183): a round part's outline box has no line at its corners,
-so its sizes used to come loose at every Update views and Save to vault refused the drawing."""
+so its sizes used to come loose at every update of the views and Save to vault refused the drawing."""
 import pytest
 
 import generate_sheet
@@ -61,10 +61,11 @@ def test_a_bigger_part_moves_the_sizes_and_prints_the_new_numbers(disc, tmp_path
     assert after['ad-w']['x2'] - after['ad-w']['x1'] > _sizes(disc)['ad-w']['x2'] - _sizes(disc)['ad-w']['x1']
 
 
-def test_a_size_the_engineer_typed_stays(disc, tmp_path):
+def test_a_size_typed_over_the_models_goes(disc, tmp_path):
+    """ADR-319: only the model says how large the part is."""
     _sizes(disc)['ad-w']['value'] = '40 MAX'
     doc, _got = _update(disc, _disc(str(tmp_path / 'b.step'), 25.0))
-    assert _sizes(doc)['ad-w']['value'] == '40 MAX' and _sizes(doc)['ad-h']['value'] == '50.0'
+    assert _sizes(doc)['ad-w'].get('value') in (None, '50.0') and _sizes(doc)['ad-h']['value'] == '50.0'
 
 
 def test_an_end_that_sits_on_a_line_near_the_corner_follows_too(disc, tmp_path):

@@ -26,6 +26,9 @@
   #topbar { border-bottom: 1px solid var(--line); min-width: 0; }
   .cmds { display: flex; gap: 2px; flex: none; }
   .cmds button, #bottom button { border-color: transparent; background: transparent; }
+  .cmds #rebuild.due { border-color: #c98400; background: #fff3cd; }     /* the model is newer than the drawing */
+  .cmds #rebuild.busy .ic { animation: turn 1.2s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
   #file { flex: 1; min-width: 0; text-align: center; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #file.dirty::after { content: " (not saved)"; color: var(--bad); font-weight: 400; }
   #who { flex: 0 1 auto; min-width: 0; max-width: 240px; display: flex; align-items: center; gap: 4px; color: var(--soft); font-size: 12px; }
@@ -43,7 +46,13 @@
                    border-color: transparent; background: transparent; font-size: 11.5px; }
   #ribbon .ic { width: 22px; height: 22px; }
   #rev-mark-letter { width: 74px; align-self: center; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 324px; min-height: 0; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 324px; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+  main > #sheet, main > aside { grid-row: 2; }
+  /* Opened from the vault without a check-out (ADR-303): said for as long as it is open */
+  #look-only { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #fff3cd;
+               border-bottom: 1px solid #c98400; }
+  #look-only b { flex: none; }
+  #look-only span { min-width: 0; }
   #sheet { overflow: auto; min-width: 0; min-height: 0; padding: 14px; background: #d3d6dc; }
   #sheet.fit svg { width: 100%; height: 100%; }
   #sheet svg { display: block; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
@@ -62,6 +71,7 @@
   .vframe.ghost { stroke-opacity: 1; stroke-dasharray: 6px 4px; }
   /* Smart dimensions (ADR-135) */
   .dimhit { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.4; cursor: move; }
+  .dimhit.fixed { cursor: pointer; }
   .dimhit:hover { stroke-opacity: 0.5; }
   .dimhit.sel { stroke-opacity: 1; stroke-width: 0.6; }
   .dimhit.lost { stroke: #c98400; stroke-opacity: 1; stroke-width: 0.7; stroke-dasharray: 1.2 0.8; fill: #c98400; fill-opacity: 0.12; }
@@ -200,6 +210,11 @@
   #vault-dialog { max-width: 34rem; }
   #open-vault-dialog { width: 520px; }
   #open-vault-number { width: 100%; }
+  .open-vault-row { display: flex; gap: 16px; margin-top: 8px; }
+  #open-vault-which.none { visibility: hidden; }
+  #open-vault-info { min-height: 48px; }
+  #open-vault-info:empty { display: block; }
+  #open-vault-info.bad { color: var(--bad); }
   #open-vault-list { height: 264px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 4px; }
   #open-vault-list li { margin: 0; }
   #open-vault-list button { display: grid; grid-template-columns: 92px minmax(0, 1fr) 48px 110px; gap: 8px; width: 100%; border: 0;
@@ -219,8 +234,16 @@
   #vault-bought-list { max-height: 9rem; overflow-y: auto; margin: 4px 0; padding-left: 20px; }
   .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   #sm-dialog { max-width: 30rem; }
+  #bom-dialog { width: 640px; }
+  #bom-dialog-lists { max-height: 52vh; overflow-y: auto; }
+  #bom-dialog h3 { font-size: 13px; margin: 8px 0 4px; }
+  #bom-dialog table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  #bom-dialog th, #bom-dialog td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  #bom-dialog tr.sub td { font-weight: 600; }
+  #bom-dialog details { margin-top: 10px; }
   body.proc-first #sheet { visibility: hidden; }
   #sm-dialog label { display: block; margin: 6px 0; }
+  .step-other input { width: 70%; }
   #sheet-metal label { display: block; margin: 4px 0; }
   #sheet-metal select { max-width: 100%; }
   #sm-why { width: 100%; box-sizing: border-box; }
@@ -352,7 +375,7 @@
   dialog h2, dialog h2:first-child { font-size: 15px; margin: 0 0 10px; }
   dialog .actions { margin-top: 12px; }
   @media (max-width: 1180px) { #ribbon .group:not(:first-child) button span { display: none; } #ribbon .group:not(:first-child) button { min-width: 36px; } }
-  @media (max-width: 1240px) { .cmds button span { display: none; } #ribbon button { min-width: 46px; padding: 2px 3px; } #ribbon .group { padding: 3px 4px 15px; } #who { max-width: 130px; } }
+  @media (max-width: 1240px) { .cmds button:not(#rebuild) span { display: none; } #ribbon button { min-width: 46px; padding: 2px 3px; } #ribbon .group { padding: 3px 4px 15px; } #who { max-width: 130px; } }
 </style>
 </head>
 <body>
@@ -417,12 +440,13 @@
   <h1>SR Drawing</h1>
   <div class="cmds">
     <button id="open" type="button" title="Open a drawing file"><svg class="ic"><use href="#i-open"/></svg><span>Open</span></button>
-    <button id="open-vault" type="button" title="Open a drawing you have checked out in sparkCAD"><svg class="ic"><use href="#i-from-vault"/></svg><span>From vault</span></button>
+    <button id="open-vault" type="button" title="Open a drawing or a Fusion model from the vault: to change it when it is checked out to you, else view only"><svg class="ic"><use href="#i-from-vault"/></svg><span>From vault</span></button>
     <button id="save" type="button" title="Save (Ctrl+S)"><svg class="ic"><use href="#i-save"/></svg><span>Save</span></button>
     <button id="save-as" type="button" title="Save under another name"><svg class="ic"><use href="#i-save-as"/></svg><span>Save as</span></button>
     <button id="pdf" type="button" title="Export every sheet as one PDF"><svg class="ic"><use href="#i-pdf"/></svg><span>PDF</span></button>
     <button id="undo" type="button" title="Undo (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
     <button id="redo" type="button" title="Redo (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg><span>Redo</span></button>
+    <button id="rebuild" type="button" title="Rebuild (Ctrl+B). Reads the model as it stands in Fusion, saved or not, and updates the properties, the BOM and every view. Places, notes and typed values stay"><svg class="ic"><use href="#i-refresh"/></svg><span>Rebuild</span></button>
   </div>
   <span id="file"></span>
   <span id="who"></span>
@@ -462,6 +486,7 @@
   </div>
 </nav>
 <main>
+  <div id="look-only" role="status" hidden><svg class="ic"><use href="#i-lock"/></svg><b>View only</b><span id="look-only-text"></span></div>
   <div id="sheet" class="fit"></div>
   <aside>
     <div id="side-tabs" role="tablist">
@@ -551,7 +576,6 @@
         <div class="prop-head"><b id="dim-text"></b></div>
         <details class="sec" id="s-dim" open>
           <summary>Dimension</summary>
-          <label class="row"><span>Decimals</span><input id="dim-dec" class="short" type="number" min="0" max="6" step="1" placeholder="auto"></label>
           <label class="row" title="Show the value in a second unit too, in brackets: 25.4 [1.0]"><span>Second unit</span><select id="dim-alt">
             <option value="">None</option><option value="mm">mm</option><option value="in">inch</option>
           </select></label>
@@ -569,6 +593,8 @@
         </details>
         <details class="sec" id="dim-tol-row" open>
           <summary title="General uses the title block's tolerance">Tolerance</summary>
+          <label id="dim-tol-part-l" class="row" hidden><span>Number</span><select id="dim-tol-part" title="Which number the decimals and the tolerance are for"></select></label>
+          <label class="row" title="Adds zeros for a tighter row of the tolerance block: 20.0 as 20.00. The number itself is the model's"><span>Decimals</span><input id="dim-dec" class="short" type="number" min="0" max="5" step="1" placeholder="model"></label>
           <label class="row"><span>Type</span><select id="dim-tol-kind">
             <option value="">General</option><option value="basic">Basic</option><option value="dev">Bilateral</option>
             <option value="limits">Limit</option><option value="pm">Symmetric</option><option value="ref">Reference</option>
@@ -612,8 +638,9 @@
         <ul id="bom-review"></ul>
         <div class="actions"><button id="bom-review-all" type="button"><svg class="ic"><use href="#i-ok"/></svg><span>Mark all checked</span></button></div>
       </div>
+      <p id="bom-waits" class="muted" title="This list shows the parts inside the sub-assemblies. Rebuild shows the new list first, one row for each sub-assembly" hidden>Old list of every part: click Rebuild</p>
       <details class="sec" id="s-bom-item" open>
-        <summary title="Grey cells come from the part file: change them in the model, then click SR Drawing">Item</summary>
+        <summary title="Grey cells come from the part file: change them in the model, then click Rebuild">Item</summary>
         <div class="bom-item"><img id="thumb" alt=""><p id="part" class="muted"></p></div>
         <div id="bom-cells" hidden>
           <table class="cells"><tbody id="bom-cell-rows"></tbody></table>
@@ -635,7 +662,7 @@
       <details class="sec process-row" hidden open>
         <summary title="How the part is made, any process. It prints as a note on sheet 1">Process note</summary>
         <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made">
-        <div class="actions"><button data-suggest type="button"></button></div>
+        <div class="actions"><button data-steps type="button" title="Tick every step the part is made in">Pick steps…</button><button data-suggest type="button"></button></div>
         <p class="muted" data-why></p>
       </details>
       <details class="sec" id="s-notes" open>
@@ -647,7 +674,8 @@
         <label class="row" title="Turns the BOM into a cut list read from the model and adds the weld tolerance box, the weld notes and the weld symbol key"><span>Welded assembly</span><input id="wm-on" type="checkbox"></label>
         <p id="wm-why" class="muted" hidden></p>
         <div id="wm-set" hidden>
-          <label class="row" title="Sets the weld process and weld quality in the notes"><span>Weld material</span><select id="wm-material"></select></label>
+          <label class="row" title="ISO 4063 process number: 135 MAG, 141 TIG. Prints only when typed here"><span>Weld process</span><input id="wm-process" class="short" type="text" maxlength="3" inputmode="numeric"></label>
+          <label class="row" title="Such as ISO 5817-C. Prints only when typed here"><span>Weld quality</span><input id="wm-quality" type="text" maxlength="40"></label>
           <label class="row" title="Numbers each weld (W1, W2) in its symbol and lists the welds in a table; equal welds share a row"><span>Weld table</span><input id="wm-table" type="checkbox"></label>
           <details id="wm-notes-box">
             <summary title="Type over any note. Clear one to drop it">Weld notes</summary>
@@ -658,7 +686,7 @@
       <details class="sec" id="sheet-metal" hidden open>
         <summary>Sheet metal</summary>
         <div id="sm-answers"></div>
-        <div id="sm-hardware"></div>
+        <label id="sm-grain-row" class="row" title="Draws an arrow for the rolling direction on the flat pattern sheet. Set it only when the part needs one"><span>Grain direction</span><select id="sm-grain"></select></label>
         <ul id="sm-problems" class="bad-list"></ul>
         <ul id="sm-accepted"></ul>
         <div class="actions"><button id="sm-ask" type="button" class="primary" hidden>Answer the open question</button></div>
@@ -708,7 +736,7 @@
     <section class="pane" data-pane="checks" role="tabpanel" hidden>
       <div id="model-changed" hidden>
         <strong id="update-why">The model changed</strong>
-        <button id="update-views" type="button" class="primary" title="Draws every view again where it stands. Dimensions and notes follow their model edges; any whose edge is gone is marked"><svg class="ic"><use href="#i-refresh"/></svg><span>Update views</span></button>
+        <span>Click Rebuild at the top</span>
       </div>
       <p id="checks-none" class="empty"><svg class="ic"><use href="#i-ok"/></svg>No problems found</p>
       <div id="checks-box" hidden><h2>Problems</h2><ul id="checks" class="bad-list"></ul></div>
@@ -795,23 +823,22 @@
     <label id="vault-type-row">Part type <select id="vault-part-type" title="Kept with the drawing"></select></label>
     <div class="process-row" title="How the part is made, any process. It prints as a note on sheet 1">
       <label>Process note <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made"></label>
+      <button data-steps type="button" title="Tick every step the part is made in">Pick steps…</button>
       <button data-suggest type="button"></button>
       <p class="muted" data-why></p>
     </div>
     <p id="vault-material" class="bad"></p>
     <div id="vault-roles"></div>
     <fieldset id="vault-shop">
-      <legend title="Cut files, machine programs, sliced files: anything the shop needs to make it">Shop files</legend>
+      <legend title="The file a machine reads. Fusion writes it from this model, together with the STEP">Shop file</legend>
       <div id="vault-shop-choices"></div>
-      <div id="vault-attach"></div>
-      <button id="vault-add-file" type="button">Add file&hellip;</button>
-      <p id="vault-attach-msg" class="bad"></p>
+      <p id="vault-shop-bad" class="bad"></p>
       <p id="vault-shop-note" class="muted"></p>
     </fieldset>
     <details id="vault-bought" hidden>
       <summary id="vault-bought-head"></summary>
       <ul id="vault-bought-list"></ul>
-      <p class="muted">Their part numbers are not vault numbers. Does Spark make one? Clear its Part Number in Fusion, save the design, then click SR Drawing again.</p>
+      <p class="muted">Their part numbers are not vault numbers. Does Spark make one? Clear its Part Number in Fusion, then click Rebuild.</p>
     </details>
     </div>
     <p id="vault-msg" role="status"></p>
@@ -826,10 +853,32 @@
   <form method="dialog">
     <h2>Open from vault</h2>
     <input id="open-vault-number" type="search" placeholder="Find a part" aria-label="Find a part" autocomplete="off">
-    <ul id="open-vault-list" role="listbox" aria-label="Drawings in the vault"></ul>
+    <ul id="open-vault-list" role="listbox" aria-label="Parts in the vault"></ul>
+    <div class="open-vault-row" role="radiogroup" aria-label="What to open">
+      <label><input type="radio" name="ov-what" value="drawing" checked> Drawing</label>
+      <label><input type="radio" name="ov-what" value="model"> Fusion model</label>
+      <label><input type="radio" name="ov-what" value="both"> Both</label>
+    </div>
+    <div id="open-vault-which" class="open-vault-row" role="radiogroup" aria-label="Which version">
+      <label><input type="radio" name="ov-which" value="released" checked> <span id="open-vault-rev">Released</span></label>
+      <label title="Saved in the open change, not released yet"><input type="radio" name="ov-which" value="working"> Saved work, not released</label>
+    </div>
     <p id="open-vault-info" class="muted" role="status"></p>
     <div class="actions">
-      <button id="open-vault-go" type="button" class="primary" title="Opens it here with its model. Check it out in sparkCAD first">Open</button>
+      <button id="open-vault-go" type="button" class="primary">Open</button>
+      <button id="open-vault-close" value="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="words-dialog">
+  <form method="dialog">
+    <h2>What do the changed words mean?</h2>
+    <p>Changed since the released drawing:</p>
+    <ul id="words-list"></ul>
+    <div class="actions">
+      <button data-words="finish" type="button" title="Takes a new rev letter, on the drawing and the model">Another finish</button>
+      <button data-words="note" type="button" title="Takes a new rev letter, on the drawing and the model">Something else to make or check</button>
+      <button data-words="clerical" type="button" title="Keeps the rev letter">Only spelling or wording</button>
       <button value="cancel">Cancel</button>
     </div>
   </form>
@@ -847,6 +896,23 @@
     <div class="actions">
       <button id="sm-ok" type="button" class="primary">Use this</button>
       <button value="cancel">Later</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="bom-dialog">
+  <form method="dialog">
+    <h2>New parts list</h2>
+    <p id="bom-dialog-text"></p>
+    <div id="bom-dialog-lists">
+      <h3>New list</h3>
+      <table><thead><tr><th>Item</th><th>Qty</th><th>Number</th><th>Description</th></tr></thead><tbody id="bom-dialog-new"></tbody></table>
+      <details><summary id="bom-dialog-gone-head"></summary>
+      <table><thead><tr><th>Was item</th><th>Qty</th><th>Number</th><th>Description</th></tr></thead><tbody id="bom-dialog-gone"></tbody></table></details>
+    </div>
+    <p id="bom-dialog-typed" class="bad" hidden></p>
+    <div class="actions">
+      <button id="bom-dialog-ok" type="button" class="primary">Use the new list</button>
+      <button value="cancel">Keep the old list</button>
     </div>
   </form>
 </dialog>

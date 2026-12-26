@@ -131,7 +131,7 @@ def test_balloons_that_touch_are_named_by_item_and_corners_that_meet_are_not():
         for key, x, y in ((keys[0], 150, 200), (keys[1], 150 + dx, 200 + dy)):
             ses.doc = execute(ses.doc, 'place_balloon', {'sheet': sheet, 'id': 'ab-' + key + ' v1', 'bom_key': key, 'x': x, 'y': y,
                                                        'ax': 70, 'ay': 140, 'view': 'v_front'})['document']
-        return [c['text'] for c in ses.scene()['sheet_checks'] if 'alloon' in c['text']]
+        return [c['text'] for c in ses.scene()['sheet_checks'] if ' touches ' in c['text']]
     assert texts(8, 8) == []            # their squares meet, the circles are 11.3 apart
     assert texts(6, 6) == ['Balloon 2 touches balloon 1']
 
@@ -167,6 +167,12 @@ def test_what_prints_on_the_title_block_stops_save_to_vault_and_an_empty_corner_
     scene = ses.scene()     # it still opens, says so in Checks and in the save window, and can be moved
     assert [c['text'] for c in scene['sheet_checks']].count('TOP is on the title block') == 1
     assert 'TOP is on the title block. Move it clear' in scene['vault']['blocked']
+    ses.work['records'] = [{'id': 'r', 'name': 'PRT-0001 PLATE', 'part_number': 'PRT-0001', 'description': 'PLATE', 'material': 'Steel',
+                            'is_root': True}]
+    vault = ses.scene()['vault']
+    assert vault['blocked'] == ['TOP is on the title block. Move it clear'] and not vault['fix_in_fusion']     # nothing to do in Fusion
+    ses.work['records'][0]['description'] = ''
+    assert ses.scene()['vault']['fix_in_fusion']
     assert overlap_stops([]) == []
 
 
@@ -184,3 +190,31 @@ def test_a_leader_through_the_title_block_is_found_and_the_draft_band_is_not():
     key = note['notes'][-1].get('key') or note['notes'][-1].get('id')
     flag = execute(note, 'place_note_flag', {'sheet': sheet, 'note_key': key, 'x': 330, 'y': 100, 'ax': 330, 'ay': 30})['document']
     assert [names for _s, el, _w, names in printed_on_blocks(DrawingDocument.from_dict(flag)) if el and el['type'] == 'note_flag'] == [['the title block']]
+
+
+def test_a_balloon_line_over_the_bom_table_or_another_balloon_is_in_checks_and_follows_a_drag():
+    """ADR-292, seen in work Fusion: a balloon dragged so that its line crosses the BOM table, and Checks said nothing."""
+    from sheet2d.commands import execute
+    from sheet2d.layoutcheck import bom_rect
+    from sheet2d.model import DrawingDocument, layout_bom
+    ses = _session([('v_front', 40, 120, 60, 40)])
+    sheet = ses.doc['sheets'][0]['id']
+    ses.doc = execute(ses.doc, 'load_bom_components', {'components': [
+        {'component_name': n, 'description': n, 'part_number': n, 'qty': 1} for n in ('A 1', 'B 2')]})['document']
+    for (ident, x, y, ax), row in zip((('b1', 30, 200, 60), ('b2', 90, 200, 90)), ses.doc['bom']):
+        ses.doc = execute(ses.doc, 'place_balloon', {'sheet': sheet, 'id': ident, 'bom_key': row['key'], 'x': x, 'y': y,
+                                                   'ax': ax, 'ay': 140, 'view': 'v_front'})['document']
+
+    def said():
+        return [c['text'] for c in ses.scene()['sheet_checks'] if 'line of balloon' in c['text']]
+    assert said() == []
+    ses.command('move_balloon', {'id': 'b1', 'x': 150, 'y': 200})
+    assert said() == ['The line of balloon 2 runs over the line of balloon 1']
+    ses.command('move_balloon', {'id': 'b1', 'x': 120, 'y': 260})
+    assert said() == ['The line of balloon 1 runs over balloon 2']
+    ses.doc = execute(ses.doc, 'place_bom', {'id': 'bom1', 'sheet': sheet, 'anchor': 'bottom_left'})['document']
+    x0, y0, x1, y1 = bom_rect(layout_bom(DrawingDocument.from_dict(ses.doc))['segments'][0])
+    ses.command('move_balloon', {'id': 'b1', 'x': (x0 + x1) / 2, 'y': y0 - 12 if y0 > 200 else y1 + 12, 'ax': (x0 + x1) / 2, 'ay': (y0 + y1) / 2})
+    assert 'The line of balloon 1 runs over the BOM table' in said()
+    ses.command('undo', {})
+    assert said() == ['The line of balloon 1 runs over balloon 2']
