@@ -186,15 +186,17 @@ def _alike(rows, others, same=_near):
     return not left
 
 
-def _thread_changed(then, now):
+def _thread_changed(then, now, same_model):
     """The threads Fusion says, each with its place: a cosmetic thread is not in the model file. An assembly's are its
-    parts' own."""
+    parts' own. On a changed model, which takes the letter itself, a hole moved or got deeper with its thread as it was: only another
+    thread counts, or another length (None: it fills its hole)."""
     def same(p, q):
+        spec = all((p.get(k) or '') == (q.get(k) or '') for k in ('designation', 'class', 'left')) and _near(p.get('dia'), q.get('dia'))
+        if not same_model:
+            return spec and _near(p.get('length'), q.get('length'))
         known = p.get('starts') and q.get('starts')          # an older read does not say where a thread starts
         ends = [(p['a'], p['b'])] + ([] if known else [(p['b'], p['a'])])
-        return (any(_near(e, (q['a'], q['b'])) for e in ends) and _near(p.get('length'), q.get('length')) and
-                _near(p.get('dia'), q.get('dia')) and
-                all((p.get(k) or '') == (q.get(k) or '') for k in ('designation', 'class', 'left')))
+        return spec and any(_near(e, (q['a'], q['b'])) for e in ends) and _near(p.get('length'), q.get('length'))
     if len(now.bom) > 1 and not now.properties.get('weldment'):
         return False
     a, b = then.properties, now.properties
@@ -238,7 +240,8 @@ def _welds(doc):
     drop = ('id', 'type', 'x', 'y', 'ax', 'ay', 'bind', 'anchors')
     out = [_saved([{k: v for k, v in el.items() if k not in drop}, [_spot(a) for a in (el.get('anchors') or {}).values()]])
            for sheet in doc.sheets for el in sheet.get('elements') or [] if el.get('type') == 'weld']
-    return sorted(out) + [bool(doc.properties.get('weldment'))]
+    all_welds = doc.properties.get('weldment') or {}
+    return sorted(out) + [bool(all_welds), all_welds.get('process') or '', all_welds.get('quality') or '']
 
 
 def _words(text):
@@ -252,7 +255,9 @@ def _texts(doc):
     from .richtext import plain_text
     from .sheetmetal import flat_notes, part_notes
     from .weldment import notes as weldment_notes
-    out = [n.get('text') for n in doc.notes] + list(part_notes(doc.properties)) + list(weldment_notes(doc.properties))
+    weldment = doc.properties.get('weldment')
+    unsaid = dict(doc.properties, weldment=dict(weldment, process='', quality='')) if weldment else doc.properties    # `_welds` has them
+    out = [n.get('text') for n in doc.notes] + list(part_notes(doc.properties)) + list(weldment_notes(unsaid))
     out += list(flat_notes(doc.properties, doc))
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
@@ -291,7 +296,7 @@ def compare(then, now, same_model=True):
     """{'reasons': [what certainly changed], 'words': [{'was', 'now'}] whose meaning only the engineer knows}. `then`: the
     released drawing (modelrule.settle done)."""
     out = [name for name, of in (('process', _process), ('weld', _welds)) if of(then) != of(now)]
-    out += [name for name, changed in (('thread', _thread_changed), ('flat', _flat_changed)) if changed(then, now)]
+    out += [name for name, changed in (('thread', lambda a, b: _thread_changed(a, b, same_model)), ('flat', _flat_changed)) if changed(then, now)]
     if same_model:      # on another model every place moved, and that is a new letter already
         out += ['thread'] * (_called_threads(then) != _called_threads(now)) + ['note'] * _pointer_moved(then, now)
     if _tolerance_changed(then, now, same_model) or 'process' not in out and _block(then) != _block(now):

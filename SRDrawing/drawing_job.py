@@ -338,6 +338,7 @@ def step(state, work, side, render_mode='Exact Lines'):
             if time.monotonic() - since < CLOUD_WAIT_S:
                 return dict(state, upload_since=since)
         read = side.records()
+        existing.let_go((read or [{}])[0].get('copy_of'), design_id)
         client, user, note = side.vault()
         locked = side.locked() if hasattr(side, 'locked') else ''     # not checked out by this engineer (ADR-203)
         if locked:

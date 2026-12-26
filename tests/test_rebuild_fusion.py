@@ -118,6 +118,23 @@ def test_a_save_as_copy_is_another_design(sr):
     assert 'not open' in module._asked('rebuild', dict(ASK, folder='read'))[0]['problem']
 
 
+@pytest.mark.parametrize('number, other', [('PRT-1', True), ('PRT-7', False), ('', False)])
+def test_a_design_that_is_a_different_part_now_is_not_read_into_the_items_drawing(sr, monkeypatch, number, other):
+    """The engineer answered No to "this file takes its place": Rebuild leaves the item's drawing alone."""
+    module, app = sr
+    doc, read = app.front(Doc('PRT-1 Plate v3', 'urn:plate')), []
+    monkeypatch.setattr(module, '_settings', lambda: None)
+    monkeypatch.setattr(module, '_vault_config', lambda: (None, None))
+    monkeypatch.setattr(module, '_needs_login', lambda client: False)
+    monkeypatch.setattr(module, '_start', read.append)
+    monkeypatch.setattr(module, '_Side', lambda *a: a)
+    monkeypatch.setattr(module, '_lock', types.SimpleNamespace(
+        sort_out_copy=lambda design: None, seen=lambda d: None, not_the_item=lambda design, pn: pn == 'PRT-1'))
+    monkeypatch.setattr(module, '_vault_login', {'checked': True})
+    module._rebuild(doc.design, dict(ASK, number=number))
+    assert bool(read) is not other and (('failed' in str(module._door.told)) is other)
+
+
 def test_a_design_never_saved_is_known_by_its_window_also_after_its_first_save(sr):
     module, app = sr
     doc = app.front(Doc('Untitled'))
