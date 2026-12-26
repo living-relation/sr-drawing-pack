@@ -187,7 +187,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-217: A part's old number goes to sparkCAD when it takes its vault number.
 - ADR-218: handbuilt-cad's new drawing style: value in a broken dimension line, the projection box under the tolerances, one
   simple tolerance block, no balloons on the assembled view. Changed in part by ADR-227.
-- ADR-219: Fusion stops only the save over a vault model that is not checked out.
+- ADR-219: Fusion stops only the save over a vault model that is not checked out. Changed in part by ADR-337.
 - ADR-220: The sparkCAD strip starts a change or checks out, by sparkCAD's own rules.
 - ADR-221: More of handbuilt-cad's template: inches to 2 places, the parts list on top of the title block, overall sizes as
   ordinates, SIZE in hole tables, asking how a part is made, the weld table, a sheet size list. Changed in part by ADR-222,
@@ -307,7 +307,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-320: An angled flange gets the sizes that fix its length and place, and none twice.
 - ADR-321: This file is the short list plus the entries in full below; a new entry goes at the end in full, and `python
   tools/decisions/decisions.py move` writes the list again.
-- ADR-322: An SR tool never writes to a record that another file uses.
+- ADR-322: An SR tool never writes to a record that another file uses. Changed in part by ADR-337.
 - ADR-323: Two extension lines may cross; an overall size over another dimension line is listed.
 - ADR-324: Every location line runs to its feature; a rectangle cut-out is its four sides and one radius.
 - ADR-325: A part number this vault never gave out counts as none; every vault needs step 0312 before the add-in is used with it.
@@ -1042,7 +1042,7 @@ ADR-311; ADR-211 by ADR-213.
 - Rejected: leaving them in the notes (the repo is where rules live).
 - Reopen if: the owner changes one of them.
 
-## ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part (2026-12-25, Daniel in words; changes ADR-203, ADR-325)
+## ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part (2026-12-25, Daniel in words; changes ADR-203, ADR-219, ADR-322, ADR-325)
 - Context: Daniel: "Copies can only "take the originals place" if the user saving it has it checked out." and "Opened without a checkout should not allow any saving back to
   the Vault unless you have edited the file changed the part number and the description." SR Drawing drew an item nobody had checked out (the save was refused at the end), gave a
   copy a new number without a word, and asked the holder whether a copy takes the item's place. On where the two are typed: they "should always be contained in Fusion properties and that
@@ -1059,6 +1059,6 @@ ADR-311; ADR-211 by ADR-213.
 - Seen in work Fusion 2026-12-25: a copy made in Fusion's web panel shares its number record with the first file until it has a number of its own, so a description typed in the copy before that shows in the first
   file too (sparkCAD keeps the right one). Number first, then description; the window does it in that order. And a copy that was read while it still opened showed no number, which was kept for the
   session: it got a new number unasked. An empty number is read again now, and the copy's own note counts.
-- Later: an unchanged copy with a new number is a duplicate and is stopped by the model's print (BACKLOG).
+- Later: an unchanged copy with a new number is a duplicate and is stopped by the model's shape (ADR-342, not built in this step).
 - Tests: `tests/test_copy_becomes_new_part.py`, `tests/test_vault_lock.py`, `tests/test_rebuild_fusion.py`.
 - Reopen if: a file moved or restored in Fusion counts as a copy (tried 2026-12-25: a moved file keeps its id, number and drawing).
