@@ -88,7 +88,7 @@ The decisions below this list are in full because no test holds them yet, or bec
   ADR-132, ADR-212.
 - ADR-129: The 3D explode window edits an exploded view's steps in the drawing editor. Changed in part by ADR-136.
 - ADR-131: Hide/show and named explode states live in the editor first; every part in every view links to its BOM row. Changed in
-  part by ADR-188.
+  part by ADR-188, ADR-340.
 - ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD.
 - ADR-134: Every BOM cell is locked to the part files except MFR P/N; a model change refreshes the BOM. Changed in part by
   ADR-227.
@@ -236,7 +236,8 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-260: The file's own description and material win, and the F3D always goes with the STEP.
 - ADR-261: One shop file of a kind per item. Changed in part by ADR-311.
 - ADR-262: The program that wrote a STEP file is not a maker's number.
-- ADR-263: Checks looks at drafting practice, callouts stand beside the part, stainless by default. Changed in part by ADR-302.
+- ADR-263: Checks looks at drafting practice, callouts stand beside the part, stainless by default. Changed in part by ADR-302,
+  ADR-340.
 - ADR-264: A drawing made by an older version says so and offers Update views. Changed in part by ADR-298.
 - ADR-265: Round edges at a slant are smooth, closed and at their true size.
 - ADR-266: A slanted bend line on sheet metal is placed by both of its ends. Changed in part by ADR-268, ADR-270, ADR-272,
@@ -314,7 +315,7 @@ The decisions below this list are in full because no test holds them yet, or bec
   Changed in part by ADR-337.
 - ADR-326: The engineer can add zeros to any one size, and only zeros.
 - ADR-327: A bend's inside radius prints once, in the note.
-- ADR-328: A view square to an angled face stays whole and readable after a change.
+- ADR-328: A view square to an angled face stays whole and readable after a change. Changed in part by ADR-340.
 - ADR-329: On the flat pattern, leaders keep off bend lines and each bend has its own radius.
 
 ### Replaced or finished: kept as history
@@ -1056,6 +1057,21 @@ ADR-311; ADR-211 by ADR-213.
 - Rejected: a check of the released files in SR Drawing too (two places that can differ).
 - Tests: `tests/test_shop_files.py`, `tests/test_lifecycle_package.py`.
 - Reopen if: a machine needs another file that Fusion writes from the model, or Daniel adds a file type to a way of making.
+
+## ADR-340: What the look after release 2 found: holes on the edge of an angled face, a placed balloon after a Rebuild, text over text on assemblies (2026-12-25, coordinator and go-live look; changes ADR-131, ADR-263, ADR-328)
+- Context: three made-up parts in work Fusion. With the holes right on the top edge of a 30 degree face, VIEW A had a scrap of its outline, no hole places, no angle, and Checks was empty. From 35 to 33 degrees the
+  angle went and none came. From 35 to 25 degrees `HOLE 38.00` ran into the words VIEW A.
+- Decision, the view square to an angled face (ADR-328):
+  - A hole whose middle is on the edge of its face, or just past it, still goes into that face. Rounding had put it outside.
+  - An edge drawn up to 0.03 mm off level counts as level. At 30 and at 33 degrees the angle had nothing to be measured from, on a new drawing too.
+  - After a change the name of the view goes below its hole places again.
+  - Checks says when the angle of such a face, or the places of its holes, are nowhere on the drawing.
+- Decision, a balloon the engineer placed (ADR-131): it keeps its distance from its arrow after a Rebuild also when the exploded view's own middle moved with the parts (it ended up 12 mm off in the test). Checks no
+  longer asks to pick a balloon again that is on its part.
+- Decision, Checks (ADR-263; handbuilt-cad 75761c6f6eae): assemblies and weldments are looked at too, for ADR-267's two lines only: text over text, and a line through a text. A view drawn twice is not listed there:
+  that is the engineer's choice. SR Drawing makes no install steps, so handbuilt-cad's rule 31a has nothing to check here.
+- Tests: `tests/test_angled_face_changes.py`, `tests/test_balloons_follow_parts.py`, `tests/test_drafting_practice.py`.
+- Reopen if: a good drawing gets one of these lines in Checks.
 
 ## ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part (2026-12-25, Daniel in words; changes ADR-203, ADR-219, ADR-322, ADR-325)
 - Context: Daniel: "Copies can only "take the originals place" if the user saving it has it checked out." and "Opened without a checkout should not allow any saving back to

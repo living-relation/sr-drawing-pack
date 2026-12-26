@@ -210,10 +210,32 @@ def test_sizes_left_to_the_model_need_a_note():
     assert _lines(_note(doc, 'THE 3D MODEL DEFINES EVERY SIZE NOT SHOWN')) == []
 
 
-def test_an_assembly_is_not_looked_at_and_a_broken_check_says_so(monkeypatch):
-    doc = _note(_doc('asm'), 'SNAP TAB')
-    part = {'component_name': 'A', 'part_number': 'A', 'qty': 1}
-    assert _lines(execute(doc, 'load_bom_components', {'components': [part]})['document']) == []
+def _assembly(doc):
+    return execute(doc, 'load_bom_components', {'components': [{'component_name': 'A', 'part_number': 'A', 'qty': 1}]})['document']
+
+
+def test_an_assembly_is_looked_at_for_text_over_text_and_lines_through_it():
+    """handbuilt-cad 75761c6f6eae: an assembly's report has rule 13a's lines too. Its sizes and leaders are not a part's."""
+    doc = _assembly(_note(_doc('asm'), 'SNAP TAB'))
+    assert _lines(doc) == []
+    over = execute(doc, 'place_text_note', {'sheet': 's1', 'id': 'n2', 'x': X0 + 151, 'y': Y0 + 31, 'paras': [{'runs': [{'t': 'KEEP'}]}]})['document']
+    assert _lines(over) == ['Note KEEP is printed over note SNAP TAB: move one of them, or draw the view larger']
+    from sheet2d.draftcheck import _printed
+    from sheet2d.render import render_sheets
+    low, high = next(_printed(it)[1::2] for it in render_sheets(DrawingDocument.from_dict(doc))[0].items if it[0] == 'tx' and it[3] == 'SNAP TAB')
+    row, y = doc['bom'][0]['key'], (low + high) / 2
+    doc = execute(doc, 'place_balloon', {'sheet': 's1', 'id': 'b1', 'x': X0 + 200, 'y': y, 'ax': X0 + W - 5, 'ay': y, 'bom_key': row, 'view': 'v'})['document']
+    line, = _lines(doc)
+    assert line.startswith('Note SNAP TAB has a line through it: move the text or the leader clear')
+
+
+def test_a_parts_list_with_text_too_large_for_its_columns_is_named():
+    doc = execute(_assembly(_doc('asm-list')), 'place_bom', {'id': 'bom1', 'sheet': 's1', 'x1': 300, 'ytop': 230, 'max_height': 40, 'text_h': 3.2})['document']
+    assert [t for t in _lines(doc) if t.startswith('The BOM table has a line through it') and t.endswith('make its text smaller')]
+
+
+def test_a_broken_check_says_so(monkeypatch):
+    doc = _doc('broken')
     from sheet2d import draftcheck
     monkeypatch.setattr(draftcheck, 'problems', lambda *a: 1 / 0)
     assert _lines(doc) == ['The drafting check did not run on this drawing (division by zero); report it']
