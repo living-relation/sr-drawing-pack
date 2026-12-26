@@ -175,7 +175,7 @@ def never_given(records, client, kept=()):
     issued = client.issued_numbers(asked)
     for rec, numbers in carried:
         real = [n for n in numbers if issued[n]]
-        if real and not issued[numbers[0]]:
+        if real and not issued[numbers[0]] and not (rec.get('number_typed') and real == [rec.get('fusion_number')]):
             raise VaultError('%s goes by %s, which this sparkCAD never gave out, but it also carries %s, which it did. Put '
                              'the right number in its Part Number and its file name' % (rec.get('name'), numbers[0], real[0]))
     return {n for n in asked if not issued[n]}
@@ -183,11 +183,18 @@ def never_given(records, client, kept=()):
 
 def without(records, foreign):
     """The records with every number in `foreign` taken off, so the part counts as having none (ADR-325). 'not_given' keeps
-    the number, so that the one in its name does not come back."""
+    the number, so that the one in its name does not come back. When only the design's own note has such a number and Fusion
+    shows a real one that no other file shares, the note is old: the part goes by Fusion's number ('old_note'), and
+    lost_numbers has it noted."""
     out = []
     for rec in records:
         numbers = our_numbers(rec)
-        if numbers and numbers[0] in foreign:
+        shown = rec.get('fusion_number')
+        if numbers and numbers[0] in foreign and rec.get('number_typed') and is_vault_number(shown) and shown not in foreign:
+            rec = dict(rec, part_number=shown, old_note=True)
+            for key in ('fusion_number', 'number_typed'):
+                rec.pop(key)
+        elif numbers and numbers[0] in foreign:
             rec = dict(rec, part_number='', not_given=numbers[0],
                        kind_override=rec.get('kind_override') or kind_of_number(numbers[0]))
             rec.pop('fusion_number', None)
@@ -204,6 +211,7 @@ def lost_numbers(records):
             and (rec.get('part_number') or '').strip() != named['part_number']}
     lost.update((rec['id'], rec['part_number']) for rec in records if 'fusion_number' in rec and not rec.get('is_linked')
                 and is_blank(rec['fusion_number'], rec.get('fusion_name') or rec.get('name')))
+    lost.update((rec['id'], rec['part_number']) for rec in records if rec.get('old_note') and not rec.get('is_linked'))
     return lost
 
 

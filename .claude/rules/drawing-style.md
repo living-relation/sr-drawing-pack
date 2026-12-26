@@ -5,15 +5,15 @@ description: House drawing style for every sheet this repo makes or tests (templ
 # Drawing style (how every sheet is made)
 
 Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled with DECISIONS. Where this file and
-`docs/DECISIONS.md` disagree, DECISIONS wins. The engine's own rule list is handbuilt-cad `drawing/DRAWING-RULES.md`.
+`docs/DECISIONS.md` disagree, DECISIONS wins (its short list counts too; full text: `docs/DECISIONS-ARCHIVE.md`). The engine's own rule list is handbuilt-cad `drawing/DRAWING-RULES.md`.
 Before building or answering how a drawing shows, sizes or notes something, look the practice up online (Machinery's Handbook,
 the Fusion, SOLIDWORKS and Inventor help, engineering sites, free parts of standards) and put the links in the PR or the
 answer. Name a standard only for text you read. Where a source differs, these rules win: say so in one line (DRAWING-RULES 110, ADR-302).
 
 ## Sheet and template
 - Size B, 11x17 in landscape (431.8 x 279.4 mm). Double border, 8 x 4 zone grid (8..1 across, D..A down).
-- Title block bottom right: COMPANY / PROJECT, TITLE, PART / DWG NO., REV, MATERIAL (`SEE BOM` on an assembly),
-  SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd, the approval date), DRAWN, SOURCE (the STEP
+- Title block bottom right: the company row (logo or name, no PROJECT box: ADR-149), DESCRIPTION, PART / DWG NO., REV, MATERIAL (`SEE BOM` on an assembly),
+  SCALE (the sheet scale), UNITS (the model's, ADR-143), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd, the approval date), DRAWN, SOURCE (the STEP
   name), projection symbol (third angle unless the drawing is first angle). Every field filled on a released sheet. REV equals the newest rev-log row (ADR-011).
 - DRAWN and BY are a person's initials from the drawing-initials setting, never an agent or tool name. DRAWN
   is filled when the drawing is made; REV, APPROVED BY and DATE stay blank until the vault stamps them at approval, and no
@@ -84,8 +84,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - One automatic balloon per item once the exploded views have theirs: sheet 1's assembled 3D view and its front, top
   and right views lose the balloons an exploded view has; an item no other view shows goes on the front, top or right
   view, and on the assembled 3D view only when none of them shows it (ADR-218, ADR-227).
-- Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and fabrication-critical
-  sizes go in dimensioned assembly sections and details, never separate part sheets (ADR-034).
+- Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and every other
+  making size go on the made part's own drawing (ADR-086).
 - Block tolerance (ADR-218, handbuilt-cad DRAWING-RULES 58): one simple block on every drawing: `.X`, `.XX`, `.XXX` rows (metric
   `X`, `X.X`, `X.XX`), each value with its row's decimals, angles ±1°, the ASME line. Every value is read from the ISO 2768 or ISO 13920
   table of the way the part is made and is locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
@@ -149,8 +149,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   flags keep their first note wherever they are snapped. Rev markers have no leader (ADR-100).
 - Thumbnails may live in an external BOM file (ADR-036), made with F3D (ADR-039).
 - BOM columns: ITEM, QTY, PART NUMBER, DESCRIPTION, MFR P/N, MATERIAL / FINISH (ADR-088). MFR P/N only for bought
-  parts (their Fusion part number); SR Fastener parts show the add-in's universal number and finish. Every cell is
-  editable. Each column is at least as wide as its bold header.
+  parts (their Fusion part number); SR Fastener parts show the add-in's universal number and finish. Every cell but
+  MFR P/N is locked to the part files (ADR-134). Each column is at least as wide as its bold header.
 - Fusion names are `<part number> <description>` (description generic to specific, `BRACKET, MOUNTING, MOTOR`),
   never with a rev, version, copy word or date; blank Fusion fields are filled from the name; a bad name blocks Save
   to vault (ADR-090). SR Drawing works out the new name and the engineer approves it (ADR-169). An old number such as
