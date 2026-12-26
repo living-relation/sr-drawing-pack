@@ -10,11 +10,13 @@ import time
 RECORD = ('{ id component { id isStandalone name { value } partNumber { value } description { value } primaryModel { id designItem { name tipRootModel { id } } } } }')
 ASK = 'query($modelId: ID!) { model(modelId: $modelId) %s }' % RECORD
 MODEL = '%s: model(modelId: $%s) ' + RECORD
-MANY = 60       # models in one question: 63 took 5 s, one by one 36 s (work Fusion 2026-12-26)
+MANY = 40       # models in one question. Fusion's cloud answers 400 above 58 of them with these fields: it counts points for
+                # every field asked, so ask for more and it takes fewer (work Fusion 2026-12-26)
 TAKEN = ('query($hubId: ID!, $partNumber: String!) { sharedPartNumber(hubId: $hubId, partNumber: $partNumber) { isPresent isModeled '
          'component { primaryModel { designItem { name } } } } }')
 GIVE = ('mutation($input: AssignPartNumberInput!) { assignModelPartNumber(input: $input) { model { id component { id isStandalone '
         'partNumber { value } primaryModel { id } } } } }')
+TEXT = 'mutation($input: UpdateComponentDescriptionInput!) { updateComponentDescription(input: $input) { id description { value } } }'
 OWN_FIRST = 'Give it its own part number first.'       # ends every text about a number that another file has
 WAIT = 'Fusion is still working on this file in its cloud. Try again in a minute.'
 GIVEN_WAIT_S = 3    # right after a component got its own record, Fusion still writes to the old one (seen live 2026-12-24)
@@ -134,6 +136,25 @@ def words(parts, design, send=None):
         return {part: both for part, both in text.items() if both[0]}
     except Exception:  # noqa: BLE001
         return {}
+
+
+def describe(comp, design, text, send=None):
+    """Write the description of a part that got its own number in this session, by Fusion's cloud and into that very record. Fusion's own
+    `description` still goes to the record the part had before, so into the other file, until Fusion had about a second to itself; waiting
+    by the clock does not help, and the part shows its new number all the while (work Fusion 2026-12-26). True: written. False: the
+    cloud did not take it, so nothing was written. None: no such part, Fusion can write it itself."""
+    send = send or _send
+    try:
+        model_id = _model(comp, design) if on_record(design) else ''
+        if not model_id or model_id not in _given:
+            return None
+        model = send(ASK, {'modelId': model_id})['model']
+        if _state(model)[0] not in ('own', 'first'):
+            return False
+        kept = send(TEXT, {'input': {'componentId': model['component']['id'], 'description': text}})['updateComponentDescription']
+        return ((kept.get('description') or {}).get('value') or '') == text
+    except Exception:  # noqa: BLE001 - not written is better than written into another file
+        return False
 
 
 def _used(send, hub, number):
