@@ -33,7 +33,7 @@ def _again(fake, number, data):
 
 
 # ---- which version opens ----
-def test_not_checked_out_opens_the_released_rev_and_the_saved_work_when_asked(fake):
+def test_not_checked_out_opens_the_last_checked_in_version_of_a_change_else_the_released_rev(fake):
     _saved(fake, 'PRT-0017')
     _again(fake, 'PRT-0017', b'{"drawing": 2}')
     fake.released_version = {'PRT-0017': 1}
@@ -44,7 +44,7 @@ def test_not_checked_out_opens_the_released_rev_and_the_saved_work_when_asked(fa
     assert out['message'] == ('PRT-0017 is open view only (Rev A, released). To change it, check it out in sparkCAD, then open it '
                               'from the vault again.')
     out = flow.open_from_vault(fake, 'PRT-0017', 'never used', which='working')
-    assert open(out['drawing'], 'rb').read() == b'{"drawing": 2}' and 'saved work, not released' in out['message']
+    assert open(out['drawing'], 'rb').read() == b'{"drawing": 2}' and '(under change, last checked-in version)' in out['message']
     assert not fake._load()['checked_out']
 
 
@@ -52,9 +52,12 @@ def test_the_one_who_has_it_checked_out_gets_the_work_in_progress_to_change(fake
     _saved(fake, 'PRT-0017')
     _again(fake, 'PRT-0017', b'{"drawing": 2}')
     fake.released_version = {'PRT-0017': 1}
-    out = flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / 'open'), which='released')
+    for which in ('', 'working', 'released'):       # one version, whatever is asked for (ADR-338)
+        out = flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / ('open' + which)), which=which)
+        assert open(out['drawing'], 'rb').read() == b'{"drawing": 2}' and out['view_only'] == {}
+    out = flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / 'open-again'))
     assert open(out['drawing'], 'rb').read() == b'{"drawing": 2}' and out['view_only'] == {}
-    assert out['work'] == str(tmp_path / 'open' / 'PRT-0017')
+    assert out['work'] == str(tmp_path / 'open-again' / 'PRT-0017')
 
 
 def test_a_sparkcad_without_the_call_refuses_as_before(fake):

@@ -133,6 +133,10 @@ def _editable(version):
             and (f.get('file_name') or '').lower().endswith('.srdrawing')]
 
 
+def _has_model(version):
+    return any((f.get('file_name') or '').lower().endswith(('.step', '.stp')) for f in (version or {}).get('files') or [])
+
+
 def _check_request(kind, count):
     if kind not in KINDS:
         raise VaultError('unknown kind %r (vault kinds: %s)' % (kind, ', '.join(KINDS)))
@@ -686,23 +690,23 @@ class HttpVault(object):
 
     def items(self):
         """The items Open from vault can pick from (ADR-185): [{'number', 'description', 'rev', 'drawing', 'mine', 'held_by',
-        'both'}], by number. Items with an editable drawing or a model; obsolete ones are left out. drawing: it has an editable
-        drawing. held_by as in find_drawing. both: it has a released rev and work saved after it, so someone who only looks
-        can choose (ADR-303). Reads only: nothing is checked out."""
+        'change', 'which'}], by number. Items with an editable drawing or a model; obsolete ones are left out. drawing: it has an editable
+        drawing. held_by as in find_drawing. change: a change is open. which: the version an engineer sees, for view_item:
+        'working' (checked in last in the open change) when that has files, else 'released' (ADR-338). Reads only: nothing
+        is checked out."""
         answer = self._rpc('scad_bundles', {'p_query': ''})
         if not isinstance(answer, list):
             raise _odd_answer('no item list')
         out = []
         for item in answer:
-            files = [f for v in (item.get('working'), item.get('released')) for f in (v or {}).get('files') or []]
-            drawing = any(_editable(v) for v in (item.get('working'), item.get('released')))
-            model = any((f.get('file_name') or '').lower().endswith(('.step', '.stp')) for f in files)
-            if not item.get('vault_id') or item.get('obsolete') or not (drawing or model):
+            seen = {w: item.get(w) for w in ('working', 'released') if _editable(item.get(w)) or _has_model(item.get(w))}
+            if not item.get('vault_id') or item.get('obsolete') or not seen:
                 continue
-            out.append({'number': item['vault_id'], 'rev': item.get('rev') or '', 'drawing': drawing,
+            which = next(iter(seen))
+            out.append({'number': item['vault_id'], 'rev': item.get('rev') or '', 'drawing': _editable(seen[which]) != [],
                         'description': item.get('description') or '',
                         'mine': bool(item.get('checked_out_by_me')),
-                        'both': _editable(item.get('released')) != [] and _editable(item.get('working')) != [],
+                        'change': item.get('working') is not None, 'which': which,
                         'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''})
         return sorted(out, key=lambda i: i['number'])
 

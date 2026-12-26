@@ -1913,7 +1913,7 @@ class Session(object):
     def _open_from_vault(self, a):
         """Open from vault (T4a, ADR-112). what: 'drawing' (its .srdrawing and STEP come down and open here), 'model' (Fusion
         opens the engineers' own file) or 'both'. An item that is not checked out to the engineer opens view only; which:
-        'released' or 'working', '' = released when there is one (ADR-303)."""
+        'working' when the vault's list shows a checked-in version of the open change, else '' (ADR-338)."""
         from sr_fusion_common import settings
         from srdp_lifecycle import flow, package, vault_client
         try:

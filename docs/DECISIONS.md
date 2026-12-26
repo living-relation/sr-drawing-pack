@@ -5422,8 +5422,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - The same window asks what to open: drawing, Fusion model, or both. No new button. SR Drawing clicked with no model open, or on one that is view only, opens that window.
     So does an empty design never saved (2026-12-25): Fusion shows one whenever no model is open. One with a sketch, a mesh or a placed part in it still says there is nothing to draw yet.
   - When Fusion shows a box of its own while the model opens, the window says to look there and goes on waiting, as Rebuild does (ADR-298). The model opens once the box is answered.
-  - Change open and checked out to the engineer: the saved work opens to be changed, as before. Anything else opens view only: the released rev, or the saved work not released yet
-    when both exist and the engineer picks it. A yellow bar says which rev, who has it, and what to do.
+  - Change open and checked out to the engineer: the saved work opens to be changed, as before. Anything else opens view only: the last checked-in version while the item is
+    under change, else the released rev (ADR-338; there was a choice before). A yellow bar says which it is, who has it, and what to do.
   - View only means changes stay on screen. The drawing: Save to vault and Rebuild are refused, Save as keeps a copy. The mark is part of the drawing, so its copies are refused too.
     The model: every save over the file is stopped, the prompt on closing too; Save As makes a file of the engineer's own. The status bar and the strip say it.
   - The files brought down only to look at go when the editor closes.
@@ -5827,3 +5827,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - An older drawing keeps its leaders until its next issue (`cut_words`).
 - Tests: `tests/test_flat_leaders.py`, `tests/test_bend_radius_once.py`.
 - Reopen if: a crowded blank leaves no place clear of its bend lines often.
+
+## ADR-338: From vault opens the last checked-in version of an item under change (2026-12-25, Daniel; changes ADR-303)
+- Context: ADR-303 opened the released rev first and offered "Saved work, not released" as a choice. Daniel: "Everyone with wright privileges always sees the latest checked in version except the person making the
+  changes who is the only person that can see them before they're checked in". And: "There are no other versions that they can see."
+- Decision:
+  - The choice is gone. An item that is not checked out to the engineer opens view only at the last checked-in version while it is under change, else at the released rev. When nothing was checked in since the
+    change started, that is the released rev. Drawing and model always come from the same version.
+  - The window says before opening which version it is and who has it checked out; the yellow bar says it after. The words are "under change, last checked-in version".
+  - The person who has it checked out gets their own newest save, to change, as before (ADR-202), and only that: one entry, no choice, one version in the strip too (ADR-215). Daniel: "The person doing the edits only
+    sees the version that they're editing they do not see two versions."
+  - The editor is for sparkCAD Engineers only (ADR-132), so the Read-only rule (the approved version only, no sign of a change) is sparkCAD's.
+- sparkCAD decides what "checked in" is: Save to vault keeps the check-out, so it can hold a save that is not checked in yet. Its list and its view only call must leave that one out for everyone but the holder. Until
+  they do, another engineer can get a save that is not checked in.
+- Rejected: keeping the released rev as a second choice (Daniel: no other versions).
+- Tests: `tests/test_view_only.py`, `tests/test_vault_client.py`.
+- Reopen if: Daniel wants engineers to open the approved rev beside the change.

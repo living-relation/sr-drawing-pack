@@ -370,10 +370,10 @@ None open.
 - 2026-12-24 (Later, ADR-295, ADR-326): a tolerance and added zeros on a weldment's cut list length, and the basic box round a hole's or an angle's number.
 - 2026-12-24 (Later, ADR-295): read tolerances from Fusion's Model-Based Definition notes. Needs a paid extension, its API is a preview, and the sign of its lower tolerance is unknown.
 - 2026-12-24 (Next, ADR-304, handbuilt-cad rule 81): a hole the engineer says is made after bending: a tick on it in the editor, then it leaves the flat pattern and is sized on the formed part with `AFTER BENDING`.
-- 2026-12-25 (Next, ADR-303): Open from vault was seen in work Fusion on real vault items; view only, the save stops, two quick saves, both choices of rev and the untouched check-out all passed. To see once more, after the three fixes:
-  1. No model open (Fusion shows an empty Untitled), SR Drawing: the From vault window opens. The same on a view-only model.
-  2. A view-only model with changes on screen, From vault for the same part: the message says Save As or close, not save.
-  3. A model opened with From vault: the window can open the next part without closing it.
+- 2026-12-25 (Next, ADR-338): to see in work Fusion with two engineers, once sparkCAD hands out only what was checked in:
+  1. Engineer 1 has a released item under change and checked out, with a Save to vault not checked in. Engineer 2, From vault, Both: the released rev (nothing checked in yet), view only, "Engineer 1 has it checked out".
+  2. Engineer 1 checks in, or uses the quick check-in: engineer 2 opens that version, drawing and model, and the bar says "under change, last checked-in version".
+  3. Engineer 1 saves again without a check-in: engineer 2 still gets the version of step 2.
 - 2026-12-24 (Next, BOM thread, Daniel): one BOM maker: SR BOM's reader and writer become the shared one and SR Drawing uses them by itself, after a compare on real assemblies (`dev/srbom/compare_bom_makers.py`).
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.
   Two parts that share one number by mistake (a copied file that kept its number) stay one row, and Checks gets a line with the number and both descriptions, also when only spelling or spacing differs.

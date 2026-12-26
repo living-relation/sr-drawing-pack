@@ -44,9 +44,9 @@ def refusal(why, other=''):
 
 
 def version_words(seen):
-    """'Rev B, released' or 'saved work, not released': which version someone who only looks has open (ADR-303)."""
+    """'Rev B, released' or 'under change, last checked-in version': what someone who only looks has open (ADR-338)."""
     if seen.get('which') == 'working':
-        return 'saved work, not released'
+        return 'under change, last checked-in version'
     return 'Rev %s, released' % seen['rev'] if seen.get('rev') else 'released'
 
 

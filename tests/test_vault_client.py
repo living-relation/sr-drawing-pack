@@ -778,11 +778,17 @@ def test_open_from_vault_lists_the_items_to_pick_from(monkeypatch):
                 {'vault_id': 'ASY-0003', 'rev': 'B', 'working': {'files': [step]}, 'released': None,
                  'checked_out_by_name': 'A. Engineer'},
                 {'vault_id': 'PRT-0009', 'working': {'files': [drawing]}, 'released': {'files': [drawing]}, 'checked_out_by_me': True,
-                 'checked_out_by_name': 'Me'}]
+                 'checked_out_by_name': 'Me'},
+                {'vault_id': 'PRT-0010', 'rev': 'A', 'working': {'files': []}, 'released': {'files': [drawing, step]},  # not checked in yet
+                 'checked_out_by_name': 'A. Engineer'}]
     monkeypatch.setattr(v, '_rpc', rpc)
     got = v.items()
     assert asked == [('scad_bundles', {'p_query': ''})]
-    assert got == [{'number': 'ASY-0003', 'rev': 'B', 'drawing': False, 'description': '', 'mine': False, 'both': False,
+    assert got == [{'number': 'ASY-0003', 'rev': 'B', 'drawing': False, 'description': '', 'mine': False, 'change': True, 'which': 'working',
                     'held_by': 'A. Engineer'},
-                   {'number': 'PRT-0001', 'rev': 'A', 'drawing': True, 'description': 'PLATE', 'mine': False, 'both': False, 'held_by': ''},
-                   {'number': 'PRT-0009', 'rev': '', 'drawing': True, 'description': '', 'mine': True, 'both': True, 'held_by': ''}]
+                   {'number': 'PRT-0001', 'rev': 'A', 'drawing': True, 'description': 'PLATE', 'mine': False, 'change': False,
+                    'which': 'released', 'held_by': ''},
+                   {'number': 'PRT-0009', 'rev': '', 'drawing': True, 'description': '', 'mine': True, 'change': True,
+                    'which': 'working', 'held_by': ''},
+                   {'number': 'PRT-0010', 'rev': 'A', 'drawing': True, 'description': '', 'mine': False, 'change': True,
+                    'which': 'released', 'held_by': 'A. Engineer'}]

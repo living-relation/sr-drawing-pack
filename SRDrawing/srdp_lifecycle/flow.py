@@ -472,8 +472,9 @@ def is_released(seen):
 
 def ask_vault(client, part_number, which=''):
     """Open from vault, first half: sparkCAD's answer for the item, with 'view_only' in it. {} when it is checked out to the
-    engineer: they get their saved work, to change (ADR-202). Else it can only be looked at (ADR-303): the released rev, or
-    with which = 'working' what was saved after it; view_only then says what is open and who has it. Checks nothing out."""
+    engineer: they get their saved work, to change (ADR-202). Else it can only be looked at (ADR-303): with which = 'working'
+    what was checked in last in the open change, which is what every engineer sees (ADR-338), else the released rev; view_only
+    then says what is open and who has it. Checks nothing out."""
     number = (part_number or '').strip().upper()
     if not part_numbers.is_vault_number(number):
         raise package.PackageError('type a vault part number, like PRT-0017')
