@@ -155,10 +155,12 @@ class Lock(object):
 
     @staticmethod
     def _other_file(design, state):
-        """sparkCAD knows the item from another Fusion file: this one is a copy, made where SR Tools did not see it."""
+        """sparkCAD knows the item from another Fusion file: this one is a copy, made where SR Tools did not see it. Not when the
+        engineer who has the item checked out clicked SR Drawing in it: then it takes that file's place (ADR-337)."""
         saved = (state or {}).get('fusion_file') or ''
         here = lifecycle_fusion.file_id(design)
-        return bool(saved and here and saved != here) and not lifecycle_fusion.file_note(design)['ok']
+        taken_over = (state or {}).get('mine') and lifecycle_fusion.file_note(design)['file'] == here
+        return bool(saved and here and saved != here) and not taken_over
 
     def is_item(self, design, number):
         """True when this design is that vault item itself, not a copy of it (ADR-298)."""
@@ -175,28 +177,33 @@ class Lock(object):
         """Why SR Drawing may not save this design now, or '': the rule of the Save button, for every file it would write."""
         return next((why for free, _number, why in [self.free(d, 'save') for d in self._written(design)] if not free), '')
 
-    def sort_out_copy(self, design):
-        """Before the parts are read. A copy sparkCAD told us about gets the same note a Save As copy has. When the engineer
-        has the first model checked out, this file may be meant to take its place, so they are asked."""
+    def in_the_vault(self, design):
+        """Before the parts are read (ADR-337): (number, why) when this design is a vault item the engineer has not checked out, so
+        no drawing is made; ('', '') to go on. The engineer who has it checked out goes on in any file of it, also a copy: that
+        file is the item's from now on. Anybody else's copy gets the note a Save As copy has, and becomes a new part."""
         number, copy = self.identity(design)
         if not number:
-            return
+            return '', ''
         self.ask_now(number)
-        state = self.states.get(number)[0] or {}
-        saved, here, note = state.get('fusion_file') or '', lifecycle_fusion.file_id(design), lifecycle_fusion.file_note(design)
-        if not copy:
-            if saved and saved == here and note['ok'] and state.get('mine'):
-                lifecycle_fusion.stamp(design, number)      # that Yes is used up: this file is the item's now (ADR-325)
-            if not (saved and here and saved != here):
-                return
-            if note['ok'] and not state.get('mine'):
-                return          # nobody could be asked, and nothing is saved without the check-out
-            # An earlier Yes does not count: after a roll back sparkCAD can have that very file again (ADR-325)
-            lifecycle_fusion.stamp(design, number, file=saved)
-        if state.get('mine') and self._yes(
-                'This file is not the one %s was saved from.\n\nYes: this file takes its place and stays %s.\n'
-                'No: this is a different part and gets its own number.' % (number, number)):
-            lifecycle_fusion.stamp(design, number, replaces=saved or True)
+        state = self.states.get(number)[0]
+        saved, here = (state or {}).get('fusion_file') or '', lifecycle_fusion.file_id(design)
+        if copy or (saved and here and saved != here):
+            # a part number of the engineer's own, typed in Fusion's properties, makes it a new part too
+            its = (state or {}).get('mine') and not lifecycle_fusion.typed_anew(design)
+            if here:
+                lifecycle_fusion.stamp(design, number, file=None if its else lifecycle_fusion.other_file(design) or saved)
+            return '', ''
+        if state is None:           # nobody could be asked: a draft, and nothing is written (locked)
+            return '', ''
+        why = checkout.problem(number, state, '', 'click SR Drawing again')
+        return (number, why) if why else ('', '')
+
+    def say_in_the_vault(self, number, why):
+        """The message instead of a drawing, with the way to the check-out."""
+        client = self.client()
+        url = '' if client is None else client.item_url(number)
+        if self._pick(checkout.no_drawing(number, why, bool(url)), False) == 'yes' and url:
+            window.open_web(url)
 
     def not_the_item(self, design, number):
         """True when this file still carries `number` from the model it was copied from, and is a part of its own."""
@@ -235,7 +242,7 @@ class Lock(object):
         free, number, why = self.free(design)
         state = self.states.get(number)[0] or {}
         if copy or (free and self._other_file(design, state)):
-            self._status('This is a copy of %s: free to edit. Click SR Drawing to give it its own number.' % number)
+            self._status(checkout.copy_status(number, state.get('mine')))
         elif not free:
             self._status(checkout.status(why))
         elif state.get('mine'):
@@ -335,11 +342,6 @@ class Lock(object):
     def _status(self, text):
         self.told = text
         _safe(lambda: setattr(self.ui, 'statusMessage', text))
-
-    def _yes(self, text):
-        import adsk.core as core
-        return self.ui.messageBox(text, 'SR Drawing', core.MessageBoxButtonTypes.YesNoButtonType) == \
-            core.DialogResults.DialogYes
 
     def _pick(self, text, three):
         """'yes', 'no' or 'cancel' from Fusion's own message box, never a window of ours."""

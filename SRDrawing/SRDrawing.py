@@ -11,6 +11,7 @@ opened view only, starts the editor on that window instead of making a drawing.
 # Compatible with Fusion 360 v2703+
 import getpass
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -319,7 +320,10 @@ def begin(note='', info=''):
                  'again.')
         return None
     if _lock:
-        _lock.sort_out_copy(design)
+        number, why = _lock.in_the_vault(design)
+        if number:                      # a vault item this engineer has not checked out (ADR-337)
+            _lock.say_in_the_vault(number, why)
+            return None
     return _start(_Side(design, note, info))
 
 
@@ -462,7 +466,7 @@ def _rebuild(design, body):
         if not _needs_login(client) and _vault_login and not _vault_login.get('checked'):
             note, info = _after_sign_in(_vault_login['client'])
         if _lock:
-            _lock.sort_out_copy(design)
+            _number, why = _lock.in_the_vault(design)
             if not _is_drawn(design.parentDocument, body):
                 _door.tell('failed', 'The design in front in Fusion is a copy and gets its own drawing. Open the design of '
                                      'this drawing, then click Rebuild.')
@@ -470,6 +474,9 @@ def _rebuild(design, body):
             if body.get('number') and _lock.not_the_item(design, body['number']):
                 _door.tell('failed', 'The design in front in Fusion is a different part now, so this stays the drawing of %s. '
                                      'Click SR Drawing in Fusion to make its own drawing.' % body['number'])
+                return
+            if why:
+                _door.tell('failed', why.replace('click SR Drawing again', 'click Rebuild again'))
                 return
         _rebuilding = _Side(design, note, info)
         _start(_rebuilding)
@@ -698,6 +705,14 @@ class _Step(adsk.core.CustomEventHandler):
                 import rename_dialog
 
                 def named(found):
+                    global _rebuilding
+                    if found is None and drawing_job.a_copy(state):     # still the vault's part number: no drawing (ADR-337)
+                        _drawn.pop(work, None)
+                        shutil.rmtree(work, ignore_errors=True)
+                        if side is _rebuilding:
+                            _rebuilding = None
+                            _door.tell('failed', 'The design in front in Fusion is a copy, and it was not made a new part.')
+                        return
                     _answered(side, state, found is not None)
                     _queue(drawing_job.answered(state, found), work, side)
                 rename_dialog.ask(_app_ui()[1], state['rows'], side.material_names, named)

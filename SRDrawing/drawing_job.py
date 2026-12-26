@@ -27,7 +27,7 @@ import os
 import time
 
 import sheet_job
-from srdp_lifecycle import existing, flow, materials, naming, part_numbers, preflight, shopfiles, vault_sync
+from srdp_lifecycle import copies, existing, flow, materials, naming, part_numbers, preflight, shopfiles, vault_sync
 from srdp_lifecycle.own_record import WAIT
 from srdp_lifecycle.vault_client import VaultError
 
@@ -87,6 +87,12 @@ def fresh_state():
     return {'phase': 'prepare', 'start': 0}
 
 
+def a_copy(state):
+    """True when the approval window is for a copy of a vault model that is to become a new part (ADR-337). Without a yes there is
+    no drawing."""
+    return any(row.get('copy_of') for row in state.get('rows') or [])
+
+
 def answered(state, answer):
     """The state after the engineer answered 'approve'. answer: {component id: {'description', 'material'}}, or None when
     they said no: the drawing is still made, and its checks say what stops Save to vault."""
@@ -132,6 +138,14 @@ def _written(state, done, problems):
 def _records(side, data):
     """The parts as they stand in Fusion now; a number this vault never gave out still counts as none (ADR-325)."""
     return part_numbers.with_name_fields(part_numbers.without(side.records(), data.get('not_given') or ()))
+
+
+def _not_kept(records, wanted):
+    """What stops Save to vault when Fusion's properties do not read back as they were written (ADR-337). A number that did not
+    stay stops it already (part_numbers.shared_notes). wanted: {part id: description}."""
+    return ['%s: the description in Fusion\'s properties is "%s", not "%s". Type it there, then click SR Drawing again' % (
+        r.get('name') or '', r.get('description') or '', wanted[r['id']])
+        for r in records if r.get('id') in wanted and naming.tidy(r.get('description')) != wanted[r['id']]]
 
 
 def _renumbered(records, numbers):
@@ -351,6 +365,9 @@ def step(state, work, side, render_mode='Exact Lines'):
                     'parts': [{'id': r['id'], 'name': r.get('name') or r.get('fusion_name') or '', 'solids': r['solids'],
                                'holds': r['holds_parts']} for r in ours]}
         foreign = set()
+        typed = copies.typed_number(read[0], client, design_id) if read else ''
+        if typed:                   # the engineer gave the new part its number in Fusion's properties (ADR-337)
+            read = [dict(read[0], part_number=typed)] + read[1:]
         if client is not None:
             try:
                 foreign = part_numbers.never_given(read, client, existing.numbers(design_id).values())
@@ -364,6 +381,8 @@ def step(state, work, side, render_mode='Exact Lines'):
         numbers = {} if locked else dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))
                                                  for r in read])
+        if records and records[0].get('copy_of'):
+            records = copies.mark(records, vault_sync.told(client)[0])
         said, drives, card_materials = vault_sync.card(client)
         records = vault_sync.mark(records, said, drives)
         changes = vault_sync.material_changes(records, card_materials,
@@ -398,6 +417,7 @@ def step(state, work, side, render_mode='Exact Lines'):
                 return state
             return _written(state, dict(state, start=at + 1), side.rename_part(ids[at], new))
         return {'phase': 'number', 'start': 0, 'numbers': state.get('numbers') or {}, 'problems': problems,
+                'wanted': {cid: new['description'] for cid, new in approved.items()},
                 'materials': state.get('materials') or {}, 'replace': state.get('replace') or [],
                 'cloud_late': state.get('cloud_late', False)}
     if phase == 'number':
@@ -423,6 +443,7 @@ def step(state, work, side, render_mode='Exact Lines'):
         records = vault_sync.mark_materials(records, data.get('vault_materials'))
         data.pop('folder', None)
         flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
+                                   not_kept=_not_kept(records, state.get('wanted') or {}),
                                    number_problems=data['number_problems'] + problems))
         return {'phase': 'split', 'start': 0}
     if phase == 'solids':

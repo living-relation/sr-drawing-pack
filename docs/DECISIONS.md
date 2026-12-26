@@ -3590,8 +3590,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Looking, measuring, sections, export and Save As always work. A design without a vault number, or whose number sparkCAD does not
     know yet, is never locked. A part edited inside an assembly needs its own check-out as well as the assembly's.
   - Save As: the design carries the file it belongs to, so the copy knows it is one. It is free to edit, and the next SR Drawing click
-    gives it and the parts inside its file new numbers; linked parts keep theirs. If the engineer has the first model checked out, SR
-    Drawing asks whether this file takes its place.
+    gives it and the parts inside its file new numbers; linked parts keep theirs. For an engineer who has the first model checked out, the copy
+    is that item (ADR-337).
   - sparkCAD cannot be reached, or nobody is signed in: the model stays locked, except that an answer already given in this Fusion
     session still counts, so an outage does not stop the engineer who has the part out.
   - SR Drawing itself writes no numbers or names into a locked design; it still makes the drawing.
@@ -5621,8 +5621,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A number asked for the design itself is reserved for its Fusion file; one for a part inside the file is not, as that part gets a file of its own later.
   - Every save sends the id of the file the drawing was made from. A linked part is numbered and saved from its own file, so its id is that file's
     and never the assembly's, also while the assembly is open beside it.
-  - "This file takes its place" is noted with the file it was said about, and that file goes along with the save. That Yes is good for
-    one save. As long as the vault has another file than the open one, every SR Drawing click asks again: after a roll back it is an older file.
+  - Whether another Fusion file takes the item's place is not asked any more: being checked out answers it (ADR-337).
   - The first save of a design can still be on its way to Fusion's cloud: SR Drawing waits up to 45 s for its id, and Save to vault stops without it.
   - Update 2026-12-25 (seen in work Fusion): a save before the first click had noted the old number in the design, and the approved new name did not
     replace that note, so the second click wanted the old number back. The new number now replaces the note in both ways of writing it. A design that
@@ -5635,6 +5634,24 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: taking every number that was not saved yet as free, because a colleague may have just been given it.
 - Tests: `tests/test_number_from_another_vault.py`, `tests/test_vault_lock.py`.
 - Reopen if: a second live vault is set up.
+
+## ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part (2026-12-25, Daniel in words; changes ADR-203, ADR-325)
+- Context: Daniel: "Copies can only "take the originals place" if the user saving it has it checked out." and "Opened without a checkout should not allow any saving back to
+  the Vault unless you have edited the file changed the part number and the description." SR Drawing drew an item nobody had checked out (the save was refused at the end), gave a
+  copy a new number without a word, and asked the holder whether a copy takes the item's place. On where the two are typed: they "should always be contained in Fusion properties and that
+  should be the preferred way to do it", and "The pop-up should appear regardless. So you can confirm what's there and edit if needed."
+- Decision:
+  - **Not checked out to you:** a click on SR Drawing in the item's own file, or Rebuild, makes no drawing. It says that the part number is already in the vault and why it is not yours to change, and
+    opens it in sparkCAD on a yes. When sparkCAD does not answer, the click makes a draft and writes nothing, as before.
+  - **Checked out to you:** every file of it goes on, also a copy. Nothing is asked: that file is the item's from then on, for as long as you have it checked out. The question of ADR-203 and ADR-325 and the two fields
+    its answer sent are gone. Your copy is a new part when you type another part number in its Fusion properties first; the status bar says so.
+  - **Somebody else's copy** becomes a new part in one window, always: it names what the file was copied from and shows the number and description from Fusion's properties. A number typed there is taken
+    when the vault gave it out and no other item or file has it; else the vault's next one is shown. The first part's description is refused. "Not now" makes no drawing.
+  - What is approved goes into the same Fusion properties and is read back. A number or description that did not stay stops Save to vault and is named.
+- The window comes at the SR Drawing click, not at Save to vault: number and description are printed on the drawing and name its file.
+- Later: an unchanged copy with a new number is a duplicate and is stopped by the model's print (BACKLOG).
+- Tests: `tests/test_copy_becomes_new_part.py`, `tests/test_vault_lock.py`, `tests/test_rebuild_fusion.py`.
+- Reopen if: a file moved or restored in Fusion counts as a copy (tried 2026-12-25: a moved file keeps its id, number and drawing).
 
 ## ADR-316: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
 - Context: Daniel, on the welded frame of a real machine: "Parts of each tube leg and member need own part files". A leg there had a
