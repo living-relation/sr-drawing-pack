@@ -156,6 +156,14 @@ class FakeVault(object):
         return {'known': known, 'rev': '', 'released': False, 'obsolete': False, 'change_open': known,
                 'mine': part_number in state.get('checked_out', {}), 'held_by': '', 'fusion_file': ''}
 
+    def same_model(self, record):
+        """The first item saved with this measured shape and material (ADR-342)."""
+        for up in self._load()['uploads']:
+            _rel, there = self._newest(up['part_number'])
+            if there and there.get('shape_sha256') and all(there.get(k) == record.get(k) for k in ('shape_sha256', 'material', 'threads', 'flat')):
+                return {'part_number': there['part_number'], 'description': there['description'], 'rev': '', 'state': 'saved', 'held_by': ''}
+        return None
+
     def _mine(self, number, again):
         problem = checkout_problem(number, self.checkout_state(number), again)
         if problem:

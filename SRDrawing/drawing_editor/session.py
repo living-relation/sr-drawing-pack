@@ -1634,6 +1634,7 @@ class Session(object):
             self._checkout = self._checkout_note(client)
             self._look_at_rev()
             self._confirm = vaultwindow.to_confirm(self, client)
+            self._twin = vaultwindow.twin(self, client)
         return {}
 
     def _checkout_note(self, client):
@@ -2128,7 +2129,7 @@ class Session(object):
         doc = DrawingDocument.from_dict(self.doc)
         model = flow.vault_blockers(self.work)
         return {'confirm': getattr(self, '_confirm', None),
-                'blocked': model + vault_stops(doc) + overlap_stops(over),      # shown when the window opens, not after pressing
+                'blocked': model + [t for t in [getattr(self, '_twin', '')] if t] + vault_stops(doc) + overlap_stops(over),      # shown when the window opens, not after pressing
                 'fix_in_fusion': bool(model),       # the rest is put right on the drawing
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),

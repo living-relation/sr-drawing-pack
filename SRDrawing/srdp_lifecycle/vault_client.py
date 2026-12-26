@@ -13,6 +13,7 @@ engineer's own platform login and uses the calls the sparkCAD page uses, plus th
                      POST <url>/spark_pdm_files/upload?prefix=cad&path=..  (each file it asks for, as the page does)
                      POST <url>/rest/v1/rpc/scad_file_stored
     view only        POST <url>/rest/v1/rpc/scad_addin_view                (files and record, nothing checked out; ADR-303)
+    same model       POST <url>/rest/v1/rpc/scad_same_model                (the hand-over record in, the item that has this model out; ADR-342)
     approval dates   POST <url>/rest/v1/rpc/scad_bundles                   (the page's own item list)
     who and what     GET  <url>/auth/v1/user                               (the signed-in user, checked by the server)
                      POST <url>/rest/v1/rpc/is_app_admin                   (sparkCAD Engineer: the check the vault's
@@ -683,6 +684,21 @@ class HttpVault(object):
         if not isinstance(answer, dict) or 'drawingLetter' not in answer:
             raise _odd_answer('no next rev')
         return answer
+
+    def same_model(self, record):
+        """The item that has this very model already (ADR-342): {'part_number', 'description', 'rev', 'state': released, saved or obsolete, 'held_by'}, or
+        None. record: the hand-over record a save would send, with 'shape_sha256'. None from a sparkCAD that does not compare yet. Reads only."""
+        try:
+            answer = self._rpc('scad_same_model', {'p_record': record})
+        except VaultUnavailable as e:
+            if 'has no scad_same_model call' not in str(e):
+                raise
+            return None
+        except VaultRefused as e:
+            if e.status == 404 or 'PGRST202' in (e.reason or ''):
+                return None
+            raise
+        return answer if isinstance(answer, dict) and answer.get('part_number') else None
 
     def items(self):
         """The items Open from vault can pick from (ADR-185): [{'number', 'description', 'rev', 'drawing', 'mine', 'held_by',
