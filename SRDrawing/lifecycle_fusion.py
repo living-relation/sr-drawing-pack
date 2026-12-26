@@ -766,8 +766,21 @@ def _renote(design, number):
         stamp(design, number)
 
 
-def write_numbers(design, numbers, known=None):
-    """Write {part id: number} into Fusion's part numbers. Returns [(component name, problem)]."""
+def other_files(design, records):
+    """{part id: [number, name of the other file]}: the parts inside this file whose number of ours is another file's (ADR-344)."""
+    from srdp_lifecycle.own_record import of_other_files
+    from srdp_lifecycle.part_numbers import is_vault_number
+    typed = {r['id']: r['part_number'] for r in records if r.get('in_file') and not r.get('is_root') and is_vault_number(r.get('part_number'))}
+    if not typed:
+        return {}
+    comps = components_by_id(design)
+    found = of_other_files({cid: comps[cid] for cid in typed if cid in comps}, _in_file(design), design)
+    return {cid: [typed[cid], name] for cid, name in found.items()}
+
+
+def write_numbers(design, numbers, known=None, anew=False):
+    """Write {part id: number} into Fusion's part numbers. anew: the part had another file's number, and with it that file's
+    description, which is taken off (ADR-344). Returns [(component name, problem)]."""
     comps = components_by_id(design)
     problems = []
     for cid, number in numbers.items():
@@ -794,8 +807,10 @@ def write_numbers(design, numbers, known=None):
         _ask_to_save(design)
         kept = _safe(lambda: comp.partNumber)
         note_numbered(design, comp, kept)
+        if anew and kept == number:
+            _safe(lambda: setattr(comp, 'description', ''))
         if known is not None and cid in known:
-            known[cid][0] = kept or ''
+            known[cid] = [kept or '', '' if anew and kept == number else known[cid][1]]
         if kept == number and cid == design.rootComponent.id:
             _renote(design, number)
         if kept != number:

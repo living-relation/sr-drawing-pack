@@ -142,5 +142,6 @@ def proposals(records):
         rows.append({**copy, 'id': rec.get('id'), 'old': part_numbers.VERSION_RE.sub('', (rec.get('name') or '').strip()),
                      'number': rec['part_number'].strip(), 'description': description, 'source': source,
                      'is_root': bool(rec.get('is_root')), 'around': rec.get('around') or [],
+                     'others_number': rec.get('others_number') or '', 'others_file': rec.get('others_file') or '',
                      'misnamed': rec.get('id') in named, 'stops': rec.get('id') in stops})
     return rows

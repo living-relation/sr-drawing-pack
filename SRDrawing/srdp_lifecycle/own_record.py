@@ -9,6 +9,8 @@ import time
 
 ASK = ('query($modelId: ID!) { model(modelId: $modelId) { id component { id isStandalone name { value } partNumber { value } '
        'primaryModel { id } } } }')
+MODEL = '%s: model(modelId: $%s) { id component { id isStandalone name { value } partNumber { value } primaryModel { id designItem { name } } } }'
+MANY = 60       # models in one question: 63 took 5 s, one by one 36 s (work Fusion 2026-12-26)
 TAKEN = ('query($hubId: ID!, $partNumber: String!) { sharedPartNumber(hubId: $hubId, partNumber: $partNumber) { isPresent isModeled '
          'component { primaryModel { designItem { name } } } } }')
 GIVE = ('mutation($input: AssignPartNumberInput!) { assignModelPartNumber(input: $input) { model { id component { id isStandalone '
@@ -80,6 +82,33 @@ def look(comp, design, send=_send):
         return 'wait', '', '', ''
     state, name, number = _state(send(ASK, {'modelId': model_id})['model'])
     return state, model_id, name, number
+
+
+def of_other_files(parts, inside, design, send=None):
+    """{part id: the name of the file} of the parts whose number is another file's (ADR-344): typed by hand in Fusion, which says nothing
+    and shows the other file's description from then on. parts: {part id: component} to look at. inside: every component in this
+    file; one that shares with another part of the same file is not meant here. {} when Fusion's cloud does not say: `ready` asks again
+    before anything is written."""
+    if not parts or _file(design.rootComponent) is None or not on_record(design):
+        return {}
+    try:
+        def model(comp):
+            data = _data(comp, design)
+            return data.mfgdmModelId if data is not None else ''
+        ours, found = {model(c) for c in inside}, {}
+        asked = [(part, model(comp)) for part, comp in parts.items()]
+        asked = [(part, model_id) for part, model_id in asked if model_id]
+        for at in range(0, len(asked), MANY):
+            some = {'m%d' % i: pair for i, pair in enumerate(asked[at:at + MANY])}
+            answer = (send or _send)('query(%s) { %s }' % (', '.join('$%s: ID!' % k for k in some), ' '.join(MODEL % (k, k) for k in some)),
+                                     {k: model_id for k, (_part, model_id) in some.items()})
+            for key, (part, _model_id) in some.items():
+                record = answer.get(key)
+                if record and _state(record)[0] == 'copy' and record['component']['primaryModel']['id'] not in ours:
+                    found[part] = (record['component']['primaryModel'].get('designItem') or {}).get('name') or _state(record)[1]
+        return found
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def _used(send, hub, number):

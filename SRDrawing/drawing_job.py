@@ -156,8 +156,10 @@ def _written(state, done, problems):
 
 
 def _records(side, data):
-    """The parts as they stand in Fusion now; a number this vault never gave out still counts as none (ADR-325)."""
-    return part_numbers.with_name_fields(part_numbers.without(side.records(), data.get('not_given') or ()))
+    """The parts as they stand in Fusion now; a number this vault never gave out still counts as none (ADR-325), and so does another
+    file's (ADR-344)."""
+    return part_numbers.with_name_fields(part_numbers.not_of_others(part_numbers.without(side.records(), data.get('not_given') or ()),
+                                                                    data.get('others') or {}))
 
 
 def _not_kept(records, wanted):
@@ -176,6 +178,8 @@ def _renumbered(records, numbers):
         new, name = numbers.get(r['id']), r.get('name') or ''
         if new and r.get('not_given'):
             out.append((name, flow.NOT_GIVEN % r['not_given'] + 'it gets %s now' % new))
+        elif new and r.get('others_number'):
+            out.append((name, flow.OTHERS % (r['others_number'], r['others_file'], new)))
         elif new and r.get('is_root') and r.get('copy_of'):
             out.append((name, flow.COPY_OF % (r['copy_of'], new)))
     return out
@@ -398,6 +402,8 @@ def step(state, work, side, render_mode='Exact Lines'):
             except VaultError as e:         # no clear answer: a part of ours must not get a second number (ADR-325)
                 client, design_id, note = None, '', 'No part numbers were taken: %s.' % str(e).rstrip('.')
         read = part_numbers.without(read, foreign)
+        others = side.other_files(read) if client is not None and hasattr(side, 'other_files') else {}
+        read = part_numbers.not_of_others(read, others)
         # number + description from the file name where Fusion's fields are blank
         numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user, design_id=design_id,
                                           used=getattr(side, 'number_used', None), foreign=foreign)
@@ -415,7 +421,7 @@ def step(state, work, side, render_mode='Exact Lines'):
         flow.write_work(work, {
             'records': records,
             'checks': preflight.check(records),
-            'numbers': numbers, 'not_given': sorted(foreign),
+            'numbers': numbers, 'not_given': sorted(foreign), 'others': others,
             'number_problems': (state.get('solids') or []) + numbered['problems'] + _renumbered(read, numbers) + part_numbers.shared_notes(read),
             'vault_note': note or numbered['vault_note'],
             'vault_descriptions': vault_sync.kept(records, said), 'vault_drives': drives, 'vault_materials': changes,
@@ -451,7 +457,8 @@ def step(state, work, side, render_mode='Exact Lines'):
         left, problems = dict(state['numbers']), list(state.get('problems') or [])
         if left:
             cid = next(iter(left))
-            return _written(state, dict(state, numbers=left), side.write_numbers({cid: left.pop(cid)}) or [])
+            how = {'anew': True} if cid in (flow.load_work(work).get('others') or {}) else {}
+            return _written(state, dict(state, numbers=left), side.write_numbers({cid: left.pop(cid)}, **how) or [])
         picked = dict(state.get('materials') or {})
         if picked:
             why = side.locked() if hasattr(side, 'locked') else ''      # checked in again while the window was open

@@ -1097,3 +1097,37 @@ ADR-311; ADR-211 by ADR-213.
 - Rejected: only a line in Checks for such a place (the model gives the number, so it prints).
 - Tests: `tests/test_balloons_follow_parts.py`, `tests/test_angled_face_changes.py`.
 - Reopen if: engineers want a bubble to stay on its spot of the sheet when the exploded view changes.
+
+## ADR-342: A model is compared by its measured shape: an unchanged copy is no new part, and a color alone takes no letter (2026-12-25, Daniel in words; adds to ADR-191, ADR-337)
+- Context: Daniel: "that would create a duplicate and it should get flagged. Duplicates need to be prevented", and of a copy with a new number: "we can't block that, unless the fingerprint is able to
+  identify that model as still identical to the original". The print of ADR-191 is the STEP's text. In work Fusion it stayed the same for a plain copy, a new name and another material, but a color changed it, and so
+  did a hole changed and changed back (the last digit of a number).
+- Decision:
+  - `vieweng/shapeprint.py` measures every face of the STEP: kind, area, middle, and how it is spread around that middle, in the model's own axes, in steps of 0.0001 mm. The spread has a sign, so a mirrored part differs, also a bar twisted left or right.
+    It is sent in the record as `shape_sha256`.
+  - **Duplicate:** a new part number is stopped when sparkCAD has an item with the same shape, material, threads, sheet metal data and, for an assembly, parts and quantities. The Save to vault window names that item;
+    an obsolete one is to be recovered. Made parts and assemblies only. sparkCAD compares (`scad_same_model`), so there is one rule; the save itself is to be refused there too.
+  - **Rev letter:** a released model with other colors only, or with a change taken back, is the released model: its file is sent again, so the change keeps its letter. sparkCAD shows the released colors until the next
+    change of the model.
+  - Any physical change is a changed model, down to 0.01 mm on a hole, a thickness or a fillet (tried). In doubt (a face that can't be read or measured, no OpenCascade) the model counts as changed for the letter and
+    as no duplicate; sparkCAD not answering stops nothing.
+- Two parts that differ only in their finish are told apart by the material's name in Fusion, such as "Aluminum 6061, black anodized" (coordinator's pick; tried in work Fusion through the save, the data card, the
+  MATERIAL box and an assembly's BOM). The finish itself stays a note on the drawing.
+- Limits: a part moved inside its file, or modeled again somewhere else, is another shape here (BACKLOG). An assembly of 18,000 faces takes 40 s to read, once per model.
+- Rejected: rounding the numbers in the STEP's text (the order of its lines changes with a color); volume, area and middle of the whole part (two parts can share them).
+- Tests: `tests/test_same_shape.py`.
+- Reopen if: a new OpenCascade gives other values for the same file (saved values then no longer match), or real twins turn up that were moved in their file.
+
+## ADR-344: A part number typed on a part inside the assembly that another Fusion file has is taken off again (2026-12-26, Claude Code; found on the second 60-part assembly; adds to ADR-322, ADR-325)
+- Context: work Fusion, made-up files: a number typed on a part inside the assembly, one that another file has. Fusion says nothing, the part shows the other file's description from then on, and SR Drawing listed it like
+  any other row. The check of ADR-322 looks only when something is written, so it was named after the click on Rename, in Checks, and not at all when the name needed no change.
+- Decision:
+  - At an SR Drawing click Fusion's cloud is asked whose record each part inside the file uses, when the part has a number of ours. One question covers 60 parts (63 took 5 s).
+  - A number that is another file's counts as none, as in ADR-325. The part gets its own number, and the other file's description goes too: the window suggests one from the part's name, and with Not now it is blank, which
+    stops Save to vault until there is one. The part gets a record of its own first, so the other file does not change.
+  - The window and Checks name the number, the other file and the new number, and say what to do when it is meant to be that very part: delete it here and insert that file.
+  - Parts of one file that share a number are not meant here (ADR-310 stops those), nor a maker's number, which many files may have.
+- With no answer from the cloud nothing is taken off; the check before every write still holds (ADR-322).
+- Rejected: only a warning. The wrong description would stay on the part, and a split would carry the shared record into the new file.
+- Tests: `tests/test_typed_number_of_another_file.py`.
+- Reopen if: Fusion refuses a number that another file has.

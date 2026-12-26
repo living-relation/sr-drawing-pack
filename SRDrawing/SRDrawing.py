@@ -163,9 +163,13 @@ class _Side(object):
         from srdp_lifecycle.own_record import in_use
         return in_use(number)
 
-    def write_numbers(self, numbers):
+    def other_files(self, records):
+        from lifecycle_fusion import other_files
+        return other_files(self.design, records)
+
+    def write_numbers(self, numbers, **how):
         from lifecycle_fusion import write_numbers
-        return write_numbers(self.design, numbers, self.known)
+        return write_numbers(self.design, numbers, self.known, **how)
 
     def vault(self):
         if self.note:
