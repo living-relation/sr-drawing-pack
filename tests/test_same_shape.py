@@ -152,6 +152,18 @@ def test_a_color_alone_sends_the_released_model_again(tmp_path):
     assert not flow.released_model(dict(work, step=bigger), Released(first))['same']
 
 
+def test_new_words_and_a_color_are_asked_with_the_shape(tmp_path, monkeypatch):
+    first, red = _step(tmp_path / 'a.step', name='PRT-0001 PLATE'), _step(tmp_path / 'b.step', color=(1, 0, 0), name='PRT-0001 PLATE, LONG')
+    client, asked = Released(first), []
+    client.next_rev = asked.append
+    monkeypatch.setattr(flow, 'handover_record', lambda work, finished=True: {'part_number': 'PRT-0001', 'children': []})
+    work = {'folder': str(tmp_path / 'w'), 'step': red, 'records': [{'id': 'r', 'part_number': 'PRT-0001', 'is_root': True}]}
+    was = flow.released_model(work, client)
+    assert was['renamed'] and not was['same']
+    flow.next_rev(work, client, was)
+    assert asked[0]['shape_sha256'] == shape_print(first)
+
+
 @pytest.fixture
 def twin(part, monkeypatch):  # noqa: F811
     """PRT-0002 is in the vault already; the editor holds PRT-0001, a new part with the same shape."""

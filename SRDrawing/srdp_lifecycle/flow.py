@@ -219,6 +219,8 @@ def next_rev(work, client, was, typed_numbers=None, typed_beside=None):
         record = copy.deepcopy(handover_record(work, finished=False))
         ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
         record['letter_reason'] = CLERICAL
+        if (was or {}).get('renamed'):
+            twins.with_shape(record, work['step'])      # new words, maybe new colors too: sparkCAD goes by the shape
         answer = client.next_rev(record)
     except (VaultError, package.PackageError, OSError):
         return None
