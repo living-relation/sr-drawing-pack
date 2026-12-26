@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 26743be
-Updated: 2026-12-26 -- Claude Code: release 2 is out; decisions in a short list and an archive (321); the owner's vault rules (334), every text read against them; a copy is a new part, or the item of whoever has it checked out (337); HB's newest drawing rules (331, 332, 333, 336)
+Last_Verified_SHA: bb5bd9c
+Updated: 2026-12-26 -- Claude Code: release 2 is out; decisions in a short list and an archive (321); the owner's vault rules (334); a copy is a new part, or the item of whoever has it checked out (337); HB's newest drawing rules (331, 332, 333, 336); a drawing follows its split (317)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-26 -- Claude Code: release 2 is out; decisions in a short list 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-341 (letters of a text get no sizes), ADR-336 (nothing is drawn over a table), ADR-330 (a saved drawing keeps its words after an update)
+- Latest_ADR: ADR-341 (letters of a text get no sizes), ADR-336 (nothing over a table), ADR-330 (a saved drawing keeps its words after an update)
 - Last_Cleanup: 2026-12-26 @ 0074822 (AGENTS, rules, SPEC, BACKLOG, DECISIONS); workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use).
 - Question_Counter: Y8
