@@ -4956,6 +4956,10 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
   - With no new number to give, a number that is in use, or no answer from the cloud, nothing is written. The text names the file that would have changed too.
   - A number that another file has is not kept in the design's own note either (ADR-210), or two files would both call it theirs. When only the cloud's answer is missing, the note keeps the number as before.
   - The part that has one of our numbers can still be changed after someone copied it: the number is its own, and the copy gets another one. The same goes for a part that was split off an assembly, once the file notes the number as its own.
+  - Update 2026-12-26 (seen in work Fusion, all 62 files of a split): a part that was split off keeps the record of the part inside the assembly, so it looked like a copy until its file
+    noted the number, and the Save to vault window could not give it a new description. Fusion's cloud tells the two apart: the record of a real copy starts at the top model of the other file, that of a split part
+    at a part inside it. A split part can be changed before it notes its number. The design's file gets its new name only when nothing stands against the number, so a refusal leaves no half-written part.
+    Known gap: a copy, made in Fusion's web page, of a split part that SR Drawing never opened has no note and looks like the split part itself.
   - In a copy, a part that got a number there (typed in SR BOM, for example) keeps it: the part notes the file and the number. Every other
     number in a copy still counts as the first model's. A part whose number is new is read again before the rest is written (both seen live 2026-12-25).
   - A press of SR Drawing that is answered Not now, or made without a sign-in, writes a number that stands in the part's name. That write has the same check.

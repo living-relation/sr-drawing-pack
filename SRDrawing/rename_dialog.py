@@ -11,7 +11,7 @@ from srdp_lifecycle import naming
 CMD_ID = 'srDrawingRename'
 PICK = 'Choose'
 MORE = 'More materials...'
-WRITE_S = 6             # what Fusion needs per part for its number and description (30 parts in 3 min 9 s, work Fusion 2026-12-26)
+WRITE_S, WORDS_S = 6, 3 # what Fusion needs per part for its number and description, and for the description alone (work Fusion 2026-12-26)
 SAY_FROM = 5            # parts; fewer are done before anybody wonders
 _handlers = []          # the open window's event handlers, kept alive
 _answer = None          # {component id: {'description', 'material'}} once approved
@@ -201,10 +201,10 @@ def _problem(inputs, rows):
 
 def _how_long(rows):
     """What the engineer reads before the click when the writing takes a while: Fusion does not answer meanwhile."""
-    parts = sum(1 for row in rows if row.get('rename', True))
+    each = [WRITE_S if row.get('writes_number', True) else WORDS_S for row in rows if row.get('rename', True)]
+    parts, seconds = len(each), sum(each)
     if parts < SAY_FROM:
         return ''
-    seconds = parts * WRITE_S
     return 'Writing %d parts takes about %s, and Fusion does not answer meanwhile. ' % (
         parts, '%d seconds' % seconds if seconds < 60 else '1 minute' if seconds < 90 else '%d minutes' % round(seconds / 60))
 
