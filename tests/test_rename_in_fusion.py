@@ -43,6 +43,21 @@ def test_only_names_that_can_be_fixed_here_are_offered():
         [('a', 'poop', 'PRT-0034', '')]
 
 
+def test_parts_told_apart_only_by_a_number_keep_it():
+    def offered(*names, **kw):
+        recs = [_rec(id=str(i), name=n, part_number='PRT-%04d' % (40 + i), **kw) for i, n in enumerate(names)]
+        rows = naming.proposals(recs)
+        assert all(naming.problem(r['number'], r['description'], r['old']) == '' for r in rows)
+        return [r['description'] for r in rows]
+    assert offered(*['LUG %02d' % n for n in range(1, 11)]) == ['LUG, %02d' % n for n in range(1, 11)]
+    assert offered('SCRATCH ER LUG 01', 'SCRATCH ER LUG 02') == ['LUG, ER, SCRATCH, 01', 'LUG, ER, SCRATCH, 02']
+    assert offered('Side plate', 'side plate 2') == ['PLATE, SIDE', 'PLATE, SIDE, 2']
+    assert offered('side plate 2') == ['PLATE, SIDE']                               # nothing to tell apart
+    assert offered('side plate 2', 'motor bracket 2') == ['PLATE, SIDE', 'BRACKET, MOTOR']
+    assert offered('side plate (1)', 'side plate (2)') == ['PLATE, SIDE'] * 2       # Fusion's own count of one name
+    assert offered('a', 'b', description='Side plate 3') == ['PLATE, SIDE'] * 2     # the engineer's one description for both
+
+
 @pytest.mark.parametrize('typed, ok', [
     ('bracket,motor', True), ('MAGNET', True), ('', False), ('  ', False), ('poop', False), ('BRACKET revA', False),
     ('LID / COVER', False), ('PRT-0012 LID', False), ('12', False)])
