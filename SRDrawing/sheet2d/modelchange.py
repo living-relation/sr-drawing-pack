@@ -40,6 +40,7 @@ def update_views(doc, step, workers=None, features=None):
     from .section import project_section, section_plane
     from .partpick import balloon_tip, put_back, rejoin
     from .viewsheet import mark_view_stale, register_view_geometry, view_geometry
+    doc.words = {}          # this version's words from here on (savedwords)
     pct = small_part_pct(doc.properties.get('small_part_pct'))
     frames = _frames(doc)
     old_sizes, old_idx = {}, {}
