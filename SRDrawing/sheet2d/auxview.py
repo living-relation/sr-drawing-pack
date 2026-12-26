@@ -353,7 +353,8 @@ def _axes(turn):
 
 
 def rows(view, el):
-    """{'u' | 'v': the ordinates (partdims.ordinates) of a part_dims element of one of these views}, from the low corner of its face."""
+    """{'u' | 'v': the ordinates (partdims.ordinates) of a part_dims element of one of these views}, from the low corner of its face: a hole
+    whose middle is past that corner gives its distance on the other side of the 0."""
     from . import ownsize
     from .partdims import SAME, edit_of
     from .units import along as typed_along
@@ -365,14 +366,14 @@ def rows(view, el):
         zero = min(at(p) for p in pts)
         items = [{'at': zero, 'value': 0.0, 'along': 0.0, 'auto': '', 'name': '', 'end': True, 'own': {}, 'hidden': False, 'plain': True}]
         for q in sorted(at(h) for h in el['holes']):
-            if q - items[-1]['at'] < 2 * SAME:
+            if any(abs(q - i['at']) < 2 * SAME for i in items):
                 continue
-            value = q - zero
+            value = abs(q - zero)
             edit = edit_of(el, axis, value)
-            items.append({'at': q, 'value': value, 'along': value, 'auto': 'HOLE', 'own': ownsize.find(el, axis, (value,)), 'plain': True,
+            items.append({'at': q, 'value': value, 'along': q - zero, 'auto': 'HOLE', 'own': ownsize.find(el, axis, (value,)), 'plain': True,
                           'name': 'HOLE' if edit is None or edit.get('name') is None else edit['name'], 'hidden': bool(edit and edit.get('hidden')),
                           'where': typed_along([e[0] * r + e[1] * v for r, v in zip(right, up)], zero, q)})
-        out[axis] = items if len(items) > 1 else []
+        out[axis] = sorted(items, key=lambda i: i['at']) if len(items) > 1 else []
     return out
 
 
@@ -435,9 +436,9 @@ def places(doc, view, el):
     """[(axis, item, its text's box on the sheet or None)] of its hole places, for the editor."""
     from .canvas import Sheet
     from .units import shown_units
-    boxes_ = {(axis, item['value']): _bounds(shape) for axis, item, shape in draw_rows(Sheet(), view, el, middle(view), scale_of(doc, view),
+    boxes_ = {(axis, item['at']): _bounds(shape) for axis, item, shape in draw_rows(Sheet(), view, el, middle(view), scale_of(doc, view),
                                                                                        shown_units(doc.properties), doc.properties)}
-    return [(axis, item, boxes_.get((axis, item['value']))) for axis, items in rows(view, el).items() for item in items if item['value'] > 0]
+    return [(axis, item, boxes_.get((axis, item['at']))) for axis, items in rows(view, el).items() for item in items if item['value'] > 0]
 
 
 def dims_of(sheet, view):
