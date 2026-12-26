@@ -88,7 +88,7 @@ The decisions below this list are in full because no test holds them yet, or bec
   ADR-132, ADR-212.
 - ADR-129: The 3D explode window edits an exploded view's steps in the drawing editor. Changed in part by ADR-136.
 - ADR-131: Hide/show and named explode states live in the editor first; every part in every view links to its BOM row. Changed in
-  part by ADR-188, ADR-340.
+  part by ADR-188, ADR-340, ADR-343.
 - ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD.
 - ADR-134: Every BOM cell is locked to the part files except MFR P/N; a model change refreshes the BOM. Changed in part by
   ADR-227.
@@ -327,7 +327,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part.
 - ADR-338: sparkCAD says which version an engineer sees; SR Tools only opens it.
 - ADR-340: What the look after release 2 found: holes on the edge of an angled face, a placed balloon after a Rebuild, text over
-  text on assemblies.
+  text on assemblies. Changed in part by ADR-343.
 
 ### Replaced or finished: kept as history
 
@@ -1085,3 +1085,15 @@ ADR-311; ADR-211 by ADR-213.
 - An assembly's save sends no part along, so the window has one row.
 - Tests: `tests/test_confirm_before_save.py`.
 - Reopen if: Fusion writes something else than the file's name as the product name of a part's STEP.
+
+## ADR-343: A balloon of an exploded view goes along with its part, and a hole past the edge of an angled face has its place (2026-12-26, look 20 in work Fusion; changes ADR-131, ADR-340)
+- Context: a part was put on top of a machine. No other part moved in the model, but every part stood elsewhere in the exploded view. The arrows followed their parts and the bubbles did not: one the
+  engineer had dragged stood 19.5 mm above its part and then 42.8. And two countersunk holes with their middle 1.0 mm past the edge of an angled face had that 1.0 mm nowhere on the drawing, with nothing in Checks.
+- Decision:
+  - In an exploded view every bubble keeps its distance from its arrow when its part goes elsewhere, by a Rebuild or by the engineer's own explode steps. ADR-131 did this only when the part itself moved in the model.
+  - One the engineer placed gets another spot only when a part or the edge of the paper is there. One the program placed also when another balloon or its line is there.
+  - A balloon in an exploded view is tied to its part only, no more to a line of the view as well: the two could be some hundredths apart.
+  - In a view square to an angled face a hole whose middle is past the low corner gives its distance like any other: `HOLE 1`, on the other side of the 0.
+- Rejected: only a line in Checks for such a place (the model gives the number, so it prints).
+- Tests: `tests/test_balloons_follow_parts.py`, `tests/test_angled_face_changes.py`.
+- Reopen if: engineers want a bubble to stay on its spot of the sheet when the exploded view changes.
