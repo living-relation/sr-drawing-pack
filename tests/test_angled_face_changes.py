@@ -161,7 +161,12 @@ def test_a_hole_on_the_very_edge_of_its_face_keeps_the_face_its_places_and_its_a
     u0, u1, v0, v1 = auxview._box(view)
     assert view['aux']['flat'] and (u1 - u0) * (v1 - v0) > 48 * 60
     texts = [i[3] for i in _items(model, 'dims') if i[0] == 'tx' and i[3].startswith('HOLE')]
-    assert {15, 45} <= {float(t[5:]) for t in texts} and _angles(doc) == [30.0] and _of_a_view(doc) == []
+    past = {-along} - {0.0}           # past the edge it is a place like any other (work Fusion 2026-12-26: 1.0 mm was nowhere on the drawing)
+    assert {15, 45} | past <= {float(t[5:]) for t in texts} and _angles(doc) == [30.0] and _of_a_view(doc) == []
+    sheet = next(s for s in model.sheets if s['id'] == 'dims')
+    el = next(e for e in sheet['elements'] if e['id'] == view['id'])
+    rows = auxview.places(model, el, auxview.dims_of(sheet, el))
+    assert all(box for _axis, _item, box in rows) and [i['along'] for _a, i, _b in rows if i['along'] < 0] == pytest.approx(sorted(-p for p in past), abs=0.01)
 
 
 @needs_screen

@@ -472,8 +472,10 @@ def rejoin(step, doc, vid, reach_px=6):
     part moved, or its place in the file did. {balloon id: {'link': the new one}, or {'off': True} when the part does not
     show in this view}, and as '' those whose bubble needs another spot: one the program placed that a part covers or whose leader
     now goes to another place. One the engineer placed keeps its distance from its arrow ('by': how far both go), and needs another
-    spot only when a part or the edge of the paper is there. One whose BOM row is no part of the model is left alone."""
+    spot only when a part or the edge of the paper is there. In an exploded view a part goes elsewhere with the plan alone: every
+    bubble keeps its distance there, the program's until another balloon is in the way too. One whose BOM row is no part of the model is left alone."""
     from vieweng.owners import on_a_part
+    from .callouts import _through, crosses
     from .canvas import balloon_radius
     from .model import find_element, item_of, size_of
     sheet, el = find_element(doc, vid)
@@ -505,13 +507,20 @@ def rejoin(step, doc, vid, reach_px=6):
         near = [(i * i + j * j, int(ids[r + j, c + i])) for j in range(-reach, reach + 1) for i in range(-reach, reach + 1)
                 if 0 <= r + j < h and 0 <= c + i < w and ids[r + j, c + i] >= 0]
         return min((n for n in near if key is None or keys[n[1]] == key), default=(0, None))[1]
+
+    def went(b, u, v):
+        """True when the arrow of `b` was drawn at another spot of the view than (u, v)."""
+        at = b.get('bind')
+        return not at or math.hypot(float(at['uc']) + (float(b['ax']) - float(at['cx'])) / float(at['s']) - u,
+                                    float(at['vc']) + (float(b['ay']) - float(at['cy'])) / float(at['s']) - v) * float(at['s']) > 0.02
+    apart, lines, moved = el.get('kind') == 'exploded', {}, []
     out, tips, bubbles = {}, None, []
     for b in mine:
         key, link = b.get('bom_key'), b.get('link') or None
         if key not in keys:
             continue
         ours = b.get('auto') and not b.get('by_hand')
-        if ours and covered(b):
+        if ours and not apart and covered(b):
             bubbles.append(b['id'])
         by = None
         if link and link.get('view') == vid:
@@ -534,9 +543,25 @@ def rejoin(step, doc, vid, reach_px=6):
             by = [round(tip['x'] - float(b['ax']), 4), round(tip['y'] - float(b['ay']), 4)]
             if b['id'] not in bubbles and (ours or covered(b, *by)):
                 bubbles.append(b['id'])
+        elif apart and not b.get('off'):
+            x, y = to_sheet(u, v)
+            by = [round(float(x) - float(b['ax']), 4), round(float(y) - float(b['ay']), 4)]
+            lines[b['id']] = (b['x'] + by[0], b['y'] + by[1], float(x), float(y)), balloon_radius(item_of(doc, key) or '')
+            gone = went(b, u, v)
+            if (ours or gone) and covered(b, *by):
+                bubbles.append(b['id'])
+            elif ours and gone:
+                moved.append(b['id'])
+            if link and link['solid'] == solid and not gone:
+                continue
         elif not b.get('off') and (link is None or link['solid'] == solid) and not any(a.get('lost') for a in (b.get('anchors') or {}).values()):
             continue
         out[b['id']] = {'link': link_for(doc, el, geom, solid, u, v), 'by': by}
+    for i in moved:
+        p, size = lines[i]
+        if any(math.hypot(p[0] - q[0], p[1] - q[1]) < size + r2 + 1.0 or _through(p, q, r2 + 1.0) or _through(q, p, size + 1.0)
+               or crosses(p[:2], p[2:], q[:2], q[2:]) for j, (q, r2) in lines.items() if j != i and j not in bubbles):
+            bubbles.append(i)
     if bubbles:
         out[''] = bubbles
     return out

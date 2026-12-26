@@ -36,6 +36,7 @@ def models(tmp_path_factory):
     at = tmp_path_factory.mktemp('follow')
     return {'was': _model(at / 'was.step', PLATE, BLOCK, PIN),
             'moved': _model(at / 'moved.step', ('Pin', (5, 38, 10, 15, 48, 40)), ('Block', (45, 5, 10, 75, 35, 32)), PLATE),
+            'lid': _model(at / 'lid.step', PLATE, BLOCK, PIN, ('Lid', (0, 0, 40, 80, 50, 50))),
             'inside': _model(at / 'inside.step', PLATE, BLOCK, ('Pin', (20, 20, 12, 24, 24, 20)))}
 
 
@@ -135,6 +136,50 @@ def test_a_balloon_the_program_made_and_the_engineer_moved_stays_by_its_part(mod
         with lock:
             for bid, off in mine.items():
                 assert _on(ses, bid) == 'pn:PRT-0101' and _off(ses, bid) == pytest.approx(off, abs=0.01)
+    finally:
+        ses.views.stop()
+
+
+@pytest.mark.parametrize('background', [True, False])
+def test_every_bubble_goes_along_when_only_the_exploded_view_has_other_distances(models, tmp_path, monkeypatch, background):
+    """In work Fusion 2026-12-26 a part was put on top: no other part moved in the model, but each stood elsewhere in the exploded view.
+    The arrows followed and the bubbles did not: a dragged one was 19.5 mm above its part and then 42.8."""
+    ses, lock, _top, ex, made = _drawing(models, tmp_path, monkeypatch, background)
+    try:
+        mine = [i for (vid, _k), i in made.items() if vid == ex]
+        with lock:
+            bid, own = made[ex, 'pn:PRT-0102'], made[ex, 'pn:PRT-0101']
+            b, (ax, ay) = _balloon(ses, bid), _drawn_tip(ses, bid)
+            ses.command('move_balloon', {'id': bid, 'x': ax - 34.0, 'y': ay + 19.5, 'ax': b['ax'], 'ay': b['ay']})
+            was = {i: _off(ses, i) for i in mine}
+        for step, lifts in ((models['lid'], {'Plate': 0, 'Block': 50, 'Pin': 100, 'Lid': 140}), (models['was'], {'Plate': 0, 'Block': 40, 'Pin': 80})):
+            _new_model(ses, lock, step, lifts)
+            with lock:
+                assert {i: _on(ses, i) for i in mine} == {i: key for (_v, key), i in made.items() if i in mine}
+                for i in mine:
+                    assert _off(ses, i) == pytest.approx(was[i], abs=0.02), i
+        # and so it does when the engineer pulls a part farther out by hand
+        with lock:
+            data = ses.command('explode_editor_data', {'id': ex})
+            pin = next(p for p, steps in data['paths'].items() if steps == [[0, 0, 80]])
+            for up in (110, 80):
+                ses.command('set_explode_steps', {'id': ex, 'paths': dict(data['paths'], **{pin: [[0, 0, up]]}), 'lines': {'simple': [], 'all': []}})
+                ses.views.kick()
+                lock.release()
+                _wait(ses, lock) if background else None
+                lock.acquire()
+                assert _on(ses, bid) == 'pn:PRT-0102' and _off(ses, bid) == pytest.approx(was[bid], abs=0.02), up
+        with lock:
+            # the program's own takes another spot when its part goes where another balloon is
+            b, (ax, ay) = _balloon(ses, bid), _drawn_tip(ses, own)
+            ses.command('move_balloon', {'id': bid, 'x': ax + was[own][0] + 1.0, 'y': ay + was[own][1] + 20.0, 'ax': b['ax'], 'ay': b['ay']})
+            stays = _off(ses, bid)
+        _new_model(ses, lock, models['lid'], {'Plate': 0, 'Block': 63, 'Pin': 80, 'Lid': 140})
+        with lock:
+            assert _off(ses, bid) == pytest.approx(stays, abs=0.02) and _off(ses, own) != pytest.approx(was[own], abs=0.5)
+            assert math.hypot(*_off(ses, own)) < 40.0
+            ses.command('undo')
+            assert _off(ses, bid) == pytest.approx(stays, abs=0.02) and _off(ses, own) == pytest.approx(was[own], abs=0.02)
     finally:
         ses.views.stop()
 
