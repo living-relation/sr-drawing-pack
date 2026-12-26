@@ -296,10 +296,15 @@ class Session(object):
     def rebuilt(self, folder, drawing):
         """Fusion read the design again for this drawing: take the properties, the BOM and the views from it, as one undo
         step. Returns {'said': what changed}, or {'problem'} when another drawing is open by now."""
-        from generate_sheet import _belongs, start_step_copy
+        from generate_sheet import _belongs, drawing_number, start_step_copy
         if (self.path or '') != drawing or self.view_only():
             return {'problem': 'Another drawing was opened meanwhile. Click Rebuild again.'}
+        from srdp_lifecycle.existing import drawn_as_other
         from srdp_lifecycle.part_numbers import shared_notes
+        number, mine = drawing_number(folder), (self.doc['properties'].get('pn') or '').strip()
+        if mine and number != mine and drawn_as_other(self.path, number):
+            return {'problem': 'The design in Fusion is %s now and has a drawing of its own, so this stays the drawing of %s. '
+                               'Click SR Drawing in Fusion to open the other one.' % (number, mine)}
         before, made_from, shop, stamp = copy.deepcopy(self.doc), copy.deepcopy(self._made_from()), self._shop(), self.read_stamp()
         if self.path:
             _belongs(folder, self.path)
@@ -1100,8 +1105,9 @@ class Session(object):
         needed = bool(theirs or ours or model or ask)
         _letter, _dot, tens = last.partition('.')
         said = (rev or {}).get('changes') or '' if theirs else ''
-        # sparkCAD can name one of the drawing's own words only, such as a thread, when the shape changed with it.
-        what = ['the model'] if model or (said in SAID.values() and there and not there['same']) else []
+        # sparkCAD can name one of the drawing's own words only, such as a thread, or nothing, when the shape changed with it.
+        reshaped = bool(theirs and there and there['rev'] and not there['same'])
+        what = ['the model'] if model or reshaped and (not said or said in SAID.values()) else []
         what += ([said] if said else []) + [SAID[r] for r in ours if r in SAID and SAID[r] != said]
         return {'needed': needed, 'ask': ask, 'last': last, 'what': sentence(what),
                 'unknown': UNKNOWN in ours and not theirs and not model,

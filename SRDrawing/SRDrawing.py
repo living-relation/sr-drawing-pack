@@ -467,6 +467,10 @@ def _rebuild(design, body):
                 _door.tell('failed', 'The design in front in Fusion is a copy and gets its own drawing. Open the design of '
                                      'this drawing, then click Rebuild.')
                 return
+            if body.get('number') and _lock.not_the_item(design, body['number']):
+                _door.tell('failed', 'The design in front in Fusion is a different part now, so this stays the drawing of %s. '
+                                     'Click SR Drawing in Fusion to make its own drawing.' % body['number'])
+                return
         _rebuilding = _Side(design, note, info)
         _start(_rebuilding)
     except Exception as e:

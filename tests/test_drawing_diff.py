@@ -234,6 +234,18 @@ def test_a_thread_changed_in_fusion(plate, new, why):
         assert _says(then, now) == why
 
 
+@pytest.mark.parametrize('new,why', [
+    (dict(TAP, a=[10, 10, 1], b=[10, 10, 16]), False), (dict(TAP, b=[10, 10, 16]), False),      # a thicker plate
+    (dict(TAP, length=12.0), True), (dict(TAP, designation='M6x0.75'), True), (dict(TAP, left=True), True), (None, True)])
+def test_a_changed_model_is_blamed_on_a_thread_only_when_the_thread_changed(plate, new, why):
+    """Work Fusion, 2026-12-25: a plate that only got thicker said "A thread changed"."""
+    ses, _name = plate
+    then, now = copy.deepcopy(ses.doc), copy.deepcopy(ses.doc)
+    then['properties']['tapped'], now['properties']['tapped'] = [TAP], [new] if new else []
+    got = drawingdiff.compare(DrawingDocument.from_dict(then), DrawingDocument.from_dict(now), same_model=False)
+    assert ('thread' in got['reasons']) is why
+
+
 def test_an_outside_thread_nobody_wrote_down_is_said(plate):
     from sheet2d.modelrule import outside_threads
     ses, _name = plate
@@ -317,7 +329,9 @@ def test_a_typed_weld_process_or_quality_is_a_letter():
     then = execute(_weldment(), 'weldment', {'process': '135', 'quality': 'ISO 5817-C'})['document']
     assert _says(then, copy.deepcopy(then)) == 'clerical'
     for change in ({'process': '141'}, {'process': ''}, {'quality': 'ISO 5817-B'}, {'quality': ''}):
-        assert _says(then, execute(then, 'weldment', change)['document']) == 'note'
+        assert _says(then, execute(then, 'weldment', change)['document']) == 'weld'
+    own = execute(then, 'weldment', {'notes': True, 'note': 'sizes', 'text': 'FILLET SIZES z ARE LEG LENGTH. PREHEAT 100 C.'})['document']
+    assert _says(then, own) == 'note'                       # the engineer's own words stay a note
 
 
 def test_a_thread_that_moves_to_the_flat_pattern_sheet_is_the_same_thread():
