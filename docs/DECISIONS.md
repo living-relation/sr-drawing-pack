@@ -1058,7 +1058,7 @@ ADR-311; ADR-211 by ADR-213.
 - Decision:
   - SR Drawing asks Fusion which faces a sketch text made, by an extrude or an emboss. The drawing keeps their places. Nothing is told from the shape, so a groove that looks like a letter keeps its sizes.
   - Those faces give no edge, corner, round or depth on the Dimensions sheet, in any view, and Checks does not ask for them. The letters are drawn as before.
-  - A hole drilled inside a letter is still a hole. An engineer can still size a letter by hand.
+  - A hole drilled inside a letter is still a hole. An engineer can still size a letter by hand. The overall height of a part with raised letters is still given to their top.
 - Not covered: text repeated by a pattern or a mirror (Fusion gives those faces to the repeat), text turned into plain lines before the cut, letters cut through a sheet on its flat pattern, and a STEP file with no Fusion model.
 - An older drawing takes this with its next Rebuild.
 - Rejected: telling letters by their small size or many edges (a guess, ADR-301).

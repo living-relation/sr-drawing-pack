@@ -420,6 +420,19 @@ def test_a_typed_size_says_which_hole_or_distance_it_is(monkeypatch, tmp_path):
         (12.0, 3, {'from': [50, 30, 0], 'to': [50, 30, 12]})]
 
 
+def test_a_hole_as_far_across_as_up_has_both_distances(monkeypatch):
+    """Look 20 in work Fusion: a hole typed 12.0 both ways printed 12.0 across and 12 up."""
+    ops = _install_fake_adsk(monkeypatch)
+    pt = lambda x, y, z: Obj(x=x, y=y, z=z)  # noqa: E731
+    sketch = Obj(xDirection=pt(1, 0, 0), yDirection=pt(0, 1, 0), sketchToModelSpace=lambda p: p)
+
+    def place(**orientation):
+        return ops._dimension_place(Obj(objectType='adsk::fusion::SketchLinearDimension', parentSketch=sketch, entityOne=Obj(geometry=pt(0, 0, 0)),
+                                        entityTwo=Obj(geometry=pt(1.2, 1.2, 0)), **orientation), 12.0)
+    across, up = [{'from': [0, 0, 0], 'to': [12, 0, 0]}], [{'from': [0, 0, 0], 'to': [0, 12, 0]}]
+    assert place(orientation=1) == across == place() and place(orientation=2) == up
+
+
 def test_a_round_cut_says_which_hole_it_is_and_an_untyped_size_is_listed_for_sr_drawing_only(monkeypatch):
     """A cut from a sketch has no start face, so the corners of its side say how far it goes."""
     ops = _install_fake_adsk(monkeypatch)

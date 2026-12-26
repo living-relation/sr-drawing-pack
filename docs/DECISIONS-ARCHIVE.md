@@ -4641,6 +4641,7 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
 - Rejected: reading tolerances from Fusion's Model-Based Definition notes (BACKLOG).
 - Seen in work Fusion on 2026-12-24, a made-up plate: end zeros stay ("2.150 mm", "100.00 mm", "5.0 mm") in an inch design with General Precision 3, so neither changes the text. All 17 typed sizes came with the
   right hole or distance. The sizes were set through the API; one typed by hand in the dimension box is still to be looked at.
+- 2026-12-26, look 20: a hole typed 12.0 across and 12.0 up printed 12 up, because equal distances were both read as the one across. The way Fusion says the dimension runs (across or up) decides now.
 - Tests: `tests/test_typed_sizes.py`, `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: Fusion's typed text turns out to follow a setting of the person who opens the file.
 
