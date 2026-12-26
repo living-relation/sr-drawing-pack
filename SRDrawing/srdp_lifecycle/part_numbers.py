@@ -143,8 +143,8 @@ def with_name_fields(records):
             rec['name_rev'] = parsed['rev']
             number = (rec.get('part_number') or '').strip()
             ours = is_vault_number(parsed['pn']) and not is_vault_number(number)       # the name keeps it when Fusion lost it
-            if parsed['pn'] == rec.get('not_given'):
-                pass            # another vault's number in the name (ADR-325)
+            if parsed['pn'] in (rec.get('not_given'), rec.get('others_number')):
+                pass            # another vault's number in the name (ADR-325), or another file's (ADR-344)
             elif is_blank(number, rec.get('name')) or ours or (number == parsed['pn'] and not is_vault_number(number)):
                 rec['part_number'] = parsed['pn']
                 rec['number_from_name'] = True
@@ -200,6 +200,13 @@ def without(records, foreign):
             rec.pop('fusion_number', None)
         out.append(rec)
     return out
+
+
+def not_of_others(records, others):
+    """The records with another file's number and description taken off, so the part counts as having neither (ADR-344). others: {part id:
+    [number, name of the file that has it]}. A part that has its own number by now is left alone."""
+    return [dict(r, part_number='', description='', others_number=others[r['id']][0], others_file=others[r['id']][1])
+            if r['id'] in others and r.get('part_number') == others[r['id']][0] else r for r in records]
 
 
 def lost_numbers(records):

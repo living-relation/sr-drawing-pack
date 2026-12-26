@@ -82,6 +82,28 @@ def look(comp, design, send=_send):
     return state, model_id, name, number
 
 
+def of_other_files(parts, inside, design, send=None):
+    """{part id: the name on the record} of the parts whose number is another file's (ADR-344): typed by hand in Fusion, which says nothing
+    and shows the other file's description from then on. parts: {part id: component} to look at. inside: every component in this
+    file; one that shares with another part of the same file is not meant here. {} when Fusion's cloud does not say: `ready` asks again
+    before anything is written."""
+    if not parts or _file(design.rootComponent) is None or not on_record(design):
+        return {}
+    try:
+        def model(comp):
+            data = _data(comp, design)
+            return data.mfgdmModelId if data is not None else ''
+        ours, found = {model(c) for c in inside}, {}
+        for part, comp in parts.items():
+            asked = model(comp)
+            record = (send or _send)(ASK, {'modelId': asked})['model'] if asked else None
+            if record and _state(record)[0] == 'copy' and record['component']['primaryModel']['id'] not in ours:
+                found[part] = _state(record)[1]
+        return found
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _used(send, hub, number):
     """Which file has the number, in words; '' when it is free. A file in Fusion's trash keeps its number, and the cloud
     then names no file (seen live 2026-12-24)."""
