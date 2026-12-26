@@ -13,6 +13,7 @@ a thread is never guessed (DRAWING-RULES 21a). Plain Python.
 """
 import math
 
+from .letters import without
 from .units import typed_at
 
 KEY = 'tapped'
@@ -64,8 +65,8 @@ def _join(features, taps):
 
 def with_threads(features, props):
     """The model's holes (vieweng.features3d) as Fusion defines them: its threads, and which of them have their size typed with
-    other decimals (ADR-295), so they do not share a callout. The input is not changed."""
-    return _typed(_threads(features, props), props)
+    other decimals (ADR-295), so they do not share a callout. The rings of letters are no holes (ADR-337). The input is not changed."""
+    return without(_typed(_threads(features, props), props), props)
 
 
 def _typed(features, props):

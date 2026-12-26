@@ -124,7 +124,8 @@ def update_views(doc, step, workers=None, features=None):
     from . import partdims
     if any(s.get('id') == partdims.SHEET or any(e.get('along') for e in s.get('elements') or []) for s in doc.sheets):      # ADR-160: new holes, distances
         from vieweng.holes import round_faces_of, step_faces_of
-        partdims.build(doc, _read(doc, step, features), round_faces_of(step), steps=step_faces_of(step), step=step)
+        from .letters import boxes
+        partdims.build(doc, _read(doc, step, features), round_faces_of(step), steps=step_faces_of(step, letters=boxes(doc.properties)), step=step)
     from . import weldment
     if weldment.data_of(doc.properties) is not None:      # ADR-161: new lengths and cut angles
         from vieweng.cutlist import cuts_of

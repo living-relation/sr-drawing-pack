@@ -2011,6 +2011,7 @@ def _cmd_delete_weld(doc, args):
 def _cmd_part_dimensions(doc, args):
     """Make or refresh a part drawing's dimensions sheet from its model, or edit one ordinate (ADR-160)."""
     from . import partdims
+    from .letters import boxes
     from .tapped import with_threads
     from .tapsymbol import mark_open
     if args.get('id'):
@@ -2021,7 +2022,7 @@ def _cmd_part_dimensions(doc, args):
         from vieweng.holes import round_faces_of, step_faces_of
         features = features or model_features(args['step'])
         rounds = rounds if rounds is not None else round_faces_of(args['step'])
-        steps = steps if steps is not None else step_faces_of(args['step'])
+        steps = steps if steps is not None else step_faces_of(args['step'], letters=boxes(doc.properties))
     if features is None:
         raise ValueError('step (the model) is required')
     mark_open(doc.properties, features)

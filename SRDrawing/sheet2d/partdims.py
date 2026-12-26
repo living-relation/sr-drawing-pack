@@ -17,7 +17,7 @@ import math
 import re
 
 from .units import along, either, in_view, shown_units
-from . import auxview, cutview, formedpart, ordlines, ownsize
+from . import auxview, cutview, formedpart, letters, ordlines, ownsize
 from .anchors import view_basis
 from .features import DIA, hole_key, hole_note, holes_in_view, num, rims
 from .font import text_width_mm
@@ -192,7 +192,10 @@ def shown(geom, facts, faces=((), ()), join=True):
     for e in snap_index(geom).edges:
         if e['style'] == 'vis' and not e.get('curved'):
             segs.append((tuple(e['a']), tuple(e['b'])))
-    arcs = [ln for ln in geom.get('lines') or [] if ln.get('kind') == 'arc' and _visible(ln)]
+    text = facts.get('letters') or []           # what a text made is no edge and no corner (ADR-337)
+    segs = [s for s in segs if not letters.inside([min(s[0][0], s[1][0]), min(s[0][1], s[1][1]), max(s[0][0], s[1][0]), max(s[0][1], s[1][1])], text)] if text else segs
+    lines = letters.shape_lines(geom.get('lines') or [], text)
+    arcs = [ln for ln in lines if ln.get('kind') == 'arc' and _visible(ln)]
     arcs = _joined(arcs) if join else arcs
 
     def face(c, r):
@@ -205,7 +208,7 @@ def shown(geom, facts, faces=((), ()), join=True):
             cut.append(s)
             if not flat or not any(abs(s['w'] - w) < NEAR_SIZE and abs(s['l'] - l) < NEAR_SIZE for w, l in flat['slots']):
                 out['slots'].append(s)
-    for ln in geom.get('lines') or []:
+    for ln in lines:
         if ln.get('kind') != 'circle' or not _visible(ln):
             continue
         f = face(ln['c'], ln['r'])
@@ -1009,7 +1012,8 @@ def _drop_doubles(doc):
 
 def _facts(doc, features, rounds, basis):
     """`view_facts`, with what the flat pattern sheet of a sheet metal part gives noted on them."""
-    return formedpart.mark(doc, view_facts(features, rounds, basis), basis)
+    facts, text = view_facts(features, rounds, basis), letters.in_view(doc.properties, basis)
+    return formedpart.mark(doc, dict(facts, letters=text) if text else facts, basis)
 
 
 def _here(facts):
