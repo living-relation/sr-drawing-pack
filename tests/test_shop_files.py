@@ -242,6 +242,8 @@ def test_the_window_names_the_file_or_says_what_is_missing(monkeypatch, tmp_path
     assert shop == {'file': 'PRT-0001.dxf', 'from': 'the model', 'kept': False, 'problem': ''}
     gone = _session(monkeypatch, _work(tmp_path, dxf='the model has no flat pattern'), 'LASER CUT', shop_files='none')
     assert 'no flat pattern' in gone._shop_panel(gone._process())['problem']        # an older drawing's Not needed says nothing
+    line = next(line for line in gone.part_checks() if 'no flat pattern' in line)       # Rebuild is in the editor, not in that window
+    assert 'Save to vault window' not in line and line.endswith('Save to vault waits for it')
     milled = _session(monkeypatch, _work(tmp_path, dxf='not a plate'), 'CNC MILLED')
     assert milled._shop_panel(milled._process()) == {'file': '', 'from': '', 'kept': False, 'problem': ''}
 
