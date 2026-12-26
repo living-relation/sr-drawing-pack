@@ -1116,3 +1116,20 @@ ADR-311; ADR-211 by ADR-213.
 - Rejected: keeping the released rev as a second choice (Daniel: no other versions). SR Tools picking the version from the list (two places with one rule).
 - Tests: `tests/test_view_only.py`, `tests/test_vault_client.py`, `tests/test_open_from_vault.py`, `tests/test_same_model_keeps_letter.py`.
 - Reopen if: Daniel wants engineers to open the approved rev beside the change.
+
+## ADR-330: A saved drawing keeps its words when SR Tools is updated (2026-12-25, go-live thread; a condition for go-live)
+- Context: a bent part saved with release 1 printed another material line and other notes in the next version, just by opening it. What a sheet prints was made again at every opening, also for a released
+  drawing somebody only looks at. An update must never change a drawing by itself.
+- Decision:
+  - The drawing file also holds what it printed when it was saved: the material, the tolerance block, the automatic notes, every size, hole callout and view caption, the tables, a weldment's cut list and
+    welds, and what a flat pattern or a view's automatic sizes draw.
+  - At opening, each is put beside what this version makes of the same data. Where they differ the saved words print. They go once this version makes something else than it did at opening, so once the
+    engineer changes that very thing. Nothing else on the sheet changes with it.
+  - Rebuild and Update views take the new words everywhere, as one step to undo. Rebuild says so when the model did not change.
+  - A table, a flat pattern's marks and one view's automatic sizes are each kept as one: a change in it takes the new words for all of it.
+  - The same version also prints the same again. The file rounds its numbers, and .113 could come back as .112.
+- Not kept: the sheet's frame and the title block's layout and labels, because the approval date and initials are stamped where this version's title block has them. The model lines were kept already.
+- A drawing saved before this has no words to go back to and opens as it did.
+- Rejected: a version number in the file with old code kept for each version; storing the finished sheet, which the engineer could not edit.
+- Tests: `tests/test_saved_words.py`, `tests/test_rebuild.py`.
+- Reopen if: a change in the title block's layout must not reach a released drawing that is opened to look at.
