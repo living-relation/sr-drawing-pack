@@ -27,6 +27,7 @@ from . import checkout, existing, materials, naming, package, part_numbers, pref
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 NOT_GIVEN = 'this sparkCAD never gave out %s; '
+COPY_OF = '%s belongs to another file and this one is a copy, so it gets its own number: %s'
 LINKED_PROBLEM = 'linked component: open its own design to number it'
 UNSAFE_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 WORK_FILE = 'srdrawing-work.json'

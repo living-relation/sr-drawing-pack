@@ -54,14 +54,18 @@ def _clashes(doc, sheet_id, only=None):
 
 
 def sizes_clear(ses, doc):
-    """The overall sizes of the first sheet's views that a longer BOM or revision table now covers, on a side that is clear (as on
-    a new drawing), and the program's balloons clear of them. One whose text the engineer moved stays."""
+    """The overall sizes of the first sheet's views that a longer BOM or revision table now covers, or that run over the border now that
+    their view moved, on a side that is clear (as on a new drawing), and the program's balloons clear of them. One whose text the engineer moved stays."""
     from generate_sheet import place_overall_dims
     from sheet2d.layoutcheck import element_box
+    from sheet2d.model import FRAME_MARGIN, _sheet_wh
     drawing = DrawingDocument.from_dict(doc)
-    blocks = _blocks(drawing, 0, drawing.sheets[0])
+    blocks, (wide, high) = _blocks(drawing, 0, drawing.sheets[0]), _sheet_wh(drawing, drawing.sheets[0])
+
+    def misplaced(box):
+        return min(box[0], box[1], wide - box[2], high - box[3]) < FRAME_MARGIN or any(_on(box, block) for block in blocks)
     under = [el['id'] for el in drawing.sheets[0].get('elements') or [] if el.get('type') == 'dim' and str(el['id']).startswith('ad-')
-             and el.get('tx') is None and any(_on(element_box(drawing, el), block) for block in blocks)]
+             and el.get('tx') is None and misplaced(element_box(drawing, el))]
     if not under:
         return doc
     doc = place_overall_dims(doc, not doc.get('bom'), under)

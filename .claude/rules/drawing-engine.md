@@ -5,7 +5,7 @@ description: How the drawing engine must draw (exact lines, view modes, hardware
 # Drawing engine (how the engine must draw)
 
 Source: Daniel's drawing rules as handed over from sr-drawing-pdf (2026-11-26) and that repo's AGENTS.md.
-Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout rules are in `drawing-style.md`.
+Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins (its short list counts too; full text: `docs/DECISIONS-ARCHIVE.md`). Sheet layout rules are in `drawing-style.md`.
 
 ## Lines and views
 - Lines come from exact solid edges (XQ), on the SR Drawing button too: it draws from the STEP it exports (ADR-083).

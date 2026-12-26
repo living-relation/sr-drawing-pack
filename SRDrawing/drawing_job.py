@@ -135,9 +135,16 @@ def _records(side, data):
 
 
 def _renumbered(records, numbers):
-    """What the drawing checks say about a part that gets a new number in place of one from another vault (ADR-325)."""
-    return [(r.get('name') or '', flow.NOT_GIVEN % r['not_given'] + 'it gets %s now' % numbers[r['id']])
-            for r in records if r.get('not_given') and numbers.get(r['id'])]
+    """What the drawing checks say about a part that gets a new number in place of one from another vault (ADR-325), and
+    about a design that is a copy: only the design itself is named, not every part inside its file."""
+    out = []
+    for r in records:
+        new, name = numbers.get(r['id']), r.get('name') or ''
+        if new and r.get('not_given'):
+            out.append((name, flow.NOT_GIVEN % r['not_given'] + 'it gets %s now' % new))
+        elif new and r.get('is_root') and r.get('copy_of'):
+            out.append((name, flow.COPY_OF % (r['copy_of'], new)))
+    return out
 
 
 def split_parts(records):
@@ -331,6 +338,7 @@ def step(state, work, side, render_mode='Exact Lines'):
             if time.monotonic() - since < CLOUD_WAIT_S:
                 return dict(state, upload_since=since)
         read = side.records()
+        existing.let_go((read or [{}])[0].get('copy_of'), design_id)
         client, user, note = side.vault()
         locked = side.locked() if hasattr(side, 'locked') else ''     # not checked out by this engineer (ADR-203)
         if locked:

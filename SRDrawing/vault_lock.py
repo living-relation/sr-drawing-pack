@@ -198,6 +198,10 @@ class Lock(object):
                 'No: this is a different part and gets its own number.' % (number, number)):
             lifecycle_fusion.stamp(design, number, replaces=saved or True)
 
+    def not_the_item(self, design, number):
+        """True when this file still carries `number` from the model it was copied from, and is a part of its own."""
+        return lifecycle_fusion.is_copy(design) and lifecycle_fusion.file_note(design)['number'] == number
+
     # ---- Fusion's events ----
     def came_up(self):
         """A model was opened or came to the front."""
