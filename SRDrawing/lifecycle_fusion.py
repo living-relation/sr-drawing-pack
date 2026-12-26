@@ -365,10 +365,18 @@ def _parts(design):
     return [(cid, c, linked, [by_id[i] for i in around.get(cid, [])]) for cid, c, linked in found if cid not in skip]
 
 
+def _read_at_once(design, parts, known):
+    """Fill an empty `known` from one question to Fusion's cloud. An imported part is read with the components round it (_part_fields)."""
+    from srdp_lifecycle.own_record import words
+    if known == {} and len(parts) > 3:          # as slow as the question itself
+        known.update(words({cid: comp for cid, comp, _linked, around in parts if not around}, design))
+
+
 def read_some(design, known, seconds=1.0, clock=time.monotonic):
     """Read the slow fields of the next parts for about `seconds`, so Fusion never freezes on a big assembly. Returns
     (parts read, parts in all); component_records is quick once they are equal."""
     parts, part_id = _parts(design), ids_in(design.rootComponent)
+    _read_at_once(design, parts, known)
     end = clock() + seconds
     for n, (cid, comp, linked, around) in enumerate(parts):
         if cid in known:
@@ -395,6 +403,8 @@ def component_records(design, known=None):
     root = design.rootComponent
     default = default_material(design)
     parts, part_id = _parts(design), ids_in(root)
+    known = {} if known is None else known
+    _read_at_once(design, parts, known)
     away = _from_other_files(root, part_id)
     found = [_record(comp, cid == root.id, default, linked, around, known, cid not in away, part_id)
              for cid, comp, linked, around in parts]

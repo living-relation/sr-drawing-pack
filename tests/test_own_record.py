@@ -49,6 +49,7 @@ class Cloud(object):
         alone = sum(r is record for r in self.at.values()) == 1
         return {'id': model, 'component': {
             'id': 'c', 'isStandalone': alone, 'name': {'value': record['name']}, 'partNumber': {'value': record['partNumber']},
+            'description': {'value': record['description'] or None},
             'primaryModel': {'id': record['first'], 'designItem': {
                 'name': record.get('inside') or record['name'],
                 'tipRootModel': {'id': 'top' if record.get('inside') else record['first']}}}}}

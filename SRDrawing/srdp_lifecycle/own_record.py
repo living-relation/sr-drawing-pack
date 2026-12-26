@@ -7,7 +7,7 @@ check. SR Fastener writes only to a part it has just made."""
 import json
 import time
 
-RECORD = ('{ id component { id isStandalone name { value } partNumber { value } primaryModel { id designItem { name tipRootModel { id } } } } }')
+RECORD = ('{ id component { id isStandalone name { value } partNumber { value } description { value } primaryModel { id designItem { name tipRootModel { id } } } } }')
 ASK = 'query($modelId: ID!) { model(modelId: $modelId) %s }' % RECORD
 MODEL = '%s: model(modelId: $%s) ' + RECORD
 MANY = 60       # models in one question: 63 took 5 s, one by one 36 s (work Fusion 2026-12-26)
@@ -97,21 +97,40 @@ def of_other_files(parts, inside, design, send=None):
     if not parts or _file(design.rootComponent) is None or not on_record(design):
         return {}
     try:
-        def model(comp):
-            data = _data(comp, design)
-            return data.mfgdmModelId if data is not None else ''
-        ours, found = {model(c) for c in inside}, {}
-        asked = [(part, model(comp)) for part, comp in parts.items()]
-        asked = [(part, model_id) for part, model_id in asked if model_id]
-        for at in range(0, len(asked), MANY):
-            some = {'m%d' % i: pair for i, pair in enumerate(asked[at:at + MANY])}
-            answer = (send or _send)('query(%s) { %s }' % (', '.join('$%s: ID!' % k for k in some), ' '.join(MODEL % (k, k) for k in some)),
-                                     {k: model_id for k, (_part, model_id) in some.items()})
-            for key, (part, _model_id) in some.items():
-                record = answer.get(key)
-                if record and _state(record)[0] in ('copy', 'split') and record['component']['primaryModel']['id'] not in ours:
-                    found[part] = _state(record)[1]
-        return found
+        ours = {_model(c, design) for c in inside}
+        return {part: _state(record)[1] for part, record in _records(parts, design, send).items()
+                if _state(record)[0] in ('copy', 'split') and record['component']['primaryModel']['id'] not in ours}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _model(comp, design):
+    data = _data(comp, design)
+    return data.mfgdmModelId if data is not None else ''
+
+
+def _records(parts, design, send=None):
+    """{part id: the cloud's record} of the parts that have one, MANY in one question. parts: {part id: component}."""
+    asked, out = [(part, _model(comp, design)) for part, comp in parts.items()], {}
+    asked = [(part, model_id) for part, model_id in asked if model_id]
+    for at in range(0, len(asked), MANY):
+        some = {'m%d' % i: pair for i, pair in enumerate(asked[at:at + MANY])}
+        answer = (send or _send)('query(%s) { %s }' % (', '.join('$%s: ID!' % k for k in some), ' '.join(MODEL % (k, k) for k in some)),
+                                 {k: model_id for k, (_part, model_id) in some.items()})
+        out.update({part: answer[key] for key, (part, _model_id) in some.items() if answer.get(key)})
+    return out
+
+
+def words(parts, design, send=None):
+    """{part id: [part number, description]} as Fusion shows them, in one question: 63 parts took 1.1 s, field by field 49 s, with no
+    difference (work Fusion 2026-12-26). A part without a number is left out, and so is everything when the cloud does not say (a
+    design just saved for the first time has no entries yet): those are read from Fusion."""
+    if _file(design.rootComponent) is None or not on_record(design):
+        return {}
+    try:
+        text = {part: [((record['component'].get(k) or {}).get('value') or '') for k in ('partNumber', 'description')]
+                for part, record in _records(parts, design, send).items()}
+        return {part: both for part, both in text.items() if both[0]}
     except Exception:  # noqa: BLE001
         return {}
 
