@@ -1035,7 +1035,7 @@ ADR-311; ADR-211 by ADR-213.
   - **Every part starts at Rev A.** A new part with an old drawing at Rev C never happens, so there is no setting for a first rev.
   - **A bought part** needs its own model in the Fusion hub, not in the vault. An SR Fastener needs neither: it is a parts-list row.
   - **Words:** "There's no such thing as slanted holes": it is the face that is angled (ADR-305). Older entries still say slanted; new text and screens don't.
-- How SR Tools does it: shop files ADR-335, copies and the confirmation ADR-337, the version Open from vault opens ADR-338. Until those are in: SR Drawing still writes a 3MF for a printed part and offers "Not needed" (ADR-311), asks whether a copy
+- How SR Tools does it: shop files ADR-335, copies ADR-337, the version Open from vault opens ADR-338, the confirmation at every save ADR-339. Until those are in: SR Drawing still writes a 3MF for a printed part and offers "Not needed" (ADR-311), asks whether a copy
   takes the first file's place (ADR-203, ADR-322, ADR-325), and lets an engineer pick the released rev of an item under change (ADR-303).
 - Shop files: where ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-127 or ADR-151 names sliced, nested, G-code or NC files as something the vault takes, ADR-311 counts.
 - Rejected: leaving them in the notes (the repo is where rules live).
