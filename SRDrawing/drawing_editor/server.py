@@ -270,6 +270,8 @@ def _handler(ses, lock, page, token=None):
                     ses.access.resume()     # signed in in Fusion since this editor opened (ADR-212)
                 try:
                     taken = ses.new_read(body.get('folder') or '', body.get('drawing') or '')
+                    if taken:
+                        ses.take_approvals()
                 except ValueError as exc:
                     return self._send(400, {'error': str(exc)})
             self._send(200, {'taken': taken})
@@ -407,6 +409,7 @@ def main(argv=None):
     ap.add_argument('--port', type=int, default=DEFAULT_PORT)
     args = ap.parse_args(argv)
     ses = session_from_args(args, sign_in_gate())
+    ses.take_approvals()    # a rev released since the drawing was saved is no draft (ADR-306)
     ses.panel.start()  # the Model views panel fills in the background (ADR-120)
     ses.explode.start()  # and the model copy its exploded views are planned on (ADR-123)
     ses.start_features()  # and the model's holes, for the smart dimension tool (ADR-135)
