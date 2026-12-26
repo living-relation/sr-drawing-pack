@@ -403,7 +403,7 @@ def _center_mark(doc, sheet, place, circle):
 
 
 def _hole_callout(doc, sheet, place, vel, circle, detail, at, args):
-    from .annotate import hole_callout_lines
+    from .render import hole_lines
     rec, count = detail
     anchor = dict(circle)
     anchor['rim'] = True
@@ -418,7 +418,7 @@ def _hole_callout(doc, sheet, place, vel, circle, detail, at, args):
     el['bind'] = A._snapshot(place)
     A._write(el, place, place)
     _center_mark(doc, sheet, place, circle)
-    return {'id': el['id'], 'type': 'hole', 'measure': 'hole', 'lines': hole_callout_lines(el, doc.properties)}
+    return {'id': el['id'], 'type': 'hole', 'measure': 'hole', 'lines': hole_lines(doc, el)}
 
 
 def cmd_place_center_mark(doc, args):
@@ -564,8 +564,8 @@ def size_parts(doc, el):
 
 def text_of(doc, sheet, el):
     if el['type'] == 'hole':
-        from .annotate import hole_callout_lines
-        return '\n'.join(hole_callout_lines(el, doc.properties))
+        from .render import hole_lines
+        return '\n'.join(hole_lines(doc, el))
     from .render import dimension_text
     return dimension_text(doc, sheet, el)
 

@@ -317,6 +317,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-327: A bend's inside radius prints once, in the note.
 - ADR-328: A view square to an angled face stays whole and readable after a change. Changed in part by ADR-340.
 - ADR-329: On the flat pattern, leaders keep off bend lines and each bend has its own radius.
+- ADR-330: A saved drawing keeps its words when SR Tools is updated.
 - ADR-335: How a part is made sets its shop files for good; there is no 3MF and no "Not needed".
 - ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part.
 - ADR-338: sparkCAD says which version an engineer sees; SR Tools only opens it.

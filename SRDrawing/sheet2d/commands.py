@@ -42,7 +42,7 @@ from .revs import (
     write_revlog,
 )
 from .settings import check_initials
-from .annotate import VIEW_KINDS, hole_callout_lines, normalize_tol
+from .annotate import VIEW_KINDS, normalize_tol
 from .annotate import view_caption as caption_lines
 from .annotate import block_text, block_tiers, normalize_tiers, scale_value
 from .detail import next_letter, normalize_detail
@@ -54,7 +54,7 @@ from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, proce
 ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'boxes', 'mat_default', 'sub')
 from .formats import owner_of
 from .processes import split as split_steps
-from .render import dimension_text, export_pdf as write_document_pdf
+from .render import dimension_text, export_pdf as write_document_pdf, hole_lines
 
 API_ID = 'srDrawingPdfSheetApi'
 
@@ -1576,7 +1576,7 @@ def _cmd_place_hole(doc, args):
     el = _upsert(doc, sheet_id, 'hole', args.get('id'), fields, ('x', 'y', 'ax', 'ay'))
     owner, _el = find_element(doc, el['id'])
     _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
-    return {'id': el['id'], 'lines': hole_callout_lines(el, doc.properties)}
+    return {'id': el['id'], 'lines': hole_lines(doc, el)}
 
 
 def _cmd_move_hole(doc, args):

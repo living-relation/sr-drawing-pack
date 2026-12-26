@@ -114,10 +114,12 @@ class DrawingDocument(object):
         self.sizes = {}
         self.suggestions = []
         self.formats = {}
+        self.words = {}           # what the drawing was saved with, where this version would print something else (savedwords)
+        self.said = None          # while the printed words are listed: {key: words}
         self.rev_drafts = set()   # letters whose rev-log date is New Rev's draft date until sparkCAD approves (ADR-148)
 
     def to_dict(self):
-        return {
+        return dict({
             'version': 1,
             'seq': self.seq,
             'draft': self.draft,
@@ -129,7 +131,7 @@ class DrawingDocument(object):
             'sizes': copy.deepcopy(self.sizes),
             'suggestions': copy.deepcopy(self.suggestions),
             'formats': copy.deepcopy(self.formats),
-        }
+        }, **({'words': dict(self.words)} if self.words else {}))
 
     @classmethod
     def from_dict(cls, data):
@@ -157,6 +159,7 @@ class DrawingDocument(object):
         doc.sizes = dict(data.get('sizes') or {})
         doc.suggestions = list(data.get('suggestions') or [])
         doc.formats = dict(data.get('formats') or {})
+        doc.words = dict(data.get('words') or {})
         for sug in doc.suggestions:
             _observe(doc, sug.get('id'))
         for sheet in doc.sheets:
@@ -353,11 +356,12 @@ def notes_with_auto(doc, sheet=None):
     if where != home and any(n.get('sheet') == where for n in doc.notes):
         return sheet_notes(doc, where)
     notes = sheet_notes(doc, home) if doc.sheets else list(doc.notes)
+    from .savedwords import keep
     from .sheetmetal import part_notes
-    for i, line in enumerate(part_notes(doc.properties)):
+    for i, line in enumerate(keep(doc, 'metal notes', list(part_notes(doc.properties)))):
         notes.append({'key': '_sheet_metal%d' % i, 'text': line})
     from .weldment import notes as weldment_notes
-    for i, line in enumerate(weldment_notes(doc.properties)):
+    for i, line in enumerate(keep(doc, 'weld notes', list(weldment_notes(doc.properties)))):
         notes.append({'key': '_weldment%d' % i, 'text': line})
     return notes
 
@@ -372,8 +376,10 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     info = title_info(dict(doc.properties))
     from .sheetmetal import material_text, stamp, state
     metal = state(doc.properties)
-    if material_text(doc.properties):       # gauge, thickness and spec, from the model and the answers (ADR-158)
-        info['material'] = material_text(doc.properties)
+    from .savedwords import keep
+    material = keep(doc, 'material', material_text(doc.properties))
+    if material:                            # gauge, thickness and spec, from the model and the answers (ADR-158)
+        info['material'] = material
     if doc.properties.get('weldment'):
         info['material'] = 'SEE CUT LIST'
     if not info.get('material'):
@@ -390,9 +396,9 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     info['size'] = sheet.get('size') or 'B'
     if not info.get('tol'):
         from .annotate import block_text
-        info['tol'] = block_text(props_with_process(doc))
+        info['tol'] = keep(doc, 'tolerances', block_text(props_with_process(doc)))
     info['draft'] = doc.draft
-    info['stamp'] = stamp(doc.properties)
+    info['stamp'] = keep(doc, 'stamp', stamp(doc.properties))
     info['no_tolerances'] = bool(metal and metal['mode'] == 'override')
     info['projection'] = projection_of(doc)
     info['revlog'] = table_rows(doc.revlog, REVLOG_MAX_ROWS) if sheet_no == 1 else None

@@ -235,6 +235,7 @@
   "328": {"tests": ["test_angled_face_changes.py"]},
   "329": {"tests": ["test_bend_radius_once.py", "test_flat_leaders.py"]},
   "321": {"tests": ["test_decision_list.py"], "rule": "This file is the short list plus the entries in full below; a new entry goes at the end in full, and `python tools/decisions/decisions.py move` writes the list again"},
+  "330": {"tests": ["test_rebuild.py", "test_saved_words.py"]},
   "335": {"tests": ["test_lifecycle_package.py", "test_shop_files.py"]},
   "337": {"tests": ["test_copy_becomes_new_part.py", "test_rebuild_fusion.py", "test_vault_lock.py"]},
   "338": {"tests": ["test_same_model_keeps_letter.py", "test_vault_client.py", "test_view_only.py"]},

@@ -127,9 +127,9 @@ def _dim_box(el, text=None):
 
 
 def _hole_box(doc, el):
-    from .annotate import hole_callout_lines
     from .font import text_width_mm
-    lines = hole_callout_lines(el, doc.properties)
+    from .render import hole_lines
+    lines = hole_lines(doc, el)
     x, y = float(el['x']), float(el['y'])
     from .symbols import has_symbols, line_width
     wmax = max([line_width(t, DIM_TEXT_H) if has_symbols(t) else text_width_mm(t, DIM_TEXT_H)
