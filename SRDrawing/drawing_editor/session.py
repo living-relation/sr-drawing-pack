@@ -8,7 +8,6 @@ import copy
 import datetime
 import json
 import os
-import shutil
 import tempfile
 
 from sheet2d.commands import execute
@@ -72,6 +71,7 @@ LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 
 NOTHING_NEW = 'Nothing changed in the model.'
 NOT_SHOWN = 'The model changed, but nothing that this drawing shows.'
 TITLE_WORDS = {'pn': 'part number', 'title': 'description', 'material': 'material'}      # the title block's, from the model
+NEW_WORDS = NOTHING_NEW + ' The words are the ones this SR Tools version writes.'
 SKETCH_NEW = 'The "Cut file" sketch changed.'       # the shape did not (ADR-319)
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
@@ -113,6 +113,7 @@ class Session(object):
         self.join = False        # a Rebuild put the model's data in; its views belong to the same undo step
         self.rebuild_from = None        # the drawing the last Rebuild (or new list) started from, as the undo stack holds it
         self.refit = set()              # exploded views planned again that may take another scale when they outgrew their sheet
+        self.rescaled = {}              # view id -> (its scale before the last Rebuild, the one it took), for Checks (ADR-332)
         self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
@@ -312,11 +313,14 @@ class Session(object):
         if not self.new_read(folder, self.path):
             return {'problem': 'The model from Fusion could not be read. Click Rebuild again.'}
         start_step_copy(folder)
+        from sheet2d.savedwords import older
+        if older(self.doc):
+            self.doc = {k: v for k, v in self.doc.items() if k != 'words'}      # Rebuild takes this version's words (ADR-330)
         said = [self._rebuild_step(before, made_from), self._shop_news(shop)] + \
             [text for _name, text in shared_notes((self.read_work or {}).get('records') or [])[:1]]        # a number that is not taken
         self._look_at_rev()
-        if said[0] == NOTHING_NEW and stamp and self.read_stamp() not in ('', stamp):
-            said[0] = NOT_SHOWN
+        if stamp and self.read_stamp() not in ('', stamp):
+            said[0] = said[0].replace(NOTHING_NEW, NOT_SHOWN)
         return {'said': ' '.join(t for t in said if t and not (t in (NOTHING_NEW, NOT_SHOWN, SKETCH_NEW) and any(said[1:])))}
 
     def _shop_news(self, was):
@@ -340,6 +344,7 @@ class Session(object):
         return 'The drawing now matches what SR Drawing read last. ' + self._rebuild_step(before, made_from)
 
     def _rebuild_step(self, before, made_from):
+        self.rescaled = {}
         note = self.bom_note or {}
         parts = ['%d %s' % (note[k], k) for k in ('added', 'changed', 'removed') if note.get(k)]
         said = ['BOM rows: %s.' % ', '.join(parts)] if parts else []
@@ -349,6 +354,8 @@ class Session(object):
             was, now = before['properties'], self.doc['properties']
             said += ['The %s is %s now.' % (word, now.get(field) or 'blank') for field, word in TITLE_WORDS.items()
                      if (was.get(field) or '') != (now.get(field) or '')]
+            if not said and self._same_drawing({**before, 'words': None}, {**self.doc, 'words': None}):
+                said = [NEW_WORDS]
             if not said:
                 said = ['The properties follow the model.' if not self._same_drawing(before, self.doc, 'cut_sketch') else SKETCH_NEW]
         if self.model_changed() or self.model_unknown() or self.views_old() or self.outside():
@@ -676,7 +683,9 @@ class Session(object):
         """Exploded view `vid` shows the changed model now: it fits its sheet again, and what is new has its balloon."""
         if vid in self.refit:
             self.refit.discard(vid)
+            before = copy.deepcopy(doc)
             doc = grown.fit_again(self, doc, vid)
+            self.rescaled.update(links.rescaled(before, doc))
         return grown.new_balloons(self, doc)
 
     def balloons_back(self, doc, vid, found):
@@ -1616,12 +1625,8 @@ class Session(object):
     def _open_vault_window(self):
         """The Save to vault window is about to open: read sparkCAD's list now (ADR-162). A sign-in handed over by
         Fusion had not read it before, so the window showed whatever this PC had kept."""
-        from srdp_lifecycle import flow, vault_client
         client = self.access.client if self.access is not None else self.vault_client
-        if self.view_only():
-            url = client.item_url(self.view_only()['number']) if hasattr(client, 'item_url') else ''
-            self._checkout = {'text': self._look_only(), 'url': url}
-        elif client is not None and getattr(client, 'live', lambda: True)():
+        if client is not None and getattr(client, 'live', lambda: True)():
             self._refresh_part_types(client)
             self._vault_note = self._newer_in_vault(client)
             self._checkout = self._checkout_note(client)
@@ -1918,14 +1923,14 @@ class Session(object):
 
     def _open_from_vault(self, a):
         """Open from vault (T4a, ADR-112). what: 'drawing' (its .srdrawing and STEP come down and open here), 'model' (Fusion
-        opens the engineers' own file) or 'both'. An item that is not checked out to the engineer opens view only; which:
-        'released' or 'working', '' = released when there is one (ADR-303)."""
+        opens the engineers' own file) or 'both'. An item that is not checked out to the engineer opens view only, at the
+        version sparkCAD shows them (ADR-338)."""
         from sr_fusion_common import settings
         from srdp_lifecycle import flow, package, vault_client
         try:
             client = self._vault(a)
             what = a.get('what') or 'drawing'
-            answer = flow.ask_vault(client, a.get('part_number'), a.get('which') or '')
+            answer = flow.ask_vault(client, a.get('part_number'))
             if what == 'model':
                 return {'vault': dict({'message': flow.model_wanted(answer)['view_only'], 'opened': False},
                                       **self._open_model(answer))}
@@ -1984,8 +1989,9 @@ class Session(object):
 
     def drop_looks(self):
         """The editor closes: what was only looked at leaves nothing on the PC (ADR-303). A copy saved with Save as is elsewhere."""
+        from srdp_lifecycle import looks
         for folder in self.looks:
-            shutil.rmtree(folder, ignore_errors=True)
+            looks.drop(folder)
         self.looks = []
 
     def _open_model(self, answer):
@@ -2325,6 +2331,7 @@ class Session(object):
         if self.join:
             del self.undo_stack[-1], self.geom_undo[-2], self.from_undo[-1]
         self.join, self.rebuild_from = False, self.undo_stack[-1]
+        self.rescaled = links.rescaled(self.rebuild_from, self.doc)
         self._drawn_from_model(result)
         if self.explode.planned() and not self.in_batch:        # Rebuild after an undo: the page has planned this model already
             self._replan_exploded()

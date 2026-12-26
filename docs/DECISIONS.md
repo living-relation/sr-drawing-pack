@@ -122,7 +122,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-155: Sheets 2 and on carry one thin strip; metric drawings print the ISO 2768 rows. Changed in part by ADR-218, ADR-258.
 - ADR-156: SR Export writes a BOM file only for assemblies.
 - ADR-158: Sheet metal drawings follow the handbuilt-cad template. Changed in part by ADR-218, ADR-266, ADR-268, ADR-269, ADR-271,
-  ADR-273, ADR-281, ADR-282, ADR-295, ADR-304, ADR-308, ADR-313, ADR-319, ADR-324.
+  ADR-273, ADR-281, ADR-282, ADR-295, ADR-304, ADR-308, ADR-313, ADR-319, ADR-324, ADR-331.
 - ADR-159: SR Tools updates itself when Fusion closes, the same on every PC. Changed in part by ADR-223.
 - ADR-160: Part drawings get a Dimensions sheet with named ordinates. Changed in part by ADR-221, ADR-285, ADR-295, ADR-304,
   ADR-324.
@@ -138,7 +138,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-170: Save to vault opens sparkCAD on the item. Changed in part by ADR-202, ADR-259.
 - ADR-172: Tapped holes take their thread from Fusion; hidden parts stay in the BOM; tilted holes are flagged. Changed in part by
   ADR-285, ADR-295.
-- ADR-173: Clicking SR Drawing opens the drawing a design already has. Changed in part by ADR-259, ADR-298.
+- ADR-173: Clicking SR Drawing opens the drawing a design already has. Changed in part by ADR-259, ADR-298, ADR-338.
 - ADR-174: Imported parts count once, every made part gets a vault number, Fusion stays awake. Changed in part by ADR-291.
 - ADR-175: Hole reading and detail views may get faster, but no line may change.
 - ADR-176: Slow views are drawn in the background; the editor has a Detail view tool. Changed in part by ADR-298.
@@ -172,17 +172,17 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-203: SR Tools guards a vault model that is not checked out; Save As always works; what is stopped is in ADR-219. Changed in
   part by ADR-219, ADR-337.
 - ADR-204: The Spark logo is locked on Spark's own drawings.
-- ADR-205: A big assembly gets as many exploded views as it takes for a balloon on every item.
+- ADR-205: A big assembly gets as many exploded views as it takes for a balloon on every item. Changed in part by ADR-332.
 - ADR-206: A dimension goes where its feature can clearly be seen. Changed in part by ADR-302.
 - ADR-207: A design keeps the part numbers it was given, saved or not.
 - ADR-208: A tolerance block for every process. Changed in part by ADR-218.
 - ADR-209: A parent view drives its children; each sheet has its own scale; the title block has a DATE box. Changed in part by
-  ADR-289, ADR-306.
+  ADR-289, ADR-306, ADR-332.
 - ADR-210: A part number Fusion shares between files never changes a vault part's own number.
 - ADR-212: The PC remembers the sparkCAD sign-in, so the password is typed once.
 - ADR-213: Save to vault takes only a file built the vault's way; the preferences are put back silently.
 - ADR-214: One question turns the parts inside a file into linked files of their own.
-- ADR-215: A "Work in sparkCAD" strip in Fusion shows the vault's card for the part in front.
+- ADR-215: A "Work in sparkCAD" strip in Fusion shows the vault's card for the part in front. Changed in part by ADR-338.
 - ADR-216: sparkCAD's description drives the Fusion file. Changed in part by ADR-260.
 - ADR-217: A part's old number goes to sparkCAD when it takes its vault number.
 - ADR-218: handbuilt-cad's new drawing style: value in a broken dimension line, the projection box under the tolerances, one
@@ -194,7 +194,7 @@ The decisions below this list are in full because no test holds them yet, or bec
   ADR-229, ADR-279, ADR-281, ADR-282, ADR-295, ADR-301, ADR-314.
 - ADR-222: handbuilt-cad 0104 to 0108 and the next editor items: tolerance block values from ISO tables, no caption under an
   exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again
-  after a sheet size change. Changed in part by ADR-228.
+  after a sheet size change. Changed in part by ADR-228, ADR-333.
 - ADR-223: An SR Tools update no longer waits half a day for a drawing editor nobody is looking at.
 - ADR-224: A material changed on sparkCAD's Data Card is set in the Fusion part. Changed in part by ADR-260.
 - ADR-225: One setup file for an engineer's PC instead of 14 typed steps.
@@ -260,19 +260,20 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-279: Inch weldments print two decimals, weld sizes and stock sizes three.
 - ADR-280: Counterbores and countersinks name the face they are cut from, and none is left out. Changed in part by ADR-285.
 - ADR-281: Metric drawings print every size with its zeros, one decimal at least; a size with its own tolerance gets the decimals
-  that needs. Changed in part by ADR-282, ADR-295.
+  that needs. Changed in part by ADR-282, ADR-295, ADR-331.
 - ADR-282: Sheet metal prints 2 decimals in inches and 1 in mm, rounded once from the model's own value, a half going up. Changed
-  in part by ADR-295.
+  in part by ADR-295, ADR-331.
 - ADR-283: Views move off a cut list that is taller than the BOM.
 - ADR-285: A hole in an angled face is read like any other and never left out; what no view can size is a line in Checks. Changed
   in part by ADR-302, ADR-304, ADR-305.
 - ADR-288: THRU only on a hole that goes through.
-- ADR-289: Nothing on the title block goes to the vault; the sign-off boxes hold initials only. Changed in part by ADR-306.
+- ADR-289: Nothing on the title block goes to the vault; the sign-off boxes hold initials only. Changed in part by ADR-306,
+  ADR-336.
 - ADR-290: Update views leaves no second callout and no lost centre mark.
 - ADR-291: Bought parts are read as they come: a file named by its maker's number, stand-ins, and parts of many pieces.
-- ADR-292: A big assembly's first sheet stays readable, and a part goes by its number.
+- ADR-292: A big assembly's first sheet stays readable, and a part goes by its number. Changed in part by ADR-336.
 - ADR-293: The BOM's CSV holds text in every column but ITEM and QTY.
-- ADR-295: A size prints as it was modeled, with the decimals typed in Fusion. Changed in part by ADR-326.
+- ADR-295: A size prints as it was modeled, with the decimals typed in Fusion. Changed in part by ADR-326, ADR-331.
 - ADR-296: File name, part number and description are three separate properties; a blank Description stops Save to vault.
 - ADR-297: The part number tells a drawing's BOM rows apart; the name counts only where a part has no number. Changed in part by
   ADR-296.
@@ -282,7 +283,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-300: A press-in part takes the closest PEM size; a hole outside the maker's tolerance gets a warning, never a stop.
 - ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first.
 - ADR-303: Open from vault opens the drawing, the Fusion model, or both; view only unless it is checked out first. Changed in part
-  by ADR-334.
+  by ADR-334, ADR-338.
 - ADR-304: A bent part's holes are on the flat pattern sheet only, and every bent size is on the formed views. Changed in part by
   ADR-320, ADR-327.
 - ADR-305: A hole in an angled face is sized in a view square to that face.
@@ -313,10 +314,20 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-324: Every location line runs to its feature; a rectangle cut-out is its four sides and one radius.
 - ADR-325: A part number this vault never gave out counts as none; every vault needs step 0312 before the add-in is used with it.
   Changed in part by ADR-337.
-- ADR-326: The engineer can add zeros to any one size, and only zeros.
+- ADR-326: The engineer can add zeros to any one size, and only zeros. Changed in part by ADR-331.
 - ADR-327: A bend's inside radius prints once, in the note.
 - ADR-328: A view square to an angled face stays whole and readable after a change. Changed in part by ADR-340.
 - ADR-329: On the flat pattern, leaders keep off bend lines and each bend has its own radius.
+- ADR-330: A saved drawing keeps its words when SR Tools is updated.
+- ADR-331: A size prints with the decimals the model shows, and no zero is added.
+- ADR-332: The SCALE box prints the scale of its sheet, never words.
+- ADR-333: The tolerance block starts with CAD program numbers on machined metal and assemblies.
+- ADR-335: How a part is made sets its shop files for good; there is no 3MF and no "Not needed".
+- ADR-336: Nothing is drawn over a table.
+- ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part.
+- ADR-338: sparkCAD says which version an engineer sees; SR Tools only opens it.
+- ADR-340: What the look after release 2 found: holes on the edge of an angled face, a placed balloon after a Rebuild, text over
+  text on assemblies.
 
 ### Replaced or finished: kept as history
 
@@ -1037,59 +1048,7 @@ ADR-311; ADR-211 by ADR-213.
   - **Every part starts at Rev A.** A new part with an old drawing at Rev C never happens, so there is no setting for a first rev.
   - **A bought part** needs its own model in the Fusion hub, not in the vault. An SR Fastener needs neither: it is a parts-list row.
   - **Words:** "There's no such thing as slanted holes": it is the face that is angled (ADR-305). Older entries still say slanted; new text and screens don't.
-- How SR Tools does it: shop files ADR-335 (in), copies and the confirmation ADR-337, the version Open from vault opens ADR-338. Until the other two are in: SR Drawing asks whether a copy
-  takes the first file's place (ADR-203, ADR-322, ADR-325), and lets an engineer pick the released rev of an item under change (ADR-303).
+- How SR Tools does it: shop files ADR-335, copies ADR-337, the version Open from vault opens ADR-338, the confirmation at every save ADR-339 (not in yet, 2026-12-26).
 - Shop files: where ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-127 or ADR-151 names sliced, nested, G-code or NC files as something the vault takes, ADR-311 counts.
 - Rejected: leaving them in the notes (the repo is where rules live).
 - Reopen if: the owner changes one of them.
-
-## ADR-335: How a part is made sets its shop files for good; there is no 3MF and no "Not needed" (2026-12-25, Daniel; changes ADR-311, ADR-314)
-- Context: Daniel's rules on fixed file lists, one rev for every file and no 3MF are in ADR-334, in Daniel's words. This is how SR Tools does it.
-- Decision:
-  - How the part is made sets the list, and the engineer already picks that before the first save (ADR-301). A bent part and one cut from plate, also when it is machined after that, needs its DXF. Every other part is made
-    from the STEP. The choice "Made with this save" or "Not needed" is gone, so nothing new is asked.
-  - A needed DXF that Fusion can't make stops the save with the reason and what to do, and nothing goes around it. An older drawing on which nobody said how the part is made stops too.
-  - No 3MF is made or sent. SR Export still writes one for the slicer; it never goes to the vault.
-  - The vault keeps the list once a part is released, and refuses a save that changes it, either way: another way of making it is another part number. One place holds that rule, so SR Drawing only shows the vault's words.
-  - Submit and approval need the DXF of the same model as that rev. A drawing-only change keeps the DXF, listed at the new rev, because the model is the same.
-  - A milled plate whose cut file the shop wants names the cut as a step ("WATERJET CUT, CNC MILLED").
-  - The hand-over record keeps its words: `attached` (a DXF belongs to this part) and `none` (made from the STEP). SR Tools releases from before this one may still send `print_3mf`; the vault takes it and doesn't keep it.
-- Rejected: a check of the released files in SR Drawing too (two places that can differ).
-- Tests: `tests/test_shop_files.py`, `tests/test_lifecycle_package.py`.
-- Reopen if: a machine needs another file that Fusion writes from the model, or Daniel adds a file type to a way of making.
-
-## ADR-340: What the look after release 2 found: holes on the edge of an angled face, a placed balloon after a Rebuild, text over text on assemblies (2026-12-25, coordinator and go-live look; changes ADR-131, ADR-263, ADR-328)
-- Context: three made-up parts in work Fusion. With the holes right on the top edge of a 30 degree face, VIEW A had a scrap of its outline, no hole places, no angle, and Checks was empty. From 35 to 33 degrees the
-  angle went and none came. From 35 to 25 degrees `HOLE 38.00` ran into the words VIEW A.
-- Decision, the view square to an angled face (ADR-328):
-  - A hole whose middle is on the edge of its face, or just past it, still goes into that face. Rounding had put it outside.
-  - An edge drawn up to 0.03 mm off level counts as level. At 30 and at 33 degrees the angle had nothing to be measured from, on a new drawing too.
-  - After a change the name of the view goes below its hole places again.
-  - Checks says when the angle of such a face, or the places of its holes, are nowhere on the drawing.
-- Decision, a balloon the engineer placed (ADR-131): it keeps its distance from its arrow after a Rebuild also when the exploded view's own middle moved with the parts (it ended up 12 mm off in the test). Checks no
-  longer asks to pick a balloon again that is on its part.
-- Decision, Checks (ADR-263; handbuilt-cad 75761c6f6eae): assemblies and weldments are looked at too, for ADR-267's two lines only: text over text, and a line through a text. A view drawn twice is not listed there:
-  that is the engineer's choice. SR Drawing makes no install steps, so handbuilt-cad's rule 31a has nothing to check here.
-- Tests: `tests/test_angled_face_changes.py`, `tests/test_balloons_follow_parts.py`, `tests/test_drafting_practice.py`.
-- Reopen if: a good drawing gets one of these lines in Checks.
-
-## ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part (2026-12-25, Daniel in words; changes ADR-203, ADR-219, ADR-322, ADR-325)
-- Context: Daniel: "Copies can only "take the originals place" if the user saving it has it checked out." and "Opened without a checkout should not allow any saving back to
-  the Vault unless you have edited the file changed the part number and the description." SR Drawing drew an item nobody had checked out (the save was refused at the end), gave a
-  copy a new number without a word, and asked the holder whether a copy takes the item's place. On where the two are typed: they "should always be contained in Fusion properties and that
-  should be the preferred way to do it", and "The pop-up should appear regardless. So you can confirm what's there and edit if needed."
-- Decision:
-  - **Not checked out to you:** a click on SR Drawing in the item's own file, or Rebuild, makes no drawing. It says that the part number is already in the vault and why it is not yours to change, and
-    opens it in sparkCAD on a yes. When sparkCAD does not answer, the click makes a draft and writes nothing, as before.
-  - **Checked out to you:** every file of it goes on, also a copy. Nothing is asked: that file is the item's from then on, for as long as you have it checked out. The question of ADR-203 and ADR-325 and the two fields
-    its answer sent are gone. Your copy is a new part when you type another part number in its Fusion properties first; the status bar says so.
-  - **Somebody else's copy** becomes a new part in one window, always: it names what the file was copied from and shows the number and description from Fusion's properties. A number typed there is taken
-    when the vault gave it out and no other item or file has it; else the vault's next one is shown. The first part's description is refused. "Not now" makes no drawing.
-  - What is approved goes into the same Fusion properties and is read back. A number or description that did not stay stops Save to vault and is named.
-- The window comes at the SR Drawing click, not at Save to vault: number and description are printed on the drawing and name its file.
-- Seen in work Fusion 2026-12-25: a copy made in Fusion's web panel shares its number record with the first file until it has a number of its own, so a description typed in the copy before that shows in the first
-  file too (sparkCAD keeps the right one). Number first, then description; the window does it in that order. And a copy that was read while it still opened showed no number, which was kept for the
-  session: it got a new number unasked. An empty number is read again now, and the copy's own note counts.
-- Later: an unchanged copy with a new number is a duplicate and is stopped by the model's shape (ADR-342, not built in this step).
-- Tests: `tests/test_copy_becomes_new_part.py`, `tests/test_vault_lock.py`, `tests/test_rebuild_fusion.py`.
-- Reopen if: a file moved or restored in Fusion counts as a copy (tried 2026-12-25: a moved file keeps its id, number and drawing).

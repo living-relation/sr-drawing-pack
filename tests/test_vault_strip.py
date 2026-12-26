@@ -289,10 +289,12 @@ def test_fusion_took_the_panel_away_and_a_copy():
     assert s.ui.palettes.count == 3 and s.ran.count('wired') == 3 and s.wanted
     s.stop()
     assert s.ui.palettes.made is None and not s.wanted
-    copy = make(design('PRT-0036 FLANGE'), {}, lock=NS(identity=lambda d: ('PRT-0036', True)))
-    copy.wanted = True
-    copy.show()
-    assert shown(copy)['mode'] == 'copy' and copy.vault.asked == []
+    for state, says in ((None, 'SR Drawing makes a new part of it'), ({'mine': True}, 'SR Drawing makes it PRT-0036')):
+        lock = NS(identity=lambda d: ('PRT-0036', True), states=NS(get=lambda n, state=state: (state, '')))
+        copy = make(design('PRT-0036 FLANGE'), {}, lock=lock)
+        copy.wanted = True
+        copy.show()
+        assert shown(copy)['mode'] == 'copy' and says in shown(copy)['note'] and copy.vault.asked == []
 
 
 def test_the_page_is_in_the_add_in_and_has_no_button_of_its_own_on_the_toolbar():

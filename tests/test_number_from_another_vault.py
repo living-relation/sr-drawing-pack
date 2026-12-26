@@ -202,7 +202,7 @@ def test_checks_say_why_a_copy_gets_a_new_number(tmp_path, shown):
     data = _click_lid(tmp_path, vault, lid)[1]
     new = data['records'][0]['part_number']
     assert new not in ('PRT-0034', OLD) and data['number_problems'] == [
-        ['PLATE', 'PRT-0034 belongs to another file and this one is a copy, so it gets its own number: ' + new]]
+        ['PLATE', 'PRT-0034 belongs to another file and this one is a copy, so it is a new part now: ' + new]]
     assert _click_lid(tmp_path, vault, lid)[1]['number_problems'] == [] and lf.component_records(lid)[0]['part_number'] == new
 
 

@@ -211,7 +211,6 @@
   #open-vault-dialog { width: 520px; }
   #open-vault-number { width: 100%; }
   .open-vault-row { display: flex; gap: 16px; margin-top: 8px; }
-  #open-vault-which.none { visibility: hidden; }
   #open-vault-info { min-height: 48px; }
   #open-vault-info:empty { display: block; }
   #open-vault-info.bad { color: var(--bad); }
@@ -856,10 +855,6 @@
       <label><input type="radio" name="ov-what" value="drawing" checked> Drawing</label>
       <label><input type="radio" name="ov-what" value="model"> Fusion model</label>
       <label><input type="radio" name="ov-what" value="both"> Both</label>
-    </div>
-    <div id="open-vault-which" class="open-vault-row" role="radiogroup" aria-label="Which version">
-      <label><input type="radio" name="ov-which" value="released" checked> <span id="open-vault-rev">Released</span></label>
-      <label title="Saved in the open change, not released yet"><input type="radio" name="ov-which" value="working"> Saved work, not released</label>
     </div>
     <p id="open-vault-info" class="muted" role="status"></p>
     <div class="actions">

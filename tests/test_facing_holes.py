@@ -167,8 +167,8 @@ def test_each_side_of_the_part_calls_out_its_own_holes(tmp_path):
     doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
     for _again in range(2):
         text = {v: sorted(t for w, t in _callouts(doc) if w == v) for v in ('d_top', 'd_bottom')}
-        assert text['d_top'] == ['⌀6.0 ↧ 8.0', '⌀8.0 ↧ 10.0 BOTH SIDES', '⌀8.0 ↧ 15.0']
-        assert text['d_bottom'] == ['⌀6.0 ↧ 10.0', '⌀6.0 ↧ 12.0', '⌀8.0 ↧ 39.0']
+        assert text['d_top'] == ['⌀6 ↧ 8', '⌀8 ↧ 10 BOTH SIDES', '⌀8 ↧ 15']
+        assert text['d_bottom'] == ['⌀6 ↧ 10', '⌀6 ↧ 12', '⌀8 ↧ 39']
         assert not [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'hole' in w.lower()]
         doc = execute(doc, 'update_views', {'step': step})['document']
 
@@ -183,7 +183,7 @@ def test_a_hole_cut_later_from_the_other_side_is_listed(tmp_path):
     assert not [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'hole' in w.lower()]
     two = block(tmp_path, drill(8, 10, top=True) + drill(8, 12), 'two')
     doc = execute(doc, 'update_views', {'step': two})['document']
-    assert _callouts(doc) == [('d_top', '⌀8.0 ↧ 10.0')]
+    assert _callouts(doc) == [('d_top', '⌀8 ↧ 10')]
     assert [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'hole' in w.lower()]
 
 
@@ -195,10 +195,10 @@ def test_a_blind_hole_that_becomes_a_through_hole_is_called_out_once(tmp_path):
     blind, through = (block(tmp_path, base + drill(8, deep, x=65), 'b%d' % deep, long=100.0) for deep in (30, 40))
     doc, _r = build_step_sheet(blind, 'ONCE', key='once', mode='exact', small_pct=0)
     doc = execute(doc, 'part_dimensions', {'step': blind, 'overall': True})['document']
-    before = [('d_bottom', '⌀6.0 ↧ 12.0'), ('d_bottom', '⌀8.0 ↧ 30.0'), ('d_top', '2X ⌀8.0 THRU')]
+    before = [('d_bottom', '⌀6 ↧ 12'), ('d_bottom', '⌀8 ↧ 30'), ('d_top', '2X ⌀8 THRU')]
     assert sorted(_callouts(doc)) == before
     doc = execute(doc, 'update_views', {'step': through})['document']
-    assert sorted(_callouts(doc)) == [('d_bottom', '⌀6.0 ↧ 12.0'), ('d_top', '3X ⌀8.0 THRU')]
+    assert sorted(_callouts(doc)) == [('d_bottom', '⌀6 ↧ 12'), ('d_top', '3X ⌀8 THRU')]
     doc = execute(doc, 'update_views', {'step': blind})['document']
     assert sorted(_callouts(doc)) == before
 
@@ -223,21 +223,21 @@ def test_equal_holes_from_both_sides_get_one_callout_and_no_view_from_behind(tmp
     other = block(tmp_path, drill(8, 10, x=20) + drill(8, 12, top=True, x=20) + drill(8, 10, top=True, x=60), 'other', long=80.0)
     doc, _r = build_step_sheet(step, 'BLOCK', key='both', mode='exact', small_pct=0)
     doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
-    assert sorted(_callouts(doc)) == [('d_top', '⌀8.0 ↧ 10.0'), ('d_top', '⌀8.0 ↧ 10.0 BOTH SIDES')]
+    assert sorted(_callouts(doc)) == [('d_top', '⌀8 ↧ 10'), ('d_top', '⌀8 ↧ 10 BOTH SIDES')]
     assert not any(e.get('id') == 'd_bottom' for s in doc['sheets'] for e in s['elements'])
     assert not [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'hole' in w.lower()]
     # a drawing with a view from behind: when the two become equal, one callout is left
     doc, _r = build_step_sheet(other, 'BLOCK', key='both', mode='exact', small_pct=0)
     doc = execute(doc, 'part_dimensions', {'step': other, 'overall': True})['document']
-    assert ('d_bottom', '⌀8.0 ↧ 10.0') in [c for s in doc['sheets'] for c in _callouts(doc, s['id'])]
+    assert ('d_bottom', '⌀8 ↧ 10') in [c for s in doc['sheets'] for c in _callouts(doc, s['id'])]
     doc = execute(doc, 'update_views', {'step': step})['document']
     left = [c for s in doc['sheets'] for c in _callouts(doc, s['id'])]
-    assert sorted(left) == [('d_top', '⌀8.0 ↧ 10.0'), ('d_top', '⌀8.0 ↧ 10.0 BOTH SIDES')], left
+    assert sorted(left) == [('d_top', '⌀8 ↧ 10'), ('d_top', '⌀8 ↧ 10 BOTH SIDES')], left
     # and when they differ again, the one behind is not told by the callout in front: it has its own, or Checks lists it
     doc = execute(doc, 'update_views', {'step': other})['document']
     left = sorted(c for s in doc['sheets'] for c in _callouts(doc, s['id']))
     assert not any('BOTH' in t for _v, t in left), left
-    assert ('d_bottom', '⌀8.0 ↧ 10.0') in left or [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'hole' in w.lower()], left
+    assert ('d_bottom', '⌀8 ↧ 10') in left or [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'hole' in w.lower()], left
 
 
 @needs_screen
