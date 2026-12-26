@@ -153,7 +153,7 @@ def piece_geometry(doc, sheet_id):
         x0 = x1 - sum(colw)
         header = bom_header_height(h, continued)
         boxes = []
-        up = bool(seg.get('up'))       # header at the bottom, rows stacked upward (ADR-221)
+        up = bool(seg.get('up'))       # saved before ADR-346: header at the bottom, rows stacked upward
         band = header - (h * 2.1 if continued else 0.0)       # the column heads without the "continued" line
         head_y0 = float(seg['bottom']) if up else top - header
         y = float(seg['bottom']) + band if up else top - header

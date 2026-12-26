@@ -121,7 +121,7 @@ def render_sheets(doc):
                     styled['x1'] = seg['x1']
                     styled['ytop'] = seg['ytop']
                     draw_bom(canvas, [row_by_key[k] for k in seg['rows'] if k in row_by_key], styled, seg['continued'],
-                             cuts, up=bool(seg.get('up')))
+                             cuts, up=seg['up'], goes_on=seg['goes_on'])
             elif kind == 'notes' and notes_with_auto(doc, sheet):   # no notes, no NOTES heading (ADR-155)
                 draw_notes(
                     canvas, float(el['x']), float(el['y']), notes_with_auto(doc, sheet),

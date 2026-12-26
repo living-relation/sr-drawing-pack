@@ -259,6 +259,16 @@ def _waits(step, drawing, el):
         or view_stale(el.get('geom')) or exploded_out_of_date(drawing, el))
 
 
+def with_room(doc, vid, ids):
+    """The drawing with the balloons `ids` of view `vid` off every other balloon and its line, where that takes a neighbor's place."""
+    if not ids:
+        return doc
+    from sheet2d.commands import make_room
+    drawing = DrawingDocument.from_dict(doc)
+    make_room(drawing, vid, ids)
+    return drawing.to_dict()
+
+
 def new_balloons(ses, doc):
     """Every BOM item the Rebuild added gets one balloon: on an exploded view that shows it, else on the view with the most
     balloons, the assembled 3D view last when there is an exploded one (ADR-218). While the page still plans an exploded view, what
@@ -282,7 +292,7 @@ def new_balloons(ses, doc):
     for vid in [el['id'] for el in views]:
         if not left:
             break
-        tips = _tips(ses.step, doc, vid)
+        tips, new = _tips(ses.step, doc, vid), []
         for key in [k for k in left if k in tips]:
             sheet, el = links.find_view(doc, vid)
             tip, drawing = tips[key], DrawingDocument.from_dict(doc)
@@ -292,6 +302,8 @@ def new_balloons(ses, doc):
                 'x': x, 'y': y, 'ax': tip['x'], 'ay': tip['y']})['document']
             first_explode.tie(doc, vid, {key: tip})
             left.remove(key)
+            new.append(('ab-%s-%s-0' % (vid, key)).replace(':', '-'))
+        doc = with_room(doc, vid, new)
     for row in doc['bom']:
         if row['key'] not in left or not hold:     # what no view shows is a line in Checks
             row.pop(NEW, None)

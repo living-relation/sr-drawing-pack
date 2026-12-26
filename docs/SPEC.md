@@ -63,6 +63,8 @@ The editor is our own (ADR-024), in its own window (ADR-037, ADR-276). Views are
   its leader tip stays on the part when the view moves, rescales or re-explodes. Drag the tip onto another part and the
   number follows (ADR-180). In a section only what the cut shows can be picked (ADR-188).
   In an exploded view the whole balloon goes along with its part when the parts stand elsewhere after a Rebuild (ADR-343).
+- No line of an automatic balloon runs over another balloon or its line: one that finds no clean place takes one where a single automatic neighbor is in the way, and that one moves on, at a Rebuild too.
+  A balloon the engineer placed never does. Checks lists what is left (ADR-292, ADR-345).
 - Arranging (ADR-177): views snap and line up, several can be picked at once, and a view moves to another sheet with what is
   tied to it.
 - Numbered notes belong to a sheet, and a flag's note is on the flag's sheet (ADR-098, ADR-180).
@@ -151,6 +153,8 @@ The editor is our own (ADR-024), in its own window (ADR-037, ADR-276). Views are
   right-click Reset to linked). A BOM error is fixed in the model, never on the drawing (ADR-134).
 - Reopened beside a changed model, the locked cells refresh, typed MFR P/N stay with their part, balloons keep their rows, and
   added, changed and removed rows are flagged for the engineer to check (ADR-134). The part number tells parts apart, not the name: another number is a new row (ADR-297).
+- The list reads down on every sheet: header row on top, item 1 under it, and the next sheet carries on in order. `BOM CONTINUED ON SHEET 2` prints under the last row. A drawing saved
+  before that keeps its order until Rebuild (ADR-346).
 - Two modes: indented top-level BOM with thumbnails, or parts-only BOM with thumbnails.
 - The BOM can be placed on any sheet. On the first generation it stops below the views and continues on added
   sheets until every row is shown (ADR-089).
