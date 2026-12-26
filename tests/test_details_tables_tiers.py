@@ -40,7 +40,7 @@ def test_default_tiers_by_units():
         assert tol_height(text) == TOL_H
     printed = {'units': 'in', 'part_type': 'print_mjf'}       # a pick kept in drawings made before the process note
     assert A.block_text(printed) == A.block_text({'units': 'in', 'process': 'PROCESS: MJF, PA12'})
-    assert A.block_value(dict(printed, process='PROCESS: 5-AXIS MACHINED'), 3) == .008      # the process note decides
+    assert A.block_value(dict(printed, process='PROCESS: 5-AXIS MACHINED'), 3) == .005      # the process note decides
     assert A.block_value(printed, 3) == .02 and A.tol_units(A.block_text(printed)) == {'in'}
     assert A.tol_units('GENERAL TOLERANCES ISO 2768-c (IN INCHES):') == {'in'}       # an engineer's own text may name it
     assert A.tol_units(A.block_text(printed) + ' MM') == {'in', 'mm'}
@@ -51,7 +51,7 @@ def test_default_tiers_by_units():
     assert none[0] == 'UNITS NOT SET: SEE MODEL' and none[-1] == 'INTERPRET PER ASME Y14.5-2018'
     assert 'SURFACE FINISH' not in mm + A.block_text({'units': 'in'})
     text = A.block_text({'units': 'in'})
-    assert '\n  .X    \u00b1.1\n  .XX   \u00b1.01\n  .XXX  \u00b1.008\n' in text and 'INCHES' in text and 'ANGLES \u00b11\u00b0' in text
+    assert '\n  .X    \u00b1.1\n  .XX   \u00b1.01\n  .XXX  \u00b1.005\n' in text and 'INCHES' in text and 'ANGLES \u00b11\u00b0' in text
     assert 'ISO' not in text
 
 
@@ -121,7 +121,7 @@ def test_inch_dimensions_drop_the_leading_zero():
                    value='0.500', tol={'kind': 'pm', 'value': 0.001})
     assert res['text'] == '.500 \u00b1.001'
     doc, res = _go(doc, 'place_dimension', id='e', sheet='s1', x1=0, y1=0, x2=10, y2=0, orient='h',
-                   value='1.250', tol={'kind': 'pm', 'value': 0.008})
+                   value='1.250', tol={'kind': 'pm', 'value': 0.005})
     assert res['text'] == '1.250'
 
 

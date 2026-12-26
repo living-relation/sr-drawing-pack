@@ -12,6 +12,8 @@ from .callouts import _through, balloon_counts
 from .model import FRAME_MARGIN, TITLE_H, TITLE_W, item_of, layout_bom, note_number, table_rows, title_height
 
 PAD = 0.05
+TABLE_PAD = 0.3     # sheet mm a line may run into a table's edge
+TABLES = {'bom': 'the BOM table', 'weld_table': 'the weld table', 'part_tables': 'the hole table'}
 
 
 def keepouts(doc, sheet, index, width, height):
@@ -222,7 +224,7 @@ def _crosses(p, q, r):
 
 def printed_on_blocks(doc, rendered=None):
     """[(sheet, element or None, its first words there, [names])]: what prints on the title block, tolerance block, rev
-    log or border (handbuilt-cad `dwg.layout_problems`, DRAWING-RULES 13a, ADR-289). It goes by the lines and letters
+    log, border or a table that is not its own (handbuilt-cad `dwg.layout_problems`, DRAWING-RULES 13a, ADR-289, ADR-336). It goes by the lines and letters
     themselves, not by the frames round them, so an empty corner of a view is no hit. The room of the draft number does
     not count: the vault's PDF has none. rendered: the sheets of `render_sheets`, when they are drawn already."""
     from .draftcheck import _printed
@@ -237,9 +239,12 @@ def printed_on_blocks(doc, rendered=None):
         if index == 0:
             zones.append(('the rev log', revlog_rect(table_rows(doc.revlog, REVLOG_MAX_ROWS), x1=width - m, y1=height - m)))
         zones = [(name, (r[0] + PAD, r[1] + PAD, r[2] - PAD, r[3] - PAD)) for name, r in zones]
+        tables = [(TABLES.get(own.get('type'), 'a table'), (r[0] + TABLE_PAD, r[1] + TABLE_PAD, r[2] - TABLE_PAD, r[3] - TABLE_PAD), own)
+                  for r, own in zip(canvas.tables, canvas.table_of)]
         found = {}
         ends = canvas.drawn[1:] + [(len(canvas.items), None)]
         for (first, el), (end, _next) in zip(canvas.drawn, ends):
+            solid = zones + [(name, r) for name, r, own in tables if own is not el]
             for it in canvas.items[first:end]:
                 if it[0] == 'tx' and it[3].strip():
                     box, runs = _printed(it), None
@@ -250,7 +255,7 @@ def printed_on_blocks(doc, rendered=None):
                     runs = list(zip(pts, pts[1:]))
                 else:
                     continue
-                hits = [name for name, r in zones if box[0] < r[2] and r[0] < box[2] and box[1] < r[3] and r[1] < box[3]
+                hits = [name for name, r in solid if box[0] < r[2] and r[0] < box[2] and box[1] < r[3] and r[1] < box[3]
                         and (runs is None or any(_crosses(p, q, r) for p, q in runs))]
                 if box[0] < m - PAD or box[1] < m - PAD or box[2] > width - m + PAD or box[3] > height - m + PAD:
                     hits.append('the border')

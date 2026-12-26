@@ -144,6 +144,7 @@ def render_sheets(doc):
                 if number is not None:
                     draw_note_flag(canvas, float(el['x']), float(el['y']), float(el['ax']), float(el['ay']), number)
             keep_items(doc, canvas, el, *start)
+            canvas.table_of += [el] * (len(canvas.tables) - len(canvas.table_of))
         canvas.drawn.append((len(canvas.items), None))
         _detail_marks(doc, sheet, canvas)
         ordlines.stop_at_words(canvas)

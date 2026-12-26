@@ -151,9 +151,9 @@ def test_a_slanted_flange_says_where_zero_is_and_names_every_bend_location(tmp_p
     """handbuilt-cad DRAWING-RULES 50a, 81, 83 (template 2213469b104b, ADR-273); the same numbers as its own test."""
     doc = _drawing(tmp_path, B.tray())
     text = _flat_sheet(doc)
-    for want in ('0,0 (OFF PART)', 'TO ZERO ON METAL USE THE CORNER AT X 22.1, Y 0.0.', '20.0 B1', '27.0 B2', '113.0 B3 LEFT',
+    for want in ('0,0 (OFF PART)', 'TO ZERO ON METAL USE THE CORNER AT X 22.1, Y 0.', '20.0 B1', '27.0 B2', '113.0 B3 LEFT',
                  '143.0 B3 RIGHT', '110.0 B3 LEFT', '80.0 B3 RIGHT', 'B3 LINE RUNS (45\u00b0) FROM HORIZONTAL; ITS END LOCATIONS GOVERN.',
-                 '3X \u23006.0 THRU', 'R2.0', '4.08', '2.92'):
+                 '3X \u23006 THRU', 'R2', '4.08', '2.92'):
         assert want in text, want
     plain = _flat_sheet(_drawing(tmp_path, B.strip([30, 90, 60, 90, 30])))
     assert '0,0' in plain and not any(w in plain for w in ('OFF PART', 'ZERO ON METAL', 'FROM HORIZONTAL'))
@@ -228,10 +228,10 @@ def test_sheet_metal_prints_the_places_of_the_other_drawings():
     from sheet2d.features import num
     from sheet2d.units import primary_decimals, shown_units
     metal, before = ({'units': 'mm', 'sheet_metal': d} for d in ({'bend_names': True}, {}))
-    assert [num(17.0, shown_units(p)) for p in (metal, before, {'units': 'mm'})] == ['17.0', '17.0', '17.0']
+    assert [num(17.0, shown_units(p)) for p in (metal, before, {'units': 'mm'})] == ['17', '17.0', '17']
     assert [num(31.39157, shown_units(p)) for p in (metal, before)] == ['31.4', '31.39']         # as issued, till it is changed
     assert primary_decimals(31.39157, shown_units(metal)) == 1 and primary_decimals(31.39157, shown_units(before)) == 2
-    assert [num(25.4, shown_units({'units': 'in', 'sheet_metal': d})) for d in ({'bend_names': True}, {})] == ['1.00', '1.000']
+    assert [num(25.4, shown_units({'units': 'in', 'sheet_metal': d})) for d in ({'bend_names': True}, {})] == ['1', '1.000']
 
 
 def test_a_size_added_by_hand_prints_as_the_drawings_own_on_metric_sheet_metal():
@@ -241,10 +241,10 @@ def test_a_size_added_by_hand_prints_as_the_drawings_own_on_metric_sheet_metal()
     doc['sheets'][0]['scale'] = '1:1'
     drawing = DrawingDocument.from_dict(doc)
     el = {'type': 'dim', 'x1': 0, 'y1': 0, 'x2': 75.04004, 'y2': 0}
-    for metal, says in (({'bend_names': True}, '75.0'), ({}, '75.04')):
+    for metal, says, leg in (({'bend_names': True}, '75.0', 'C2'), ({}, '75.04', 'C2.0')):
         drawing.properties.update(units='mm', sheet_metal=metal)
         assert value_text(drawing, drawing.sheets[0], el) == says
-        assert value_text(drawing, drawing.sheets[0], dict(el, measure='chamfer', leg=2.0)) == 'C2.0'
+        assert value_text(drawing, drawing.sheets[0], dict(el, measure='chamfer', leg=2.0)) == leg
 
 
 def test_the_title_stays_inside_the_frame_over_long_bend_names(tmp_path):

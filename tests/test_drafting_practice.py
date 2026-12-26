@@ -14,8 +14,6 @@ LINE = {'kind': 'poly', 'style': 'vis'}
 W, H = 120.0, 60.0
 # the front view's 0,0 on the sheet
 X0, Y0 = 60.0, 100.0
-# an extension line runs down through the words under the view (rule 13a)
-CAPTION = '"SCALE 1:1" has a line through it: put that size or leader on another side of the view'
 
 
 def _poly(*pts):
@@ -56,7 +54,8 @@ def _note(doc, text, tip=None, at=(150.0, 30.0)):
 
 
 def _lines(doc):
-    return [c['text'] for c in drafting(DrawingDocument.from_dict(doc))]
+    """What Checks says, but for the line that names the sizes nobody typed (ADR-331): no drawing here has typed ones."""
+    return [c['text'] for c in drafting(DrawingDocument.from_dict(doc)) if not c['text'].startswith('The model does not say how many decimals')]
 
 
 def test_a_good_dimension_is_not_listed():
@@ -68,11 +67,10 @@ def test_a_good_dimension_is_not_listed():
 # ---- rule 62: the side of the view
 def test_a_size_on_the_far_side_or_across_the_part_names_the_better_side():
     line, = _lines(_dim(_doc('far'), (90, H), (W, 40), (105, -12)))         # the step at the top, given below
-    assert line == 'Dimension 30.0 has an extension line along the edge it measures: start it at the end of that edge nearest the dimension'
+    assert line == 'Dimension 30 has an extension line along the edge it measures: start it at the end of that edge nearest the dimension'
     lines = _poly((10, 10), (110, 10)) + [{'kind': 'circle', 'c': (60.0, 45.0), 'r': 3.0, 'style': 'vis'}]
-    line, caption = _lines(_dim(_doc('cross', lines), (30, 30), (60, 45), (45, -12)))
-    assert caption == CAPTION
-    assert line == 'Dimension 30.0 crosses more of its view than it has to: put it above the view'
+    line, = _lines(_dim(_doc('cross', lines), (30, 30), (60, 45), (45, -12)))
+    assert line == 'Dimension 30 crosses more of its view than it has to: put it above the view'
     assert _lines(_dim(_doc('cross', lines), (30, 30), (60, 45), (45, 72))) == []
 
 
@@ -81,9 +79,8 @@ def test_a_far_side_size_with_nothing_to_cross_is_listed_too():
     view = doc['sheets'][0]['elements'][0]
     pins = [{'kind': 'circle', 'c': (x, 50.0), 'r': 1.0, 'style': 'vis'} for x in (20.0, 60.0)]
     view['geom'] = register_view_geometry('dp-run2:front', {'name': 'front', 'extent': (0.0, W, 0.0, H), 'lines': _front(pins)})
-    line, caption = _lines(_dim(doc, (20, 50), (60, 50), (40, -12)))
-    assert caption == CAPTION
-    assert line == 'Dimension 40.0 is on the far side from what it measures: put it above the view'
+    line, = _lines(_dim(doc, (20, 50), (60, 50), (40, -12)))
+    assert line == 'Dimension 40 is on the far side from what it measures: put it above the view'
     assert _lines(_dim(doc, (20, 50), (60, 50), (40, 72))) == []
 
 
@@ -103,9 +100,9 @@ def test_a_longer_size_goes_outside_and_a_size_is_given_once():
     doc = _dim(_dim(_doc('order'), (0, H), (90, H), (45, 85)), (0, H), (30, 30), (15, 72), 'd2')
     assert _lines(doc) == []
     doc = _dim(_dim(_doc('order'), (0, H), (90, H), (45, 70)), (0, H), (30, 30), (15, 85), 'd2')
-    assert _lines(doc) == ['Dimension 30.0 is outside the longer dimension 90.0: swap them']
+    assert _lines(doc) == ['Dimension 30 is outside the longer dimension 90: swap them']
     doc = _dim(_dim(_doc('twice'), (0, 0), (W, 0), (60, -12)), (0, 0), (W, 0), (60, -22), 'd2')
-    assert _lines(doc) == ['Dimension 120.0 is already given in the front view on sheet 1: keep one']
+    assert _lines(doc) == ['Dimension 120 is already given in the front view on sheet 1: keep one']
     doc = execute(doc, 'set_dimension_tol', {'id': 'd2', 'tol': {'kind': 'ref'}})['document']      # a reference repeats it on purpose
     assert _lines(doc) == []
 
@@ -116,7 +113,7 @@ def test_two_sizes_that_cannot_be_told_apart_need_a_detail():
     doc = _dim(doc, (0, 0), (0, H), (-40, 30), s=0.25)
     doc = _dim(doc, (W, 0), (88, 58), (160, 30), 'd2', s=0.25, orient='v')
     near = [t for t in _lines(doc) if 'too close to tell apart' in t]
-    assert near == ['Dimension 58.0 and dimension 60.0 are too close to tell apart at this scale: show the small step in a detail']
+    assert near == ['Dimension 58 and dimension 60 are too close to tell apart at this scale: show the small step in a detail']
     view = {'id': 'vd', 'type': 'view', 'kind': 'detail', 'parent': 'v', 'x': 250, 'y': 100, 'w': 40, 'h': 40,
             'detail': {'boundary': 'circle', 'cx': X0 + 11, 'cy': Y0 + 14.75, 'r': 4.0}}
     doc['sheets'][0]['elements'].append(view)
@@ -152,14 +149,14 @@ def test_plain_sizes_do_not_mix_with_ordinates():
     doc = execute(doc, 'smart_dimension', {'sheet': 'dims', 'picks': [{'x': view['x'], 'y': y}, {'x': view['x'] + view['w'], 'y': y}],
                                            'at': {'x': view['x'] + view['w'] / 2, 'y': y + 12}})['document']
     assert [t for t in _lines(doc) if 'ordinate' in t] == [
-        'Dimension 120.0 is a plain dimension on a sheet of ordinates: give this size as an ordinate, one method per drawing (sheet 2)']
+        'Dimension 120 is a plain dimension on a sheet of ordinates: give this size as an ordinate, one method per drawing (sheet 2)']
 
 
 def test_a_slot_whose_place_was_hidden_is_listed():
     doc = _drawing('slot')
     assert _lines(doc) == []
     doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 92.0, 'hidden': True})['document']
-    assert _lines(doc) == ['The slot 6.0 X 18.0 in the top view has no size to the center of each end: show its ordinates again (sheet 2)']
+    assert _lines(doc) == ['The slot 6 X 18 in the top view has no size to the center of each end: show its ordinates again (sheet 2)']
 
 
 def test_a_slot_end_cut_into_two_faces_is_still_a_slot():

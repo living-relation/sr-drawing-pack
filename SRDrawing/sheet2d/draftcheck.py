@@ -457,24 +457,37 @@ def _overprint(doc, name, listed, canvases):
     return out
 
 
-def _decimals(doc, sizes):
+def _decimals(doc, sizes, canvases):
     """ADR-295: a size prints the decimals the model gives it. sizes: the texts printed with no tolerance of their own. One with more
-    decimals than the tolerance block has rows has no tolerance; one typed two ways in Fusion where nothing
-    tells which feature it is prints the fewer."""
+    decimals than the tolerance block has rows has no tolerance, and so has a whole number on an inch sheet; one typed two ways in Fusion
+    where nothing tells which feature it is prints the fewer. No zero is added to a size nobody typed, so it is listed (ADR-331).
+    A saved drawing that keeps its words (ADR-330) is judged by what it prints: a size this version would write otherwise is left out."""
     from .annotate import block_tiers
     out, tiers = [], block_tiers(doc.properties)
+    if doc.words:
+        sizes &= {n for sh in canvases for (first, el), (end, _next) in zip(sh.drawn, sh.drawn[1:]) if el and el.get('type') not in ('view', 'notes')
+                  for it in sh.items[first:end] if it[0] == 'tx' for n in re.findall(r'\d*\.?\d+', it[3])}
     most = max((t['decimals'] for t in tiers), default=None)
     fine = sorted((t for t in sizes if most is not None and len(t.partition('.')[2]) > most), key=float)
     if fine:
         out.append(('%s %s more decimals than the tolerance block has rows, so no tolerance applies: give %s one, or change it in Fusion'
                     % (_some(fine), 'has' if len(fine) == 1 else 'have', 'it' if len(fine) == 1 else 'each'), None, None))
+    rows = {t['decimals'] for t in tiers}
+    bare = sorted((t for t in sizes if rows and '.' not in t and 0 not in rows and float(t)), key=float)
+    if bare:
+        out.append(('%s %s no decimals and the tolerance block has no row for that, so no tolerance applies: add zeros in Decimals, give %s a tolerance, '
+                    'or type the decimals in Fusion' % (_some(bare), 'has' if len(bare) == 1 else 'have', 'it' if len(bare) == 1 else 'each'), None, None))
+    plain = sorted((t for t in sizes.untyped if t in sizes and t not in bare and t not in fine), key=float)
+    if plain:
+        out.append(('The model does not say how many decimals %s should show, so no zero is added: add zeros in Decimals where a size needs a closer tolerance'
+                    % _some(plain), None, None))
     for text, low, high, untyped in sorted(sizes.mixed):
         if text in sizes and untyped:
             out.append(('%s is typed in Fusion with %d decimals for one hole and not typed for another, and nothing tells which of them this '
-                        'one is a copy of; the drawing prints %d' % (text, high, low), None, None))
+                        'one is a copy of; the drawing prints %s' % (text, high, low or 'none'), None, None))
         elif text in sizes:
             out.append(('%s is typed in Fusion with %d and with %d decimals, and nothing tells which feature this is; the drawing '
-                        'prints %d' % (text, low, high, low), None, None))
+                        'prints %s' % (text, low, high, low or 'none'), None, None))
     return out
 
 
@@ -611,4 +624,4 @@ def problems(doc, name, skip=()):
     out += _twice(doc, rows, lambda el: name(by_id[id(el)], el))
     with watch_sizes() as sizes:
         canvases = render_sheets(doc)
-    return out + _overprint(doc, name, listed, canvases) + _decimals(doc, sizes) + _slots(doc) + _words(doc, name) + _model_note(doc)
+    return out + _overprint(doc, name, listed, canvases) + _decimals(doc, sizes, canvases) + _slots(doc) + _words(doc, name) + _model_note(doc)

@@ -169,6 +169,24 @@ def test_a_big_machine_gets_as_many_views_as_it_takes_for_a_balloon_on_every_ite
     assert len(ses.doc['sheets']) == 1                  # all of them are one step
 
 
+def test_of_two_views_on_one_sheet_the_box_prints_the_first_ones_scale_and_the_other_its_own(boxes, tmp_path, monkeypatch):
+    from drawing_editor import first_explode, links
+    from sheet2d.annotate import view_caption
+    from sheet2d.model import find_element, sheet_scale
+    ses = _new(boxes, tmp_path, monkeypatch)
+    keys = [row['key'] for row in ses.doc['bom']]
+    monkeypatch.setattr(first_explode, '_views', lambda _ses: [
+        {'variant': 'all', 'items': keys[2:], 'hide': [0, 1], 'label': 'PIN', 'half': 0},
+        {'variant': 'all', 'items': keys[:2], 'hide': [], 'label': 'MACHINE', 'half': 1, 'joins': True}])
+    _plan(ses, _variant())
+    doc = DrawingDocument.from_dict(ses.doc)
+    small, big = [el for el in ses.doc['sheets'][1]['elements'] if el['type'] == 'view']
+    drawn, box = links.shown_scales(ses.doc), sheet_scale(doc, doc.sheets[1])
+    said = [any('SCALE' in t for t in view_caption(find_element(doc, v['id'])[1], box)) for v in (small, big)]
+    assert drawn[small['id']] == box != drawn[big['id']] and said == [False, True]          # ADR-332
+    assert [i for _n, _label, items in _shown(ses) for i in items] == [3, 1, 2] and ses.scene()['sheet_checks'] == []
+
+
 def test_a_subassembly_gets_its_own_view_and_two_small_ones_share_a_sheet():
     from drawing_editor import first_explode
     views = [{'id': n, 'items': [1] * size, 'hide': [], 'half': None} for n, size in (('a', 5), ('big', 30), ('b', 5), ('c', 5))]

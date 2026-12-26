@@ -344,3 +344,66 @@ def test_steps_the_engineer_changed_stay_when_the_list_is_taken(tree_step, tmp_p
     was = json.dumps(_exploded(ses)[0]['explode'], sort_keys=True)
     ses.command('take_bom')
     assert json.dumps(_exploded(ses)[0]['explode'], sort_keys=True) == was and ses.scene()['explode']['stale'] == []
+
+
+def test_a_drawing_made_before_the_split_gives_the_new_file_its_balloon_and_its_title(tmp_path, monkeypatch):
+    # seen in work Fusion 2026-12-25: a drawing was open, then its two inside units became files with new descriptions
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    import thread_parts as tp
+    from drawing_editor.session import Session
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+    from sheet2d.drawingfile import model_fingerprint, step_fingerprint
+    planner = tmp_path / 'explode-planner.js'
+    planner.write_text('// test stand-in\n')
+    monkeypatch.setenv('SRDP_EXPLODE_PLANNER', str(planner))
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+
+    def read(folder, unit, desc, linked):
+        """The machine as Fusion gives it while its frame is called `unit`."""
+        out = tmp_path / folder
+        out.mkdir()
+        made = [('Rail' if 'Rail:' in p else p.split('+')[-1].split(':')[0], BRepPrimAPI_MakeBox(gp_Pnt(*b[:3]), gp_Pnt(*b[3:])).Shape()) for p, _i, b in PARTS]
+        path = str(out / 'machine.step')
+        tp.write_tree(path, [(unit, made[:4])] + made[4:])
+        _work(out)
+        text = (out / 'occurrences.json').read_text().replace('Frame:', unit + ':')
+        (out / 'occurrences.json').write_text(text)
+        data = flow.load_work(str(out))
+        data.pop('folder', None)
+        for rec in data['records']:
+            if rec['id'] == 'F':
+                rec.update(name=unit, fusion_name=unit, description=desc, is_linked=linked)
+            rec['is_linked'] = rec['is_linked'] and rec['id'] != 'S'
+        flow.write_work(str(out), dict(data, step=path))
+        return str(out), path
+
+    def plan(ses, unit):
+        got = _parts_plan(ses)
+        paths = got['plan']['variants'][0]['paths'][:4]
+        got['plan']['variants'].append({'id': 'g:sub:n.1', 'label': 'Exploded: %s:1' % unit, 'paths': paths, 'partIds': ['p0', 'p1', 'p2', 'p3'],
+                                        'lines': {'simple': [], 'all': []}, 'holds': [], 'blocks': []})
+        return got
+    work, step = read('before', 'Unit', 'UNIT', False)
+    ses = Session(generate_sheet.build_drawing(work), step=step, path=str(tmp_path / 'machine.srdrawing'), work=flow.load_work(work))
+    ses.source = {'step_name': 'machine.step', 'step_sha256': step_fingerprint(step), 'model_sha256': model_fingerprint(step)}
+    ses.explode.start(wait=True)
+    ses.command('explode_plan', plan(ses, 'Unit'))
+    assert not any(row.get('sub') for row in ses.doc['bom'])
+    for place in ((60, 60), (300, 60)):
+        ses.command('place_exploded_view', {'variant': 'g:sub:n.1', 'x': place[0], 'y': place[1]})
+    mine = [e for e in _exploded(ses) if e['explode']['variant'] == 'g:sub:n.1']
+    assert len(mine) >= 2 and {e['label'] for e in mine} == {'Exploded: Unit'}
+    typed = mine[-1]['id']
+    next(e for e in _exploded(ses) if e['id'] == typed)['label'] = 'Exploded: my own'
+
+    work, step = read('after', 'ASY-0002 FRAME, UPPER', 'FRAME, UPPER', True)
+    ses.step, ses.model_read, ses.read_work = step, work, flow.load_work(work)
+    ses._follow_model()
+    ses.explode.start(wait=True)
+    assert not ses.model_changed() and 'ASY-0002' not in _numbers(ses.doc)
+    ses.command('explode_plan', plan(ses, 'ASY-0002 FRAME, UPPER'))
+    assert _numbers(ses.doc).count('ASY-0002') == 1
+    labels = {e['id']: e['label'] for e in _exploded(ses) if e['explode']['variant'] == 'g:sub:n.1'}
+    assert labels.pop(typed) == 'Exploded: my own' and set(labels.values()) == {'Exploded: FRAME, UPPER'}
