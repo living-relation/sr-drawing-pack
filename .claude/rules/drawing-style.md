@@ -88,8 +88,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and fabrication-critical
   sizes go in dimensioned assembly sections and details, never separate part sheets (ADR-034).
 - Block tolerance (ADR-218, handbuilt-cad DRAWING-RULES 58): one simple block on every drawing: `.X`, `.XX`, `.XXX` rows (metric
-  `X`, `X.X`, `X.XX`), each value with its row's decimals, angles ±1°, the ASME line. Every value is read from the ISO 2768 or ISO 13920
-  table of the way the part is made and is locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
+  `X`, `X.X`, `X.XX`), each value with its row's decimals, angles ±1°, the ASME line. Machined metal, assemblies and a part with no process named start with the numbers CAD programs
+  ship (`.XXX` ±.005, `X.XX` ±0.13, ADR-333); every other value is read from the ISO 2768 or ISO 13920 table of the way the part is made. All are locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
   tolerance. Any size shows more decimals when the engineer asks, never fewer than the model's (ADR-326, replaces ADR-038 here).
 - A size prints the decimals the engineer typed in Fusion, else those of the model's exact number with no zero added (10, .5), else 1 in mm and 2 in inches, sheet metal too (ADR-295, ADR-331). Two features of
   one size typed two ways each print their own. An angle prints up to 2 decimals when that is exact, else the nearest whole degree; a bend radius that is not exact 3 places in inches, 2 in mm. SR Drawing adds

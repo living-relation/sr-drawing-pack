@@ -5863,9 +5863,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - A drawing saved before this keeps its printed words until Rebuild, Update views or a change of that size (ADR-330). Checks judges such a size by what it prints.
 - With it: two bend places at one spot, one exact and one not, are still one line (1 and 1.00 are the same number); and a new view keeps off the line `THE 3D MODEL DEFINES EVERY SIZE NOT SHOWN.`
 - Not here: the decimals Fusion shows on screen (its General Precision) are a setting of the person, not of the file, so SR Drawing never reads them.
-- Waits for the owner in handbuilt-cad: which tolerance a size finer than the last row gets (.1875), and the block's starting rows.
+- A size finer than the last row (.1875) prints as it is and gets no tolerance from the block; the engineer types one on it when needed (the owner's answer in handbuilt-cad, 2026-12-25). The block's starting rows: ADR-333.
 - Tests: `tests/test_plain_sizes.py`, `tests/test_typed_sizes.py`, `tests/test_added_zeros.py`, `tests/test_part_dimensions.py`.
-- Reopen if: either of those two is answered, or Fusion's API gives the decimals shown on one dimension.
+- Reopen if: Fusion's API gives the decimals shown on one dimension.
 
 ## ADR-332: The SCALE box prints the scale of its sheet, never words (2026-12-25, coordinator, from the owner's words in handbuilt-cad's project; its rule 44a, PR 250; adds to ADR-201, ADR-205, ADR-209)
 - Context, the owner's words there on "scale as shown": "It should not be permitted", and "It must show the scale used by that sheet. Any views that differ from the sheet scale setting must have the view scale
@@ -5882,3 +5882,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - A drawing saved before this keeps what its box printed until Rebuild, Update views or a change of that scale (ADR-330). The box of a sheet with two exploded views then goes from sheet 1's scale to the first view's.
 - Tests: `tests/test_sheet_scale.py`, `tests/test_first_explode.py`, `tests/test_view_labels_tolerances.py`.
 - Reopen if: engineers want one scale for all exploded views of a sheet, or SR Drawing gets install step sheets.
+
+## ADR-333: The tolerance block starts with CAD program numbers on machined metal and assemblies (2026-12-25, coordinator, from the owner's answer in handbuilt-cad's project; its rules 43, 58 and 77, template 2ad4a1c7a2c1, PR 252; changes ADR-222)
+- Context: the owner there: "Research what block tolerance settings fusion allows, and Solidworks and other CAD software to get a good sample size. That's what our tolerance block defaults should start with by default",
+  and on where they go: "CAD numbers, metal and general". handbuilt-cad read the programs' help pages: Onshape ships .XX ±.01, .XXX ±.005 and ±1°; Creo's ANSI default is ±1 in the last place; SOLIDWORKS ships its rows
+  blank and Fusion has no such table.
+- Decision:
+  - Milled, turned and sawn metal, assemblies and parts with no process named: `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, angles ±1°; in mm `X ±2`, `X.X ±0.3`, `X.XX ±0.13`. Only the finest row changed (it was ±.008 and ±0.20).
+    These numbers are shop practice, not a standard's.
+  - Every other process keeps its looser rows from its standard (ADR-222). A note naming several takes the loosest of each row, so a part both laser cut and machined keeps `.XXX ±.008`. Machined plastic and wood keep theirs.
+  - The rows the engineer typed on a drawing stay as typed.
+- A drawing saved before this keeps its printed block until Rebuild or Update views (ADR-330).
+- Tests: `tests/test_process_blocks.py`, `tests/test_details_tables_tiers.py`, `tests/test_cut_only_block.py`.
+- Reopen if: handbuilt-cad changes a value; it changes there first.
