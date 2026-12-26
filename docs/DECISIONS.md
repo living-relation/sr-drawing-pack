@@ -5554,6 +5554,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: a good assembly is stopped.
 
 ## ADR-311: A shop file is made from the model in the same save; nothing sliced or nested goes to the vault (2026-12-24, Daniel; replaces the shop file parts of ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-166, ADR-261; follows ADR-127, ADR-151)
+- Changed 2026-12-25 by ADR-335: no 3MF, and no "Not needed". How the part is made decides alone.
 - Context: engineers attached cut and print files by hand, any kind, also after the save, so nothing proved a file was of this model. Daniel: "A shop file is generated from the model
   at the same time. It has to be. We won't save sliced files or nested files in the vault because those can change every run. We can't control files that change per batch".
 - Decision:
@@ -5828,3 +5829,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - An older drawing keeps its leaders until its next issue (`cut_words`).
 - Tests: `tests/test_flat_leaders.py`, `tests/test_bend_radius_once.py`.
 - Reopen if: a crowded blank leaves no place clear of its bend lines often.
+
+## ADR-335: The files a part number needs are fixed: a bent or plate-cut part always has its DXF, and there is no 3MF (2026-12-25, Daniel; changes ADR-311, ADR-314)
+- Context, Daniel in words: "You cannot go from a file that needs a dxf to one that doesn't in the same part number." "Once a part listing has a list of files that it requires that's the list". "Every file inside of
+  a part listing has to have the same revision." "I don't need a 3mf to get made from a model. We usually batch create parts which means a 3mf would be required that contains all of the parts and that changes every batch".
+- Decision:
+  - How the part is made sets the list, and the engineer already picks that before the first save (ADR-301). A bent part and one cut from plate, also when it is machined after that, needs its DXF. Every other part is made
+    from the STEP. The choice "Made with this save" or "Not needed" is gone, so nothing new is asked.
+  - A needed DXF that Fusion can't make stops the save with the reason and what to do, and nothing goes around it. An older drawing on which nobody said how the part is made stops too.
+  - No 3MF is made or sent. SR Export still writes one for the slicer; it never goes to the vault.
+  - The vault keeps the list once a part is released, and refuses a save that changes it, either way: another way of making it is another part number. One place holds that rule, so SR Drawing only shows the vault's words.
+  - Submit and approval need the DXF of the same model as that rev. A drawing-only change keeps the DXF, listed at the new rev, because the model is the same.
+  - A milled plate whose cut file the shop wants names the cut as a step ("WATERJET CUT, CNC MILLED").
+  - The hand-over record keeps its words: `attached` (a DXF belongs to this part) and `none` (made from the STEP). SR Tools releases from before this one may still send `print_3mf`; the vault takes it and doesn't keep it.
+- Rejected: a check of the released files in SR Drawing too (two places that can differ).
+- Tests: `tests/test_shop_files.py`, `tests/test_lifecycle_package.py`.
+- Reopen if: a machine needs another file that Fusion writes from the model, or Daniel adds a file type to a way of making.
