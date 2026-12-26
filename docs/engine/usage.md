@@ -122,7 +122,7 @@ too (ADR-303). After a model opened the window stays, so the next part can be pi
   known: the newest one opens and the window says so. It also says when Fusion's newest version is newer than the vault's.
 
 It refuses an obsolete item, or one never saved from SR Drawing (open its design in Fusion and click SR Drawing instead). To change it, the editor downloads the drawing file and the STEP it was drawn
-from into `vault-work\<part number>` in the settings folder (an older copy there is kept as `.old-<time>`), checks
+from into `vault-work\<part number>` in the settings folder (an older copy there goes; one with changes never saved to the vault is kept as `.old-<time>`), checks
 both against sparkCAD's SHA-256, and opens the drawing. Edit, then **Save to vault**: only changed files go up and
 the item stays checked out to you. To change the model itself, open it from here too, or in Fusion, then click **Rebuild** in the drawing.
 

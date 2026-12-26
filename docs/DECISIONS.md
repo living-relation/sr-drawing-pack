@@ -1053,6 +1053,18 @@ ADR-311; ADR-211 by ADR-213.
 - Rejected: leaving them in the notes (the repo is where rules live).
 - Reopen if: the owner changes one of them.
 
+## ADR-341: Letters of a text get no sizes (2026-12-25, look 19 in work Fusion; adds to ADR-160, ADR-301)
+- Context: on a plate with engraved text the Dimensions sheet sized the strokes of the letters (EDGE 41.746 and the like), and Checks asked for the ones it had not sized.
+- Decision:
+  - SR Drawing asks Fusion which faces a sketch text made, by an extrude or an emboss. The drawing keeps their places. Nothing is told from the shape, so a groove that looks like a letter keeps its sizes.
+  - Those faces give no edge, corner, round or depth on the Dimensions sheet, in any view, and Checks does not ask for them. The letters are drawn as before.
+  - A hole drilled inside a letter is still a hole. An engineer can still size a letter by hand.
+- Not covered: text repeated by a pattern or a mirror (Fusion gives those faces to the repeat), text turned into plain lines before the cut, letters cut through a sheet on its flat pattern, and a STEP file with no Fusion model.
+- An older drawing takes this with its next Rebuild.
+- Rejected: telling letters by their small size or many edges (a guess, ADR-301).
+- Tests: `tests/test_letters.py`.
+- Reopen if: a text on a part needs its position given on the drawing.
+
 ## ADR-339: Every Save to vault starts with what is being saved, and every file says the same part number and description (2026-12-25, Daniel in words; adds to ADR-072, ADR-337)
 - Context: Daniel: "The pop-up should show not only for new parts but for ones you are revising also it's just a good confirmation so that the user is forced to double check the actual file
   they're saving before they do it", "And it has to happen in such a way so that the model and the drawing both always have the same part number and description", "And any other required files".
