@@ -433,6 +433,7 @@ def step(state, work, side, render_mode='Exact Lines'):
             existing.keep_numbers(design_id, {read[0]['id']: words['number']})
             return dict(after, numbers={cid: n for cid, n in numbers.items() if cid != read[0]['id']})
         if rows:
+            rows = [dict(row, writes_number=row['id'] in numbers) for row in rows]
             return {'phase': 'approve', 'rows': rows, 'numbers': numbers}
         # a copy that got its number in SR BOM is settled as its own model in that step too, with nothing left to write
         own = not locked and any(r.get('numbered_here') for r in read[:1])
