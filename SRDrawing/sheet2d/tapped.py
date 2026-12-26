@@ -65,7 +65,7 @@ def _join(features, taps):
 
 def with_threads(features, props):
     """The model's holes (vieweng.features3d) as Fusion defines them: its threads, and which of them have their size typed with
-    other decimals (ADR-295), so they do not share a callout. The rings of letters are no holes (ADR-337). The input is not changed."""
+    other decimals (ADR-295), so they do not share a callout. The rings of letters are no holes (ADR-340). The input is not changed."""
     return without(_typed(_threads(features, props), props), props)
 
 
