@@ -19,12 +19,12 @@ Updated: 2026-12-26 -- Claude Code: release 2 is out; the owner's vault rules (3
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Release 3, one pull request after another: ADR-330, HB's 331, 332, 333 and 336, and what the owner's rules of 2026-12-25 change (ADR-334): the version that opens (338), duplicates (342). Then a look in work Fusion.
+- [NEXT] Release 3, one pull request after another: ADR-330, HB's 331, 332, 333 and 336, and what the owner's rules of 2026-12-25 change (ADR-334): duplicates (342). Then a look in work Fusion.
 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-339 (confirmation), ADR-337 (copies), ADR-340 (angled faces)
+- Latest_ADR: ADR-339 (confirmation), ADR-338 (which version opens), ADR-337 (copies)
 - Last_Cleanup: 2026-12-26 @ 0074822 (AGENTS, rules, SPEC, BACKLOG, DECISIONS); workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use).
 - Question_Counter: Y8
