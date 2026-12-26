@@ -57,3 +57,12 @@ def test_there_is_no_choice_of_window():
 
 def test_a_failed_command_shows_over_the_sheet():
     assert re.search(r'#status\.bad \{[^}]*position: fixed', read('index.html'))
+
+
+def test_a_view_under_a_bom_row_is_dragged_and_a_click_there_still_picks_the_row():
+    """ADR-336: a view that lies on the BOM table comes off with the mouse, not only with the arrow keys."""
+    js = read('editor.js')
+    row = js[js.index("var key = row.getAttribute('data-key'), under = viewUnder(sheetPt(svg, e));"):][:400]
+    assert "if (!under) { drag = {mode: 'row'" in row and "drag = {mode: 'view', frame: under, ids: followers(under.id), key: key" in row
+    assert "if (done.mode === 'row' || (done.key && !done.moved)) {" in js      # let go without a drag: the row, not the view
+    assert 'function viewUnder(at)' in read('notes.js') and 'function viewUnder' not in js
