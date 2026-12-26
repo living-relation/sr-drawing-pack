@@ -351,7 +351,8 @@ def _dimension_place(d, size):
         a, b = (_mm(sketch.sketchToModelSpace(v)) for v in (line.startPoint, line.endPoint))
         t = _unit([w - v for v, w in zip(a, b)])
         ways.insert(0, [axis[1] * t[2] - axis[2] * t[1], axis[2] * t[0] - axis[0] * t[2], axis[0] * t[1] - axis[1] * t[0]])
-    for way in ways:
+    turned = {1: x, 2: y}.get(_safe(lambda: int(d.orientation)))    # DimensionOrientations: across or up, which two equal distances do not tell
+    for way in [turned] * bool(turned) + ways:
         far = sum(a * b for a, b in zip(run, way))
         if abs(abs(far) - size) < 1e-3:
             return [{'from': p, 'to': [round(a + far * b, 6) for a, b in zip(p, way)]}]
