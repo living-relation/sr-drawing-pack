@@ -17,7 +17,7 @@ class Cloud(object):
     """Autodesk's records: {model id: record}; a record is {'first': model id, 'name', 'partNumber', 'description'}."""
 
     def __init__(self):
-        self.at, self.sent, self.down, self.lag, self.now = {}, [], False, {}, 100.0
+        self.at, self.sent, self.down, self.lag, self.now, self.asked = {}, [], False, {}, 100.0, []
 
     def file(self, model, name, number, text='', of=None):
         self.at[model] = self.at[of] if of else {'first': model, 'name': name, 'partNumber': number, 'description': text}
@@ -39,11 +39,17 @@ class Cloud(object):
             old = self.at[given['modelId']]
             self.at[given['modelId']] = dict(old, first=given['modelId'], partNumber=given['partNumber'])
             self.lag[given['modelId']] = old         # Fusion itself still writes to the old one for a moment
-        model, record = given['modelId'], self.at[given['modelId']]
+        if 'modelId' not in given:          # several models in one question (ADR-344)
+            self.asked += given.values()
+            return {key: self.model(m) for key, m in given.items()}
+        return {'model': self.model(given['modelId'])}
+
+    def model(self, model):
+        record = self.at[model]
         alone = sum(r is record for r in self.at.values()) == 1
-        return {'model': {'id': model, 'component': {
+        return {'id': model, 'component': {
             'id': 'c', 'isStandalone': alone, 'name': {'value': record['name']}, 'partNumber': {'value': record['partNumber']},
-            'primaryModel': {'id': record['first']}}}}
+            'primaryModel': {'id': record['first'], 'designItem': {'name': record['name']}}}}
 
 
 class Comp(object):

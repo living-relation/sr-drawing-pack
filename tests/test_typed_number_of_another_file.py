@@ -49,7 +49,11 @@ def test_only_our_own_numbers_on_parts_in_this_file_cost_a_question(pair):
     cloud.at['BOUGHT']['partNumber'] = '2966171'
     cloud.sent[:] = []
     lf.other_files(design, _records(comps) + [{'id': 'linked', 'in_file': False, 'part_number': 'PRT-0001'}])
-    assert cloud.sent == [own.ASK.split('(')[0]]
+    assert cloud.asked == ['LEFT']
+    many, comps = _assembly(cloud, **{'P%d' % i: '' for i in range(own.MANY + 5)})
+    cloud.sent[:], cloud.asked[:] = [], []
+    lf.other_files(many, _records(comps))
+    assert len(cloud.sent) == 2 and len(cloud.asked) == own.MANY + 5        # one question for many parts, not one each
 
 
 def test_the_part_gets_its_own_number_and_loses_the_other_description_while_the_other_file_stays_as_it_is(pair):
