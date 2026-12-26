@@ -505,3 +505,13 @@ def test_the_message_stands_above_the_table_so_a_short_window_never_hides_it(dia
     assert keys.index('state') < keys.index('h0')
     keys = list(_open(dialog, [ROW])[0].commandInputs)
     assert keys[-1] == 'state'
+
+
+def test_a_long_write_says_how_long_it_takes_before_the_click(dialog):
+    """Work Fusion 2026-12-26: 30 parts took over three minutes after the click, and the window had not said so."""
+    def said(count):
+        rows = [dict(ROW, id='p%d' % i, number='PRT-%04d' % (100 + i), description='FRAME') for i in range(count)]
+        return _open(dialog, rows)[0].commandInputs['state'].formattedText
+    assert said(30).startswith('Writing 30 parts takes about 3 minutes, and Fusion does not answer meanwhile. Save the design')
+    assert said(5).startswith('Writing 5 parts takes about 30 seconds') and said(12).startswith('Writing 12 parts takes about 1 minute,')
+    assert said(4).startswith('Save the design')

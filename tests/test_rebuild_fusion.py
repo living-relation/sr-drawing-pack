@@ -126,7 +126,7 @@ def test_a_design_that_is_a_different_part_now_is_not_read_into_the_items_drawin
     monkeypatch.setattr(module, '_settings', lambda: None)
     monkeypatch.setattr(module, '_vault_config', lambda: (None, None))
     monkeypatch.setattr(module, '_needs_login', lambda client: False)
-    monkeypatch.setattr(module, '_start', read.append)
+    monkeypatch.setattr(module, '_start', lambda side, words=None: read.append(side))
     monkeypatch.setattr(module, '_Side', lambda *a: a)
     monkeypatch.setattr(module, '_lock', types.SimpleNamespace(
         in_the_vault=lambda design: ('', ''), seen=lambda d: None, not_the_item=lambda design, pn: pn == 'PRT-1'))
@@ -139,7 +139,7 @@ def test_an_item_that_is_not_checked_out_any_more_is_not_read_again(sr, monkeypa
     module, app = sr
     doc, read = app.front(Doc('PRT-1 Plate v3', 'urn:plate')), []
     for name, value in (('_settings', lambda: None), ('_vault_config', lambda: (None, None)), ('_needs_login', lambda client: False),
-                        ('_start', read.append), ('_vault_login', {'checked': True})):
+                        ('_start', lambda side, words=None: read.append(side)), ('_vault_login', {'checked': True})):
         monkeypatch.setattr(module, name, value)
     monkeypatch.setattr(module, '_lock', types.SimpleNamespace(
         in_the_vault=lambda design: ('PRT-1', 'PRT-1 is not checked out to you. In sparkCAD, check it out, then click SR Drawing again.'),
@@ -154,7 +154,7 @@ def test_a_click_on_an_item_that_is_not_checked_out_makes_no_drawing(sr, monkeyp
     monkeypatch.setattr(module, '_front_design', lambda: doc.design)
     monkeypatch.setitem(sys.modules, 'lifecycle_fusion', types.SimpleNamespace(has_bodies=lambda d: True))
     monkeypatch.setattr('srdp_lifecycle.lost_parts.lost_parts', lambda root: [])
-    monkeypatch.setattr(module, '_start', read.append)
+    monkeypatch.setattr(module, '_start', lambda side, words=None: read.append(side))
     monkeypatch.setattr(module, '_Side', lambda *a: a)
     answers = [('PRT-1', 'why'), ('', '')]
     monkeypatch.setattr(module, '_lock', types.SimpleNamespace(

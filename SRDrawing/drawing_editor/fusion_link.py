@@ -56,6 +56,7 @@ def ask(what, body, timeout=ANSWER_S, folder=None, opener=None):
 class Rebuild(object):
     def __init__(self, session, ask=ask, sleep=time.sleep):
         self.session, self.ask, self.sleep = session, ask, sleep
+        self.words = None
         self.lock = None            # the server's lock while the editor runs; None: a script or a test, all at once
         self.now = ''               # what is happening, for the page; '' when nothing runs
         self.count = 0              # goes up when a Rebuild ends, so the page loads the drawing again
@@ -63,11 +64,12 @@ class Rebuild(object):
         self.saved = ''             # the stamp of the design when it was last saved in Fusion
         self._stopped = threading.Event()
 
-    def start(self):
-        """The Rebuild button. In the editor it runs in the background."""
+    def start(self, words=None):
+        """The Rebuild button. In the editor it runs in the background. words: {'number', 'description'} confirmed in the Save to
+        vault window (ADR-339): SR Tools writes them into Fusion first, and the drawing takes them with the new read."""
         if self.now:
             raise ValueError(STILL)
-        self.now, self.report = 'Asking Fusion', None
+        self.now, self.report, self.words = 'Asking Fusion', None, words
         if self.lock is None:
             self._run()
             return dict(self.report)
@@ -115,7 +117,7 @@ class Rebuild(object):
         asked = self.session.fusion_design()
         try:
             folder = self._read(asked)
-            report = self._hold(lambda: self.session.rebuilt(folder, asked['drawing']))
+            report = self._hold(lambda: self.session.rebuilt(folder, asked['drawing'], self.words))
         except Closed:
             report = self._without_fusion(CLOSED % (asked['file'] or 'the design'))
         except Held:
@@ -144,7 +146,7 @@ class Rebuild(object):
     def _read(self, asked):
         """Have Fusion read the design; the folder of the read. Raises ValueError with what to do."""
         this = secrets.token_hex(8)
-        answer = self.ask('rebuild', dict(asked, id=this))
+        answer = self.ask('rebuild', dict(asked, id=this, **({'words': self.words} if self.words else {})))
         if answer.get('busy'):
             raise ValueError(BUSY)
         if not answer.get('started'):

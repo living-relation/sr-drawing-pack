@@ -88,7 +88,7 @@ The decisions below this list are in full because no test holds them yet, or bec
   ADR-132, ADR-212.
 - ADR-129: The 3D explode window edits an exploded view's steps in the drawing editor. Changed in part by ADR-136.
 - ADR-131: Hide/show and named explode states live in the editor first; every part in every view links to its BOM row. Changed in
-  part by ADR-188, ADR-340.
+  part by ADR-188, ADR-340, ADR-343.
 - ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD.
 - ADR-134: Every BOM cell is locked to the part files except MFR P/N; a model change refreshes the BOM. Changed in part by
   ADR-227.
@@ -327,7 +327,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part.
 - ADR-338: sparkCAD says which version an engineer sees; SR Tools only opens it.
 - ADR-340: What the look after release 2 found: holes on the edge of an angled face, a placed balloon after a Rebuild, text over
-  text on assemblies.
+  text on assemblies. Changed in part by ADR-343.
 
 ### Replaced or finished: kept as history
 
@@ -1048,7 +1048,52 @@ ADR-311; ADR-211 by ADR-213.
   - **Every part starts at Rev A.** A new part with an old drawing at Rev C never happens, so there is no setting for a first rev.
   - **A bought part** needs its own model in the Fusion hub, not in the vault. An SR Fastener needs neither: it is a parts-list row.
   - **Words:** "There's no such thing as slanted holes": it is the face that is angled (ADR-305). Older entries still say slanted; new text and screens don't.
-- How SR Tools does it: shop files ADR-335, copies ADR-337, the version Open from vault opens ADR-338, the confirmation at every save ADR-339 (not in yet, 2026-12-26).
+- How SR Tools does it: shop files ADR-335, copies ADR-337, the version Open from vault opens ADR-338, the confirmation at every save ADR-339.
 - Shop files: where ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-127 or ADR-151 names sliced, nested, G-code or NC files as something the vault takes, ADR-311 counts.
 - Rejected: leaving them in the notes (the repo is where rules live).
 - Reopen if: the owner changes one of them.
+
+## ADR-341: Letters of a text get no sizes (2026-12-25, look 19 in work Fusion; adds to ADR-160, ADR-301)
+- Context: on a plate with engraved text the Dimensions sheet sized the strokes of the letters (EDGE 41.746 and the like), and Checks asked for the ones it had not sized.
+- Decision:
+  - SR Drawing asks Fusion which faces a sketch text made, by an extrude or an emboss. The drawing keeps their places. Nothing is told from the shape, so a groove that looks like a letter keeps its sizes.
+  - Those faces give no edge, corner, round or depth on the Dimensions sheet, in any view, and Checks does not ask for them. The letters are drawn as before.
+  - A hole drilled inside a letter is still a hole. An engineer can still size a letter by hand.
+- Not covered: text repeated by a pattern or a mirror (Fusion gives those faces to the repeat), text turned into plain lines before the cut, letters cut through a sheet on its flat pattern, and a STEP file with no Fusion model.
+- An older drawing takes this with its next Rebuild.
+- Rejected: telling letters by their small size or many edges (a guess, ADR-301).
+- Tests: `tests/test_letters.py`.
+- Reopen if: a text on a part needs its position given on the drawing.
+
+## ADR-339: Every Save to vault starts with what is being saved, and every file says the same part number and description (2026-12-25, Daniel in words; adds to ADR-072, ADR-337)
+- Context: Daniel: "The pop-up should show not only for new parts but for ones you are revising also it's just a good confirmation so that the user is forced to double check the actual file
+  they're saving before they do it", "And it has to happen in such a way so that the model and the drawing both always have the same part number and description", "And any other required files".
+- Decision:
+  - The top of the Save to vault window shows the Fusion file's name, the part number, the description, the revision, and "New part" or "Revision of ...". No second window.
+  - The description can be changed there, and so can the number of a part nothing is saved under yet. Another number must come from the vault and be free; the refusal names the part's own free one. A part
+    that is in the vault keeps its number.
+  - A change, or a file name that is not `<part number> <description>`, goes into Fusion first (file name, then the properties, because a rename wipes values written just before), is read back, and the design is
+    read again: STEP, F3D, DXF, BOM, title block, PDF and file names are all made new. Then the save goes on by itself. It is a Rebuild with words (`fusion_link.Rebuild.start`), one path.
+  - Right before anything is sent, `srdp_lifecycle/one_name.py` opens the drawing file, the parts list and the STEP and compares their own words with the record, and every file's name with the number. The first
+    difference stops the save and names the file. What was read goes into the record beside each file's fingerprint, so the vault can refuse a mismatch too.
+  - Drawing, PDF and parts list have the part number as their name in the vault, whatever the drawing is called on the PC.
+  - Nothing is saved when Fusion was changed while the window was open, is closed or busy, or did not keep a value. Fusion may then hold the new file name already; the next save writes the rest.
+  - A new description on a released part gives a new STEP and F3D too. The shape is the same, so it stays a change of words (A.01): only the part's own words inside the STEP differ. With no new words the
+    released STEP goes again, as before (ADR-191).
+  - The Drawing PDF tick is gone (it left the PDF out of the vault). Drawing and PDF always go, and an assembly's parts list too.
+- Needs the vault (step 0324) to compare the shape, not the file's bytes, before it asks for a new letter; until then a new description on a released part takes one. sparkCAD's answer counts: it is asked about the new STEP itself.
+- An assembly's save sends no part along, so the window has one row.
+- Tests: `tests/test_confirm_before_save.py`.
+- Reopen if: Fusion writes something else than the file's name as the product name of a part's STEP.
+
+## ADR-343: A balloon of an exploded view goes along with its part, and a hole past the edge of an angled face has its place (2026-12-26, look 20 in work Fusion; changes ADR-131, ADR-340)
+- Context: a part was put on top of a machine. No other part moved in the model, but every part stood elsewhere in the exploded view. The arrows followed their parts and the bubbles did not: one the
+  engineer had dragged stood 19.5 mm above its part and then 42.8. And two countersunk holes with their middle 1.0 mm past the edge of an angled face had that 1.0 mm nowhere on the drawing, with nothing in Checks.
+- Decision:
+  - In an exploded view every bubble keeps its distance from its arrow when its part goes elsewhere, by a Rebuild or by the engineer's own explode steps. ADR-131 did this only when the part itself moved in the model.
+  - One the engineer placed gets another spot only when a part or the edge of the paper is there. One the program placed also when another balloon or its line is there.
+  - A balloon in an exploded view is tied to its part only, no more to a line of the view as well: the two could be some hundredths apart.
+  - In a view square to an angled face a hole whose middle is past the low corner gives its distance like any other: `HOLE 1`, on the other side of the 0.
+- Rejected: only a line in Checks for such a place (the model gives the number, so it prints).
+- Tests: `tests/test_balloons_follow_parts.py`, `tests/test_angled_face_changes.py`.
+- Reopen if: engineers want a bubble to stay on its spot of the sheet when the exploded view changes.

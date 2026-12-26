@@ -96,13 +96,50 @@ def test_save_to_vault_from_an_opened_drawing_keeps_it_checked_out(fake, tmp_pat
     assert res['handover']['model_sha256'] == flow.ho.model_fingerprint(work['step'])     # ADR-200
 
 
-def test_open_twice_keeps_the_first_folder(fake, tmp_path):
+def test_opened_again_the_older_copy_stays_only_with_work_the_vault_does_not_have(fake, tmp_path, monkeypatch):
+    """ADR-338: no old rev stays on the PC, and no engineer's work is lost."""
+    from srdp_lifecycle import existing
+    monkeypatch.setattr(existing, 'root', lambda: str(tmp_path / 'links'))
+    _saved(fake, 'PRT-0017')
+    _saved(fake, 'PRT-0018')
+    root = str(tmp_path / 'open')
+
+    def draw(out, text):
+        with open(out['drawing'], 'w', encoding='utf-8') as f:
+            f.write(text)
+        return out
+
+    def old():
+        return [n for n in sorted(os.listdir(root)) if '.old-' in n]
+    flow.open_from_vault(fake, 'PRT-0017', root)
+    out = flow.open_from_vault(fake, 'PRT-0017', root)
+    assert not old() and os.path.isfile(out['drawing'])             # as it came down: gone
+    existing.remember('PRT-0017', '', path=draw(out, 'saved')['drawing'], vault_sha256=_sha(b'saved'))
+    out = flow.open_from_vault(fake, 'PRT-0017', root)
+    assert not old()                                                # changed, and the vault has it: gone
+    draw(out, 'my work')
+    flow.open_from_vault(fake, 'PRT-0017', root)
+    assert len(old()) == 1                                          # never saved to the vault: stays
+    os.makedirs(os.path.join(root, 'PRT-0018.old-20261201-080000'))                             # nothing to go by: stays
+    before = flow.open_from_vault(fake, 'PRT-0018', root)['work']
+    os.rename(before, before + '.old-20261202-080000')              # left by an earlier release
+    flow.open_from_vault(fake, 'PRT-0018', root)
+    assert [n[:12] for n in old()] == ['PRT-0017.old', 'PRT-0018.old'] and old()[1].endswith('-080000') and '1201' in old()[1]
+    with open(os.path.join(root, old()[0], 'PRT-0017.srdrawing'), encoding='utf-8') as f:
+        assert f.read() == 'my work'
+
+
+def test_a_copy_is_not_taken_away_when_the_new_one_does_not_come_down(fake, tmp_path, monkeypatch):
     _saved(fake, 'PRT-0017')
     root = str(tmp_path / 'open')
     flow.open_from_vault(fake, 'PRT-0017', root)
-    flow.open_from_vault(fake, 'PRT-0017', root)
-    kept = [n for n in os.listdir(root) if n.startswith('PRT-0017.old-')]
-    assert len(kept) == 1 and os.path.isfile(os.path.join(root, kept[0], 'PRT-0017.srdrawing'))
+
+    def down(_path, _dest):
+        raise vc.VaultUnavailable('no answer')
+    monkeypatch.setattr(fake, 'download', down)
+    with pytest.raises(vc.VaultUnavailable):
+        flow.open_from_vault(fake, 'PRT-0017', root)
+    assert [n for n in os.listdir(root) if n.startswith('PRT-0017.old-')]
 
 
 def test_an_item_not_checked_out_is_not_opened_and_stays_as_it_was(fake, tmp_path):
@@ -177,7 +214,6 @@ def test_the_editor_opens_from_the_vault_and_saves_back(tmp_path, monkeypatch):
     out = first.command('save_to_vault', {'wanted': ['drawing_pdf']})      # the editable file goes anyway
     assert out['vault']['uploaded']
     assert any(n.endswith('.srdrawing') for n in os.listdir(out['vault']['folder']))
-    assert 'drawing_source' not in [r for r, _l in first.vault_panel()['roles']]
 
     ses = Session(docio.open_file(result['drawing'])['document'])          # any drawing open in the editor
     ses.vault_client = FakeVault(str(tmp_path / 'fv'))

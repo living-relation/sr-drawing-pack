@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 26743be
-Updated: 2026-12-26 -- Claude Code: release 2 is out; decisions in a short list and an archive (321); the owner's vault rules (334); a copy is a new part, or the item of whoever has it checked out (337); HB's newest drawing rules (331, 332, 333, 336); a drawing follows its split (317)
+Last_Verified_SHA: 6d25908
+Updated: 2026-12-26 -- Claude Code: the owner's vault rules (334); a copy is a new part, or the item of whoever has it checked out (337); HB's newest rules (331 to 333, 336); a drawing follows its split (317); every save confirms number and description (339); exploded view balloons (343)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -12,19 +12,19 @@ Updated: 2026-12-26 -- Claude Code: release 2 is out; decisions in a short list 
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
   arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); every decision in the file up to ADR-317 but ADR-311.
-- Spec_Ref: docs/DECISIONS.md (short list and the entries in full; full texts of the list: docs/DECISIONS-ARCHIVE.md, one entry at a time); newest: ADR-336 (nothing is drawn over a table)
+- Spec_Ref: docs/DECISIONS.md (short list and the entries in full; full texts of the list: docs/DECISIONS-ARCHIVE.md, one entry at a time); newest: ADR-339 (every save confirms what is saved)
 
 ## Active Blocker
 - Status: NONE
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Release 3, one pull request after another: what is left of the owner's rules of 2026-12-25 (ADR-334): the confirmation at every save (339), duplicates (342). Then a look in work Fusion.
+- [NEXT] Release 3, one pull request after another: what is left of the owner's rules of 2026-12-25 (ADR-334): duplicates (342). Then a look in work Fusion.
 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-336 (nothing is drawn over a table; with 331, 332, 333), ADR-330 (a saved drawing keeps its words after an update), ADR-338 (sparkCAD says which version an engineer sees)
+- Latest_ADR: ADR-343 (balloons of an exploded view, a hole past an angled face's edge), ADR-339 (every save confirms number and description), ADR-341 (letters of a text get no sizes)
 - Last_Cleanup: 2026-12-26 @ 0074822 (AGENTS, rules, SPEC, BACKLOG, DECISIONS); workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use).
 - Question_Counter: Y8
