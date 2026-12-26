@@ -818,7 +818,7 @@ def write_numbers(design, numbers, known=None, anew=False):
     return problems
 
 
-def shared_by(design, comp, number, moved=False, given=None):
+def shared_by(design, comp, number, moved=False, given=None, only_ask=False):
     """Why nothing may be written to the part: another file would change too (srdp_lifecycle.own_record, ADR-322).
     moved: the part had this number inside the assembly before it got a file of its own. given(): called once the part got
     the number, although the rest has to wait."""
@@ -828,14 +828,14 @@ def shared_by(design, comp, number, moved=False, given=None):
     def had():
         return moved or any(_safe(lambda c=c: c.partNumber, '') == number for c in _in_file(design))
     top = comp.id == design.rootComponent.id
-    keeps = ('first', 'copy') if moved or (top and is_vault_number(number) and own_number(design) == number) else (
-        ('first',) if is_vault_number(number) and not is_copy(design) else ())
+    keeps = ('first', 'copy', 'split') if moved or (top and is_vault_number(number) and own_number(design) == number) else (
+        ('first',) + (('split',) if top else ()) if is_vault_number(number) and not is_copy(design) else ())
 
     def got():
         note_numbered(design, comp, number)
         if given is not None:
             given()
-    return ready(comp, design, number, keeps=keeps, had=had, given=got)
+    return ready(comp, design, number, keeps=keeps, had=had, given=got, only_ask=only_ask)
 
 
 def _forget(known, cid, shared):
@@ -861,6 +861,10 @@ def rename_file(design, new):
     old = design.rootComponent.name
     if file_name(design) == new['name'] == old:         # only the description was missing
         return []
+    from srdp_lifecycle.own_record import WAIT
+    why = '' if own_number(design) == new['number'] else shared_by(design, design.rootComponent, new['number'], only_ask=True)
+    if why and why != WAIT:         # asked before the file gets its name: else a refused part keeps the new name and its old description
+        return [(old, '"%s" was not written. %s' % (new['name'], _note_refused(design, True, new['number'], why)))]
     try:
         doc = design.parentDocument
         if doc.isSaved:
