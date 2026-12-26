@@ -282,7 +282,7 @@ def _caption(el, sheet_scale):
         head = 'SECTION %s-%s' % (letter, letter) if letter else (label or 'SECTION')
         return [head] + ([scale_line] if scale_line else [])
     if kind == 'flat':      # titled by its own marks (ADR-158)
-        return []
+        return [scale_line] if scale_line else []
     if kind == 'exploded':  # no caption unless the engineer typed a name of their own (handbuilt-cad DRAWING-RULES 44)
         own = label and label != 'EXPLODED' and not label.startswith('EXPLODED VIEW')      # ours: EXPLODED VIEW, 1 OF 3
         return ([label] if own else []) + ([scale_line] if scale_line else [])

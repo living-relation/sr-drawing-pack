@@ -72,7 +72,7 @@ def lines(doc, word):
 
 def test_holes_are_sized_and_placed_on_the_flat_pattern_only(tmp_path):
     doc, _s = drawn(tmp_path, angle(*SEVERAL))
-    assert callouts(doc) == [] and on_flat(doc) == {'⌀8.0 THRU': 1, '⌀5.0 THRU': 3}
+    assert callouts(doc) == [] and on_flat(doc) == {'⌀8 THRU': 1, '⌀5 THRU': 3}
     d = D(doc)
     for _el, _v, _p, what in partdims._all_parts(d):
         assert not what['holes'] and not what['slots']
@@ -91,7 +91,7 @@ def test_a_part_with_no_bend_has_no_second_set_of_sizes(tmp_path):
     slot = (B.box(30, 25, -5, 14, 6, 20), B.drill(30, 28, 3.0), B.drill(44, 28, 3.0))
     doc, _s = drawn(tmp_path, B.cut(B.plate([(0, 0), (80, 0), (80, 40), (0, 40)]), B.drill(12, 12, 2.5), *slot))
     assert [s['id'] for s in doc['sheets']] == ['s1', 'flat'] and callouts(doc) == []
-    assert on_flat(doc) == {'⌀5.0 THRU': 1, 'SLOT 6.0 X 20.0 OVERALL THRU': 1}
+    assert on_flat(doc) == {'⌀5 THRU': 1, 'SLOT 6 X 20 OVERALL THRU': 1}
 
 
 def test_a_slot_whose_round_ends_come_in_pieces_is_a_slot():
@@ -118,7 +118,7 @@ def test_every_bent_size_is_on_the_formed_views(tmp_path):
 
 def test_a_hole_through_two_walls_of_a_channel_is_two_holes_of_the_flat_pattern(tmp_path):
     doc, _s = drawn(tmp_path, B.cut(B.strip([30, 90, 50, 90, 30]), B.drill(12, 20, 3.0, -20, 120)))
-    assert callouts(doc) == [] and on_flat(doc) == {'⌀6.0 THRU': 2}
+    assert callouts(doc) == [] and on_flat(doc) == {'⌀6 THRU': 2}
 
 
 def test_a_tapped_and_a_countersunk_hole_in_a_flange_have_all_their_words_there(tmp_path):
@@ -127,7 +127,7 @@ def test_a_tapped_and_a_countersunk_hole_in_a_flange_have_all_their_words_there(
     tap = {'a': [X0, 12.0, 30.0], 'b': [X0 + B.T, 12.0, 30.0], 'dia': 3.3, 'major': 4.0, 'designation': 'M4x0.7', 'class': '6H', 'length': B.T}
     doc, _s = drawn(tmp_path, part, taps=[tap])
     got = on_flat(doc)
-    assert callouts(doc) == [] and got.pop('⌀3.4 THRU\n⌵ ⌀6.0 X 90°') == 1
+    assert callouts(doc) == [] and got.pop('⌀3.4 THRU\n⌵ ⌀6 X 90°') == 1
     (text, n), = got.items()
     assert n == 1 and text.startswith('⌀3.3 THRU\nM4x0.7')
 
@@ -157,7 +157,7 @@ def _older(tmp_path):
     """A drawing whose Dimensions sheet was made before the flat pattern gave the holes."""
     doc, step = bare(tmp_path, angle(*SEVERAL))
     doc = generate_sheet.place_part_dimensions(doc, step)
-    assert callouts(doc) == ['2X ⌀5.0 THRU', '⌀5.0 THRU', '⌀8.0 THRU']
+    assert callouts(doc) == ['2X ⌀5 THRU', '⌀5 THRU', '⌀8 THRU']
     return doc, step
 
 
@@ -168,12 +168,12 @@ def test_an_older_drawings_callouts_move_to_the_flat_pattern_with_their_words(tm
     doc = generate_sheet.place_sheet_metal(doc, _facts(), step)
     assert callouts(doc) == []
     got = on_flat(doc)
-    assert got.pop('⌀5.0 THRU') == 3
+    assert got.pop('⌀5 THRU') == 3
     (text, n), = got.items()
     assert n == 1 and '+0.1' in text and text.endswith('REAM')
 
 
-@pytest.mark.parametrize('segs, back', (([60, 90, 40], ['⌀8.0 THRU']), ([60, 90, 30, 90, 20], [])))
+@pytest.mark.parametrize('segs, back', (([60, 90, 40], ['⌀8 THRU']), ([60, 90, 30, 90, 20], [])))
 def test_the_holes_are_not_lost_when_the_flat_pattern_goes(tmp_path, segs, back):
     """The next model cannot be laid flat. The formed views give the hole again, or Checks asks for it when the Dimensions sheet the drawing
     already has shows it in no view."""

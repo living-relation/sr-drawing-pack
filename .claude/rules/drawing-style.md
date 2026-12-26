@@ -62,7 +62,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Centre marks on every visible hole and on arcs of 150 deg or more.
 - Third-angle projection by default: top above front, right to the right, aligned. First angle is a per-drawing
   option (ADR-062, B9a): top below front, right view to the left; the title block names it and draws its symbol.
-- One sheet scale, set by the template: the largest standard scale that fits with room for dimensions (ADR-035).
+- One sheet scale, set by the template: the largest standard scale that fits with room for dimensions (ADR-035). The SCALE box of every sheet prints the ratio that sheet is drawn at, never words;
+  on a sheet whose views all have a scale of their own it is the first view's, and the others print theirs (ADR-332).
 - Labels (ADR-026): default views (front, top, right, left, back, bottom, trimetric, isometric) get no label and no
   scale. A view at another scale, or one the user labels, gets a subtitle. Detail views: letter and scale
   (`DETAIL B  SCALE 3:1`). Section views: cutting line with arrows and letters, label `SECTION A-A`, plus scale if
@@ -87,10 +88,10 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and every other
   making size go on the made part's own drawing (ADR-086).
 - Block tolerance (ADR-218, handbuilt-cad DRAWING-RULES 58): one simple block on every drawing: `.X`, `.XX`, `.XXX` rows (metric
-  `X`, `X.X`, `X.XX`), each value with its row's decimals, angles ±1°, the ASME line. Every value is read from the ISO 2768 or ISO 13920
-  table of the way the part is made and is locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
+  `X`, `X.X`, `X.XX`), each value with its row's decimals, angles ±1°, the ASME line. Machined metal, assemblies and a part with no process named start with the numbers CAD programs
+  ship (`.XXX` ±.005, `X.XX` ±0.13, ADR-333); every other value is read from the ISO 2768 or ISO 13920 table of the way the part is made. All are locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
   tolerance. Any size shows more decimals when the engineer asks, never fewer than the model's (ADR-326, replaces ADR-038 here).
-- A size prints the decimals the engineer typed in Fusion, else those of the model's exact number, else 1 in mm and 2 in inches, never fewer, zeros kept, sheet metal too (ADR-295). Two features of
+- A size prints the decimals the engineer typed in Fusion, else those of the model's exact number with no zero added (10, .5), else 1 in mm and 2 in inches, sheet metal too (ADR-295, ADR-331). Two features of
   one size typed two ways each print their own. An angle prints up to 2 decimals when that is exact, else the nearest whole degree; a bend radius that is not exact 3 places in inches, 2 in mm. SR Drawing adds
   no decimals and no tolerance of its own; the engineer can add zeros to any one size, never take one away or change a digit, and an agent only when
   asked (ADR-326). Only a bend's allowance and deduction, worked out here, get one more. On an inch weldment a weld size, a root gap and a stock size keep 3.
@@ -113,7 +114,7 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Drafting practice (ADR-263, DRAWING-RULES 109; `sheet2d/draftcheck.py`): Checks lists text on the part, a longer size inside a
   shorter one, a size given twice, a size on the far side or across the part, plain sizes beside ordinates, a slot with no place,
   a leader that ends on nothing or on another size, text on an angle's text, a snap feature with no detail. It only tells. On an assembly it lists only text over text and a line through a text.
-- Metric sizes never print as a bare whole number: `50.0`, not `50` (ADR-158).
+- A whole number prints whole: `50`, not `50.0`, unless the engineer typed or added the zero (ADR-331, replaces that line of ADR-158).
 - Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-218), and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Its holes, slots and cutouts are sized and placed on that sheet only; the formed views give every size bending makes
   (`sheet2d/formedpart.py`, DRAWING-RULES 80, 81, ADR-304), an angled flange only what the overall sizes and its angle leave open (ADR-320). A bend radius prints once, in the note (ADR-327); bends that differ have theirs in the bend table, and leaders keep off bend lines (ADR-329). A slot is one callout and its centre, a rectangle its four sides and one radius,

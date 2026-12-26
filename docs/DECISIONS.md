@@ -122,7 +122,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-155: Sheets 2 and on carry one thin strip; metric drawings print the ISO 2768 rows. Changed in part by ADR-218, ADR-258.
 - ADR-156: SR Export writes a BOM file only for assemblies.
 - ADR-158: Sheet metal drawings follow the handbuilt-cad template. Changed in part by ADR-218, ADR-266, ADR-268, ADR-269, ADR-271,
-  ADR-273, ADR-281, ADR-282, ADR-295, ADR-304, ADR-308, ADR-313, ADR-319, ADR-324.
+  ADR-273, ADR-281, ADR-282, ADR-295, ADR-304, ADR-308, ADR-313, ADR-319, ADR-324, ADR-331.
 - ADR-159: SR Tools updates itself when Fusion closes, the same on every PC. Changed in part by ADR-223.
 - ADR-160: Part drawings get a Dimensions sheet with named ordinates. Changed in part by ADR-221, ADR-285, ADR-295, ADR-304,
   ADR-324.
@@ -172,12 +172,12 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-203: SR Tools guards a vault model that is not checked out; Save As always works; what is stopped is in ADR-219. Changed in
   part by ADR-219, ADR-337.
 - ADR-204: The Spark logo is locked on Spark's own drawings.
-- ADR-205: A big assembly gets as many exploded views as it takes for a balloon on every item.
+- ADR-205: A big assembly gets as many exploded views as it takes for a balloon on every item. Changed in part by ADR-332.
 - ADR-206: A dimension goes where its feature can clearly be seen. Changed in part by ADR-302.
 - ADR-207: A design keeps the part numbers it was given, saved or not.
 - ADR-208: A tolerance block for every process. Changed in part by ADR-218.
 - ADR-209: A parent view drives its children; each sheet has its own scale; the title block has a DATE box. Changed in part by
-  ADR-289, ADR-306.
+  ADR-289, ADR-306, ADR-332.
 - ADR-210: A part number Fusion shares between files never changes a vault part's own number.
 - ADR-212: The PC remembers the sparkCAD sign-in, so the password is typed once.
 - ADR-213: Save to vault takes only a file built the vault's way; the preferences are put back silently.
@@ -194,7 +194,7 @@ The decisions below this list are in full because no test holds them yet, or bec
   ADR-229, ADR-279, ADR-281, ADR-282, ADR-295, ADR-301, ADR-314.
 - ADR-222: handbuilt-cad 0104 to 0108 and the next editor items: tolerance block values from ISO tables, no caption under an
   exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again
-  after a sheet size change. Changed in part by ADR-228.
+  after a sheet size change. Changed in part by ADR-228, ADR-333.
 - ADR-223: An SR Tools update no longer waits half a day for a drawing editor nobody is looking at.
 - ADR-224: A material changed on sparkCAD's Data Card is set in the Fusion part. Changed in part by ADR-260.
 - ADR-225: One setup file for an engineer's PC instead of 14 typed steps.
@@ -260,19 +260,20 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-279: Inch weldments print two decimals, weld sizes and stock sizes three.
 - ADR-280: Counterbores and countersinks name the face they are cut from, and none is left out. Changed in part by ADR-285.
 - ADR-281: Metric drawings print every size with its zeros, one decimal at least; a size with its own tolerance gets the decimals
-  that needs. Changed in part by ADR-282, ADR-295.
+  that needs. Changed in part by ADR-282, ADR-295, ADR-331.
 - ADR-282: Sheet metal prints 2 decimals in inches and 1 in mm, rounded once from the model's own value, a half going up. Changed
-  in part by ADR-295.
+  in part by ADR-295, ADR-331.
 - ADR-283: Views move off a cut list that is taller than the BOM.
 - ADR-285: A hole in an angled face is read like any other and never left out; what no view can size is a line in Checks. Changed
   in part by ADR-302, ADR-304, ADR-305.
 - ADR-288: THRU only on a hole that goes through.
-- ADR-289: Nothing on the title block goes to the vault; the sign-off boxes hold initials only. Changed in part by ADR-306.
+- ADR-289: Nothing on the title block goes to the vault; the sign-off boxes hold initials only. Changed in part by ADR-306,
+  ADR-336.
 - ADR-290: Update views leaves no second callout and no lost centre mark.
 - ADR-291: Bought parts are read as they come: a file named by its maker's number, stand-ins, and parts of many pieces.
-- ADR-292: A big assembly's first sheet stays readable, and a part goes by its number.
+- ADR-292: A big assembly's first sheet stays readable, and a part goes by its number. Changed in part by ADR-336.
 - ADR-293: The BOM's CSV holds text in every column but ITEM and QTY.
-- ADR-295: A size prints as it was modeled, with the decimals typed in Fusion. Changed in part by ADR-326.
+- ADR-295: A size prints as it was modeled, with the decimals typed in Fusion. Changed in part by ADR-326, ADR-331.
 - ADR-296: File name, part number and description are three separate properties; a blank Description stops Save to vault.
 - ADR-297: The part number tells a drawing's BOM rows apart; the name counts only where a part has no number. Changed in part by
   ADR-296.
@@ -313,12 +314,16 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-324: Every location line runs to its feature; a rectangle cut-out is its four sides and one radius.
 - ADR-325: A part number this vault never gave out counts as none; every vault needs step 0312 before the add-in is used with it.
   Changed in part by ADR-337.
-- ADR-326: The engineer can add zeros to any one size, and only zeros.
+- ADR-326: The engineer can add zeros to any one size, and only zeros. Changed in part by ADR-331.
 - ADR-327: A bend's inside radius prints once, in the note.
 - ADR-328: A view square to an angled face stays whole and readable after a change. Changed in part by ADR-340.
 - ADR-329: On the flat pattern, leaders keep off bend lines and each bend has its own radius.
 - ADR-330: A saved drawing keeps its words when SR Tools is updated.
+- ADR-331: A size prints with the decimals the model shows, and no zero is added.
+- ADR-332: The SCALE box prints the scale of its sheet, never words.
+- ADR-333: The tolerance block starts with CAD program numbers on machined metal and assemblies.
 - ADR-335: How a part is made sets its shop files for good; there is no 3MF and no "Not needed".
+- ADR-336: Nothing is drawn over a table.
 - ADR-337: A part number that is in the vault makes a drawing only for whoever has it checked out; a copy is a new part.
 - ADR-338: sparkCAD says which version an engineer sees; SR Tools only opens it.
 - ADR-340: What the look after release 2 found: holes on the edge of an angled face, a placed balloon after a Rebuild, text over

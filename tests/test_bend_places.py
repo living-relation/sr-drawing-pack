@@ -19,7 +19,7 @@ def blank(poly, bends, cuts=()):
 
 
 def test_a_size_that_depends_on_a_bend_prints_the_normal_decimals():
-    assert [num(2.125, u) for u in (UNITS, worked(UNITS))] == ['2.125', '2.1'] and [num(50, u) for u in (UNITS, worked(UNITS))] == ['50.0', '50.0']
+    assert [num(2.125, u) for u in (UNITS, worked(UNITS))] == ['2.125', '2.1'] and [num(50, u) for u in (UNITS, worked(UNITS))] == ['50', '50.0']
     inch = shown_units({'units': 'in', 'typed_sizes': [[25.4 * 2.1375, 'in', 4, '']]})
     assert [num(25.4 * 2.1375, u) for u in (inch, worked(inch))] == ['2.1375', '2.14']
     assert worked('mm') == 'mm'                                                 # a drawing from before typed decimals keeps its numbers

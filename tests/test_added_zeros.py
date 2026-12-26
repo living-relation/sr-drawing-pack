@@ -21,9 +21,9 @@ def _ask(ses, size, n, **more):
 
 
 @pytest.mark.parametrize('units, value, asked, want', [
-    (MM, 20.0, 2, '20.00'), (MM, 20.0, 0, '20.0'), (MM, 2.15, 1, '2.15'), (MM, 2.15, 3, '2.150'), (MM, 6.0, 3, '6.000'),
+    (MM, 20.0, 2, '20.00'), (MM, 20.0, 0, '20'), (MM, 2.15, 1, '2.15'), (MM, 2.15, 3, '2.150'), (MM, 6.0, 3, '6.000'),
     (MM, 143.04698, None, '143.0'), (MM, 143.04698, 2, '143.05'), (MM, 143.04698, 3, '143.047'),       # its own next decimal, never a false zero
-    (INCH, 12.7, 3, '.500'), (INCH, 4.7625, 2, '.1875'), (INCH, 25.4, 1, '1.00')])
+    (INCH, 12.7, 3, '.500'), (INCH, 4.7625, 2, '.1875'), (INCH, 25.4, 1, '1.0'), (MM, 20.0, None, '20'), (INCH, 25.4, None, '1')])
 def test_decimals_only_add(units, value, asked, want):
     assert num(value, units, asked) == want
 
@@ -34,17 +34,15 @@ def test_a_place_across_a_bend_and_an_angle_take_them_too():
 
 
 @pytest.mark.parametrize('name, part, plain, want', [
-    ('|slot|', 'length', 'SLOT 6.0 X 18.0', 'SLOT 6.0 X 18.00'), ('|boss|', 'size', '⌀18.0', '⌀18.00'), ('x:d_top|16', 'size', '16.0', '16.00'),
-    ('size:d_top', 'size', '⌀4.0 THRU', '⌀4.00 THRU'), ('pd_top|u|45', 'size', 'EDGE 45.0', 'EDGE 45.00')])
+    ('|slot|', 'length', 'SLOT 6 X 18', 'SLOT 6 X 18.00'), ('|boss|', 'size', '⌀18', '⌀18.00'), ('x:d_top|16', 'size', '16', '16.00'),
+    ('size:d_top', 'size', '⌀4 THRU', '⌀4.00 THRU'), ('pd_top|u|45', 'size', 'EDGE 45', 'EDGE 45.00')])
 def test_a_size_the_dimensions_sheet_writes_takes_zeros(name, part, plain, want):
     ses = _open(_plate(), 'dims')
     size = _size(ses, name)
     assert size['text'] == plain
     assert _ask(ses, size, 2, part=part) == want == _size(ses, name)['text']
     assert next(p for p in _size(ses, name)['parts'] if p['id'] == part)['decimals'] == 2
-    with pytest.raises(ValueError, match="the model's size is .*never taken away"):
-        _ask(ses, size, 0, part=part)
-    assert _size(ses, name)['text'] == want                                 # a refused one changes nothing
+    assert _ask(ses, size, 0, part=part) == plain                           # the added ones go again
     assert _ask(ses, size, None, part=part) == plain
     assert not any('own' in e for s in ses.doc['sheets'] for e in s['elements'])
 
@@ -97,10 +95,10 @@ def test_placed_dimensions_and_every_number_of_a_hole_callout_take_zeros():
         return P._go(doc, 'set_dimension_units', id=ident, decimals=n, **more)[1]['text']
     assert [ask('len', 2), ask('dia', 2), ask('ang', 1)] == ['80.00', '⌀6.00', '166.0°']
     assert ask('hole', 2) == '⌀10.00 THRU\n⌵ ⌀12.4 X 90°'
-    assert ask('hole', 2, part='csk') == '⌀10.0 THRU\n⌵ ⌀12.40 X 90°' and ask('hole', 1, part='csk_angle') == '⌀10.0 THRU\n⌵ ⌀12.4 X 90.0°'
-    for ident, more, says in (('len', {}, '80.0'), ('hole', {'part': 'csk'}, '⌀12.4')):
-        with pytest.raises(ValueError, match="the model's size is .*" + says):
-            ask(ident, 0, **more)
+    assert ask('hole', 2, part='csk') == '⌀10 THRU\n⌵ ⌀12.40 X 90°' and ask('hole', 1, part='csk_angle') == '⌀10 THRU\n⌵ ⌀12.4 X 90.0°'
+    assert ask('len', 0) == '80'                                            # none added, as the model has it (ADR-331)
+    with pytest.raises(ValueError, match="the model's size is .*⌀12.4"):
+        ask('hole', 0, part='csk')
     with pytest.raises(ValueError, match='0 to 5'):
         ask('len', 6)
 
@@ -130,8 +128,7 @@ def test_an_overall_size_keeps_its_zeros_when_the_part_grows(disc, tmp_path):
         return dimension_text(d, *find_element(d, 'ad-w'))
     out = execute(disc, 'set_dimension_units', {'id': 'ad-w', 'decimals': 2})
     assert out['result']['text'] == '40.00'
-    with pytest.raises(ValueError, match="the model's size is 40.0"):
-        execute(disc, 'set_dimension_units', {'id': 'ad-w', 'decimals': 0})
+    assert execute(disc, 'set_dimension_units', {'id': 'ad-w', 'decimals': 0})['result']['text'] == '40'
     doc, _got = _update(out['document'], _disc(str(tmp_path / 'b.step'), 25.0))
     assert text(doc) == '50.00'
     typed = execute(doc, 'place_dimension', {'id': 'ad-w', 'value': '49.5'})['document']
@@ -140,7 +137,7 @@ def test_an_overall_size_keeps_its_zeros_when_the_part_grows(disc, tmp_path):
 
 def test_an_overall_size_is_the_models_own_number():
     from sheet2d.autodims import overall_text
-    assert [overall_text(None, 'h', (0.0, w), MM, 2) for w in (2.125, 143.04698, 40.0)] == ['2.125', '143.0', '40.0']
+    assert [overall_text(None, 'h', (0.0, w), MM, 2) for w in (2.125, 143.04698, 40.0)] == ['2.125', '143.0', '40']
 
 
 def test_typed_two_ways_is_settled_by_the_engineers_own_decimals():

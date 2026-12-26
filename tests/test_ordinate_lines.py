@@ -98,7 +98,7 @@ def test_a_rectangle_gets_an_ordinate_to_each_side_and_one_radius(tmp_path):
     corners = [B.drill(x, y, 3, -5, 20) for x in (43, 57) for y in (33, 47)]
     doc, st = flat(tmp_path, B.box(43, 30, -5, 14, 20, 20), B.box(40, 33, -5, 20, 14, 20), *corners)
     text = _flat_sheet(doc)
-    assert '4X R3.0' in text and 'CUTOUT' not in text.split('NOTES:')[0] and all(t in text for t in ('40.0', '60.0', '30.0', '50.0')) and 'CENTERS' not in text
+    assert '4X R3' in text and 'CUTOUT' not in text.split('NOTES:')[0] and all(t in text for t in ('40', '60', '30', '50')) and 'CENTERS' not in text
     assert FS._marks_of(st) == []
 
 
@@ -107,14 +107,14 @@ def test_a_tolerance_stays_with_its_size_when_the_number_changes_sides(tmp_path)
     item = next(e for e in doc['sheets'][-1]['elements'] if e.get('part') == 'marks')
     item['own'] = [{'k': 'left', 'p': [60.0], 'tol': {'kind': 'pm', 'value': .2}}]
     assert next(r for r in FS.ordinate_rows(st, 1.0)[1] if abs(r['v'] - 60) < .1)['far']
-    assert '60.0 ±0.2' in _flat_sheet(doc)
+    assert '60 ±0.2' in _flat_sheet(doc)
 
 
 def test_a_notch_is_sized_once(tmp_path):
     """Rule 84: the ordinates place its sides and its bottom; no width or depth is given again."""
     doc, st = flat(tmp_path, B.box(100, 80, -5, 20, 40, 20))
     texts = [it[3] for it in render_sheets(D(doc))[-1].items if it[0] == 'tx']
-    assert [texts.count(t) for t in ('100.0', '120.0', '80.0')] == [2, 1, 1] and not any(t in ('20.0', 'R') for t in texts)     # 100.0 is the blank's height too
+    assert [texts.count(t) for t in ('100', '120', '80')] == [2, 1, 1] and not any(t in ('20', 'R') for t in texts)     # 100.0 is the blank's height too
     row = next(r for r in FS.ordinate_rows(st, 1.0)[0] if abs(r['v'] - 100) < .1)
     assert row['far'] and row['q'] == pytest.approx(80)                         # to the notch, not to the edge under it
 

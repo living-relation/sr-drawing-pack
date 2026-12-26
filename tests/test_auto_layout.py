@@ -86,7 +86,7 @@ def test_part_gets_full_overall_dims_assembly_gets_reference_only():
     assert [a['id'] for a in part] == ['ad-w', 'ad-h', 'ad-d']
     assert all('tol' not in a for a in part)
     assert all(a['tol'] == {'kind': 'ref'} for a in asm)
-    assert part[0]['value'] == '120.0' and part[0]['offset'] < 0       # width below the front view
+    assert part[0]['value'] == '120' and part[0]['offset'] < 0       # width below the front view
     assert part[1]['orient'] == 'v' and part[1]['offset'] > 0          # height left of it
 
 
