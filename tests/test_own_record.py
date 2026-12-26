@@ -217,6 +217,8 @@ def test_a_number_that_is_in_the_same_file_already_or_moved_with_its_part_is_no_
     cloud.file('G', 'MOTOR', 'SGM-2', 'MOTOR')
     comp = one.rootComponent
     assert own.ready(comp, one, 'SGM-2') and own.ready(comp, one, 'SGM-2', had=lambda: True) == ''
+    # work Fusion 2026-12-25: 55 new numbers in one file took 27 minutes, because each one first read the numbers of all 62 parts
+    assert own.ready(comp, one, 'SGM-3', had=lambda: pytest.fail('a free number needs no look at the other parts')) == ''
     assert lf.shared_by(one, comp, 'SGM-2') and lf.shared_by(one, comp, 'SGM-2', moved=True) == ''
 
 

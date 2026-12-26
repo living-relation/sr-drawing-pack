@@ -1605,7 +1605,7 @@ function list() {
 // ---- drawing checks and Save to vault (only for a drawing SR Drawing made from Fusion) ----
 function vaultPanel() {
   var v = scene.vault;
-  $('vault').hidden = !v;
+  $('vault').hidden = !v || !!scene.view_only;       // opened without a check-out: no save to the vault (ADR-338)
   var flags = ((v && v.flags) || []).concat(scene.model_checks || []);
   var spots = scene.sheet_checks || [];
   $('checks-box').hidden = !flags.length && !spots.length;
@@ -1693,20 +1693,15 @@ function browse(what, picked) {
   });
 }
 
-// The one file a machine reads, made by Fusion with the STEP (ADR-311). Nobody attaches one.
+// The cut file, made by Fusion with the STEP. How the part is made decides if there is one (ADR-311, ADR-335).
 function vaultShop() {
   var s = scene.vault.shop_files;
   $('vault-shop').hidden = !s;
   if (!s) return;
-  $('vault-shop-choices').innerHTML = s.choices.map(function (c) {
-    return '<label><input type="radio" name="shop-files" value="' + esc(c[0]) + '"' + (c[0] === s.answer ? ' checked' : '') +
-      '> ' + esc(c[1]) + '</label>';
-  }).join('');
-  $('vault-shop-bad').textContent = s.problem || s.skipped;
-  $('vault-shop-note').textContent = s.problem || s.skipped ? '' :
-    s.kept ? 'The model is the one in the vault, so its shop file there stays.' :
-    s.file ? s.label.replace(/ \(.*/, '') + ' ' + s.file + ', from ' + s.from + '.' :
-    s.choices.length ? '' : 'None: this part is made from the STEP.';
+  $('vault-shop-bad').textContent = s.problem;
+  $('vault-shop-note').textContent = s.problem ? '' :
+    s.kept ? 'The model is the one in the vault, so its cut file there stays.' :
+    s.file ? 'Cut file ' + s.file + ', from ' + s.from + '.' : 'None: this part is made from the STEP.';
 }
 
 // Parts that count as bought only because of their number: a part Spark makes can hide among them (ADR-202).
@@ -1719,13 +1714,11 @@ function vaultBought() {
   }).join('');
 }
 
-$('vault-shop-choices').addEventListener('change', function (e) { run('set_shop_files', {answer: e.target.value}, vaultShop); });
-
 // How the part is made is a note on the drawing: its steps are ticked, or it is typed freely. Shown on the Sheet tab and in Save to vault.
 function processRows() {
   var p = scene.process;
   $('vault-material').textContent = scene.vault ? scene.vault.material_warning : '';
-  if (scene.vault) vaultShop();        // the note decides which file
+  if (scene.vault) vaultShop();        // the note decides if there is one
   Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function (row) {
     row.hidden = !p;
     if (!p) return;
@@ -1833,7 +1826,7 @@ function openVault() {
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
       v.fix_in_fusion ? 'Fix it in Fusion, save the design, then click Rebuild.' : '') + '\n' + v.blocked.slice(0, 5).join('\n') +
       (v.blocked.length > 5 ? '\nThe rest is in the Checks tab' : '') : '', true);
-    vaultBusy(false, !!scene.view_only);
+    vaultBusy(false, !!v.checkout.text);       // not checked out: the window says so and offers no save
     vaultOpen(v.checkout.url);
     if (!$('vault-dialog').open) $('vault-dialog').showModal();
   });
@@ -2013,7 +2006,6 @@ function smAsk() {
 var vaultNext = false;
 
 function smAskOrSave() {
-  if (scene.view_only) { vaultNext = false; openVault(); return; }      // it cannot be saved: nothing to ask
   var open = scene.sheet_metal && scene.sheet_metal.open;
   if (scene.process && scene.process.ask) { procAsk(); return; }
   if (open && open !== 'mode') { smAsk(); return; }
@@ -2130,18 +2122,16 @@ function ovBare() {              // to look at, an item with no drawing opens as
 
 // What the picked part can open as, said before it is opened.
 function ovShow(none) {
-  var i = ovPicked(), look = !!i && !i.mine, bare = ovBare();
+  var i = ovPicked(), bare = ovBare();
   if (bare && !ov.wanted) ov.wanted = ovRadio('ov-what');      // only the model can open; the next part gets the choice back
   if (bare || ov.wanted) document.querySelector('input[name="ov-what"][value="' + (bare ? 'model' : ov.wanted) + '"]').checked = true;
   if (!bare) ov.wanted = '';
-  $('open-vault-which').classList.toggle('none', !(look && i.both));
-  $('open-vault-rev').textContent = i && i.rev ? 'Rev ' + i.rev + ', released' : 'Released';
-  document.querySelector('input[name="ov-which"][value="released"]').checked = true;
   $('open-vault-go').disabled = !i;
   ovSay(!i ? none || '' : i.mine ? 'Checked out to you: opens so you can change it.' + (i.drawing ? '' : ' It has no drawing yet.') :
-    'Opens view only' + (i.held_by ? ', ' + i.held_by + ' has it checked out' : '') + '. To change it, ' +
-    (i.held_by ? 'wait until it is checked in, check it out in sparkCAD' : i.both || !i.rev ? 'check it out in sparkCAD first' :
-      'start a change in sparkCAD first, or check it out if one is open') + ', then open it here.' +
+    'Opens view only: ' + (i.change ? 'it is under change' : (i.rev ? 'Rev ' + i.rev + ', ' : '') + 'released') + '. ' +
+    (i.held_by ? i.held_by + ' has it checked out. ' : '') + 'To change it, ' +
+    (i.held_by ? 'wait until it is checked in, check it out in sparkCAD' : i.change ? 'check it out in sparkCAD first' :
+      'start a change in sparkCAD first') + ', then open it here.' +
     (bare ? ' It has no drawing yet.' : ''));
 }
 
@@ -2158,7 +2148,7 @@ function openFromVault() {
   if (!i || $('open-vault-go').disabled || (what !== 'model' && !leaveUnsaved())) return;
   ovSay('Opening ' + i.number + '\u2026');
   ovBusy(true);
-  run('open_from_vault', {part_number: i.number, what: what, which: !i.mine && i.both ? ovRadio('ov-which') : ''}, function (r) {
+  run('open_from_vault', {part_number: i.number, what: what}, function (r) {
     var v = r.vault;
     say(esc(v.message));
     if (mine !== ov.ask) return;

@@ -1544,6 +1544,8 @@ def warnings(doc, faces=True):
         out.append('%d %s in an angled face %s no callout, because no view on the drawing looks square at %s: add a section along %s, or a note with the size'
                    % ((angled, 'hole', 'has', 'that face', 'it') if angled == 1 else (angled, 'holes', 'have', 'their faces', 'them')))
     out += ['VIEW %s: its viewing arrow has no clear place near the face. Give the sheet a smaller scale, or move what stands there' % c for c in auxview.unclear(doc)]
+    out += [{'angle': 'VIEW %s: the angle of its face is nowhere on the drawing. Dimension it in the view with arrow %s',
+             'places': 'VIEW %s: nothing says where its holes are. Dimension them in VIEW %s'}[what] % (c, c) for c, what in auxview.unsized(doc)]
     out += ['SECTION %s-%s gives the size of a hole no view shows, not its place: dimension it there and in the view it is cut from' % (c, c) for c in cutview.unplaced(doc)]
     out += unread_steps(doc)
     ords, units = ordinates(parts), shown_units(doc.properties)

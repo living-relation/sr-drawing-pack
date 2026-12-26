@@ -374,22 +374,29 @@ def _crossing(a, b, p, q):
 
 
 def _face_of(h, end, flats):
-    """The outline (`_angled_faces`) of the flat face this end of a hole goes square into, or None."""
+    """The outline (`_angled_faces`) of the flat face this end of a hole goes square into, or None. The middle of a mouth that goes through
+    the face's edge can be on that edge or past it."""
     sign = 1.0 if end == 'hi' else -1.0
     d = tuple(sign * c for c in h['d'])
+    rim = h['rims'][end == 'hi']
+    c, near = tuple(h['base'][q] + h[end] * h['d'][q] for q in range(3)), (math.sqrt(_dot(rim['x'], rim['x'])), None)
     for n, at, pts in flats:
         if _dot(n, d) < 1 - 1e-6 or abs(at - sign * h[end]) > 0.02:
             continue
         k = max(range(3), key=lambda i: abs(n[i]))
         i, j = [q for q in range(3) if q != k]
-        x, y = (h['base'][q] + h[end] * h['d'][q] for q in (i, j))
+        x, y = c[i], c[j]
         within = False
         for a, b in zip(pts, pts[1:] + pts[:1]):
             if (a[j] > y) != (b[j] > y) and x < a[i] + (y - a[j]) * (b[i] - a[i]) / (b[j] - a[j]):
                 within = not within
         if within:
             return pts
-    return None
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            u, w = ([q - p for p, q in zip(a, to)] for to in (b, c))
+            k = max(0.0, min(1.0, _dot(w, u) / (_dot(u, u) or 1.0)))
+            near = min(near, (math.dist(c, [p + k * q for p, q in zip(a, u)]) + 1e-3, pts), key=lambda row: row[0])
+    return near[1]
 
 
 def _circle_at(h, t):
