@@ -234,7 +234,16 @@
   "327": {"tests": ["test_bend_radius_once.py"]},
   "328": {"tests": ["test_angled_face_changes.py"]},
   "329": {"tests": ["test_bend_radius_once.py", "test_flat_leaders.py"]},
-  "321": {"tests": ["test_decision_list.py"], "rule": "This file is the short list plus the entries in full below; a new entry goes at the end in full, and `python tools/decisions/decisions.py move` writes the list again"}
+  "321": {"tests": ["test_decision_list.py"], "rule": "This file is the short list plus the entries in full below; a new entry goes at the end in full, and `python tools/decisions/decisions.py move` writes the list again"},
+  "330": {"tests": ["test_rebuild.py", "test_saved_words.py"]},
+  "331": {"tests": ["test_added_zeros.py", "test_part_dimensions.py", "test_plain_sizes.py", "test_typed_sizes.py"]},
+  "332": {"tests": ["test_first_explode.py", "test_sheet_scale.py", "test_view_labels_tolerances.py"]},
+  "333": {"tests": ["test_cut_only_block.py", "test_details_tables_tiers.py", "test_process_blocks.py"]},
+  "336": {"tests": ["test_sheet_checks.py"]},
+  "335": {"tests": ["test_lifecycle_package.py", "test_shop_files.py"]},
+  "337": {"tests": ["test_copy_becomes_new_part.py", "test_rebuild_fusion.py", "test_vault_lock.py"]},
+  "338": {"tests": ["test_same_model_keeps_letter.py", "test_vault_client.py", "test_view_only.py"]},
+  "340": {"tests": ["test_angled_face_changes.py", "test_balloons_follow_parts.py", "test_drafting_practice.py"]}
  },
  "replaced": {
   "1": [24],

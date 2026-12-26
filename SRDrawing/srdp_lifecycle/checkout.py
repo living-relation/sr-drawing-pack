@@ -36,11 +36,11 @@ def look_status(why):
 
 
 def copy_status(number, mine):
-    """The line while a copy of a vault model is in front (ADR-337)."""
+    """The line in the status bar and the strip while a copy of a vault model is in front (ADR-337)."""
     if mine:
         return 'This is a copy of %s, which you have checked out: SR Drawing makes it %s. For a new part, type another part ' \
                'number in its properties first.' % (number, number)
-    return 'This is a copy of %s: free to edit. SR Drawing makes a new part of it.' % number
+    return 'This is a copy of %s: free to edit and save. SR Drawing makes a new part of it.' % number
 
 
 def no_drawing(number, why, can_open):
