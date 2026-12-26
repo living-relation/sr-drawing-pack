@@ -5624,6 +5624,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - "This file takes its place" is noted with the file it was said about, and that file goes along with the save. That Yes is good for
     one save. As long as the vault has another file than the open one, every SR Drawing click asks again: after a roll back it is an older file.
   - The first save of a design can still be on its way to Fusion's cloud: SR Drawing waits up to 45 s for its id, and Save to vault stops without it.
+  - Update 2026-12-25 (seen in work Fusion): a save before the first click had noted the old number in the design, and the approved new name did not
+    replace that note, so the second click wanted the old number back. The new number now replaces the note in both ways of writing it. A design that
+    still has such a note goes by the real number Fusion shows, when no other file shares it. A real number in the note still wins (ADR-210).
 - Needs vault step 0312: on a vault without it every click on a numbered design takes no number. The test server has it since 2026-12-25; the live one gets it before the add-in is used there.
 - Rejected: taking every number that was not saved yet as free, because a colleague may have just been given it.
 - Tests: `tests/test_number_from_another_vault.py`, `tests/test_vault_lock.py`.

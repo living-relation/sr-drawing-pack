@@ -1,4 +1,6 @@
 """ADR-325: a number this vault never gave out counts as none, and only a clear answer from the vault says so."""
+import types
+
 import pytest
 
 import drawing_job
@@ -7,6 +9,7 @@ from fake_vault import FakeVault
 from srdp_lifecycle import existing, flow, vault_client as vc
 from test_drawing_job import Side
 from test_rename_in_fusion import _Comp, _Design, _Items
+from test_shared_part_numbers import Group, design as one_part
 from test_vault_lock import Design, make
 
 OLD = 'PRT-0033'
@@ -103,6 +106,102 @@ def test_the_designs_own_note_takes_the_new_number(monkeypatch):
     design = Design(OLD + ' LID', 'urn:lid', OLD, vault_file='urn:lid', vault_number=OLD, vault_file_ok='urn:old')
     assert lf.write_numbers(design, {'root': 'PRT-0001'}) == []
     assert lf.file_note(design) == {'file': 'urn:lid', 'number': 'PRT-0001', 'ok': False, 'replaces': ''}
+
+
+class LidSide(Side):
+    """One saved part, written and read by the add-in's own Fusion code. The file takes its new name at once."""
+
+    def __init__(self, tmp, client, lid):
+        Side.__init__(self, tmp, client=client)
+        self.lid, self.saved_as = lid, 'urn:lid'
+
+    def records(self):
+        return lf.component_records(self.lid)
+
+    def rename_file(self, new):
+        self.lid.rootComponent.name = new['name']
+        return []
+
+    def file_renamed(self, new):
+        return True
+
+    def rename_part(self, cid, new):
+        return lf.rename_part(self.lid, cid, new)
+
+    def write_numbers(self, numbers):
+        return lf.write_numbers(self.lid, numbers)
+
+    def settle(self):
+        lf.settle(self.lid)
+
+
+def _lid(number=OLD, name=None, **note):
+    lid = one_part(name or number + ' PLATE', Group(number), 'urn:lid', **note)
+    lid.rootComponent.bRepBodies.item = lambda _i: types.SimpleNamespace(name='Body1', material=types.SimpleNamespace(name='Aluminum 6061'))
+    return lid
+
+
+def _click_lid(tmp_path, vault, lid):
+    """One click with a yes in the Rename window. Returns (what that window offered, the work record)."""
+    state, work, side, offered = drawing_job.fresh_state(), str(tmp_path / 'work'), LidSide(tmp_path, vault, lid), []
+    while state['phase'] != 'done':
+        if state['phase'] == 'approve':
+            offered += [r['number'] for r in state['rows']]
+            state = drawing_job.answered(state, {r['id']: {'description': 'PLATE'} for r in state['rows']})
+        else:
+            state = drawing_job.step(state, work, side)
+    return offered, flow.load_work(work)
+
+
+def _stands(lid):
+    return lid.rootComponent.name, lid.rootComponent.partNumber, lf.file_note(lid)['number'], lf.component_records(lid)[0]['part_number']
+
+
+def test_a_part_saved_before_the_first_click_keeps_its_new_number_at_every_later_click(tmp_path):
+    """Work Fusion, 2026-12-25: the save had noted the old number in the design, and the second click wanted it back."""
+    vault, lid = FakeVault(str(tmp_path / 'v')), _lid()
+
+    def save():
+        lock = make(lid, {})
+        lock._active = lambda: lid
+        lock._mark_before_save()
+    save()
+    assert lf.file_note(lid)['number'] == OLD
+    assert _click_lid(tmp_path, vault, lid)[0] == ['PRT-0001']
+    new = ('PRT-0001 PLATE',) + ('PRT-0001',) * 3
+    assert _stands(lid) == new
+    save()
+    offered, data = _click_lid(tmp_path, vault, lid)
+    assert offered == [] and _stands(lid) == new and not data['vault_note'] and data['number_problems'] == []
+    lid = _lid(lid.rootComponent.partNumber, lid.rootComponent.name, **lid.rootComponent.attributes.values)
+    offered, data = _click_lid(tmp_path, vault, lid)        # closed and opened again
+    assert offered == [] and _stands(lid) == new and len(vault.calls) == 1
+    assert data['records'][0]['part_number'] == 'PRT-0001' and data['number_problems'] == []
+
+
+@pytest.mark.parametrize('alone', [True, False])
+def test_a_design_left_with_the_old_note_goes_by_fusions_number_when_no_other_file_has_it(tmp_path, monkeypatch, alone):
+    from srdp_lifecycle import own_record
+    monkeypatch.setattr(own_record, 'look', lambda *_a: ('own' if alone else 'first', 'm1', '', ''))
+    vault = FakeVault(str(tmp_path / 'v'), ['PRT-0431'])
+    lid = _lid('PRT-0431', vault_file='urn:lid', vault_number=OLD)
+    offered, data = _click_lid(tmp_path, vault, lid)
+    assert not vault.calls and lid.rootComponent.partNumber == 'PRT-0431'
+    if alone:
+        assert offered == [] and _stands(lid)[2:] == ('PRT-0431',) * 2 and not data['vault_note']
+        assert data['number_problems'] == []
+    else:
+        assert lf.file_note(lid)['number'] == OLD and 'No part numbers were taken' in data['vault_note']
+
+
+def test_a_real_number_in_the_note_still_wins_over_one_typed_in_fusion(tmp_path, monkeypatch):
+    from srdp_lifecycle import own_record
+    monkeypatch.setattr(own_record, 'look', lambda *_a: ('own', 'm1', '', ''))
+    for typed in ('PRT-0050', 'PRT-9413'):          # one this vault gave out, one it did not
+        vault = FakeVault(str(tmp_path / typed), ['PRT-0034', 'PRT-0050'])
+        lid = _lid(typed, 'PRT-0034 PLATE', vault_file='urn:lid', vault_number='PRT-0034')
+        data = _click_lid(tmp_path, vault, lid)[1]
+        assert lf.file_note(lid)['number'] == data['records'][0]['part_number'] == 'PRT-0034' and not vault.calls
 
 
 def test_a_first_save_still_on_its_way_is_waited_for(tmp_path, monkeypatch):
