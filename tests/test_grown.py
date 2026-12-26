@@ -175,6 +175,38 @@ def test_an_exploded_view_that_outgrew_its_sheet_fits_again_and_takes_the_new_ba
         ses.views.stop()
 
 
+def _box(ses, vid):
+    el = links.find_view(ses.doc, vid)[1]
+    return el['x'], el['y'], el['x'] + el['w'], el['y'] + el['h']
+
+
+def _exploded(models, tmp_path, monkeypatch):
+    ses, lock = _drawing(models, tmp_path, monkeypatch, exploded=True)
+    return ses, lock, next(el['id'] for el in links.views(ses.doc['sheets'][1]))
+
+
+@pytest.mark.parametrize('dx, dy', [(10, 6), (-45, 0), (60, 25)])
+def test_an_exploded_view_moved_by_hand_that_outgrew_its_sheet_fits_again_near_its_place(models, tmp_path, monkeypatch, dx, dy):
+    """Work Fusion, 2026-12-26: moved by hand, two parts added, and it kept its scale, over the border and the title block."""
+    ses, lock, view = _exploded(models, tmp_path, monkeypatch)
+    middle = _middle(ses, view)
+    ses.command('drag_view', {'id': view, 'dx': dx, 'dy': dy})
+    at = _middle(ses, view)
+    _rebuild(ses, lock, models['more'], ALL)
+    now, box = _middle(ses, view), _box(ses, view)
+    assert _wrong(ses) == [] and links.shown_scales(ses.doc)[view] != '1:1' and _balloons(ses) == {pn: [view] for pn in list(NUMBERS.values())[:5]}
+    for k in (0, 1):            # where it was put, or against the edge of its room on that side
+        assert now[k] == pytest.approx(at[k], abs=0.01) or (now[k] - at[k]) * (at[k] - middle[k]) < 0
+    assert min(box) > 10
+
+
+def test_a_scale_the_engineer_gave_an_exploded_view_stays(models, tmp_path, monkeypatch):
+    ses, lock, view = _exploded(models, tmp_path, monkeypatch)
+    ses.command('set_view_scale', {'id': view, 'scale': '1:1'})
+    _rebuild(ses, lock, models['more'], ALL)
+    assert links.shown_scales(ses.doc)[view] == '1:1' and any('border' in t for t in _wrong(ses))
+
+
 def test_a_new_part_that_no_view_shows_is_a_line_in_checks_and_waits_for_nothing(models, tmp_path, monkeypatch):
     ses, lock = _drawing(models, tmp_path, monkeypatch)
     _rebuild(ses, lock, models['inside'], OLD + ('Inside',))
