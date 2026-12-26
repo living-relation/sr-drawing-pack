@@ -4565,7 +4565,8 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
     Places, scales, notes, balloons, typed tolerances and typed maker's numbers stay.
   - A model that grew (seen in work Fusion 2026-12-25: two parts added, the views lay on each other, no balloon on the new parts): only where a view now lies on another view, on a
     table or over the border are the sheet's own views laid out again, smaller only when they no longer fit. An exploded view that outgrew its sheet gets the scale and place a new
-    one gets. An overall size that a longer BOM covers, or that runs over the border after its view moved, goes to the other side. Every new BOM item gets one balloon, on the exploded view when there is one. What the engineer moved stays: a front, top or right view moved by
+    one gets; moved by hand, it gets a smaller scale too and stays as near its place as it fits (seen in work Fusion 2026-12-26: it grew over the border and the title block).
+    A scale the engineer gave a view or its sheet stays, and Checks says what no longer fits. An overall size that a longer BOM covers, or that runs over the border after its view moved, goes to the other side. Every new BOM item gets one balloon, on the exploded view when there is one. What the engineer moved stays: a front, top or right view moved by
     hand keeps all three where they are (Checks says what lies on what), a 3D view keeps its middle, a balloon its distance from its part. A deleted balloon does not come back.
   - A balloon that was put back on its part after the model changed goes along when its view is dragged (it stayed behind).
   - Only the drawing's own design is read, known by its Fusion file, else by its open document, else by its part number in sparkCAD. A Save As copy is another design. Not open, not in

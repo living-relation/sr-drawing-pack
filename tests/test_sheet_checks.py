@@ -2,6 +2,8 @@
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -239,3 +241,19 @@ def test_a_balloon_line_over_the_bom_table_or_another_balloon_is_in_checks_and_f
     assert 'Balloon 1 is on the BOM table' in [c['text'] for c in ses.scene()['sheet_checks']] and not [t for t in said() if 'table' in t]
     ses.command('undo', {})
     assert said() == ['The line of balloon 1 runs over balloon 2']
+
+
+@pytest.mark.parametrize('inside, says', [(1.4, False), (0.2, False), (-0.6, True)])
+def test_a_notes_list_is_over_the_border_only_when_its_letters_are(inside, says):
+    """Work Fusion, 2026-12-26: the last line ended 1.4 mm inside, and Checks said the list runs over the border."""
+    from drawing_editor.agent import _notes_box
+    from sheet2d.layoutcheck import printed_on_blocks
+    from sheet2d.model import DrawingDocument
+    ses = _session([])
+    for text in ('FIRST NOTE.', 'A SECOND NOTE.'):
+        ses.command('add_note', {'text': text})
+    doc = DrawingDocument.from_dict(ses.doc)
+    el = next(e for e in ses.doc['sheets'][0]['elements'] if e['type'] == 'notes')
+    el['x'], el['y'] = 40.0, el['y'] - _notes_box(doc, el, doc.sheets[0])[1] + 10.0 + inside
+    assert any('border' in c['text'] for c in ses.scene()['sheet_checks']) is says
+    assert bool(printed_on_blocks(DrawingDocument.from_dict(ses.doc))) is says        # what stops Save to vault
