@@ -123,7 +123,7 @@ def test_a_size_that_ran_over_the_border_takes_the_other_side(models, tmp_path, 
     more = _model(tmp_path / 'taller.step', PLATE, BLOCK, PIN, ('Tower', (90, 10, 10, 115, 70, 56)), ('Arm', (-5, 20, 0, 0, 50, 16)))
     ses, lock = _drawing(models, tmp_path, monkeypatch)
     _rebuild(ses, lock, more, ALL)
-    assert _wrong(ses) == [] and any('56.0' in str(e.get('value') or e.get('text')) for e in ses.doc['sheets'][0]['elements'] if e['id'] == 'ad-h')
+    assert _wrong(ses) == [] and any('56' == str(e.get('value') or e.get('text')) for e in ses.doc['sheets'][0]['elements'] if e['id'] == 'ad-h')
 
 
 def test_what_the_engineer_moved_stays(models, tmp_path, monkeypatch):
