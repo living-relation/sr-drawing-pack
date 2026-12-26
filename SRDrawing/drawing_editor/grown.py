@@ -11,6 +11,7 @@ from . import explode_panel, first_explode, links
 
 NEW = 'balloon_new'         # on a BOM row a refresh added to a drawing with balloons, until it has its own (bomlink)
 BY_HAND = 'by_hand'         # on a view, or a balloon, the engineer moved
+SCALED = 'own_scale'        # on a view the engineer gave a scale
 
 
 def by_hand(doc, ids):
@@ -19,6 +20,16 @@ def by_hand(doc, ids):
         for el in links.views(sheet):
             if el['id'] in ids:
                 el[BY_HAND] = True
+    return doc
+
+
+def scaled_by_hand(doc, scale, sheet_id=None, vid=None):
+    """Mark the view the engineer gave a scale, or every view of the sheet; one that follows the sheet again is the program's.
+    Returns the drawing."""
+    for sheet in doc['sheets']:
+        for el in links.views(sheet):
+            if el['id'] == vid or sheet['id'] == sheet_id:
+                el[SCALED] = str(scale or 'sheet').strip().lower() != 'sheet'
     return doc
 
 
@@ -210,18 +221,19 @@ def balloons_round(ses, doc, vid, far):
 
 
 def clear(doc, vids):
-    """The exploded views of `vids` that lie on nothing now and that no hand placed: `fit_again` may touch these."""
+    """The exploded views of `vids` that lie on nothing now and whose scale the engineer did not give: `fit_again` may touch these."""
     out = set()
     for vid in vids:
         sheet, el = links.find_view(doc, vid)
-        if el.get('kind') == 'exploded' and not any(v.get(BY_HAND) or v.get('kind') != 'exploded' for v in links.views(sheet)) \
+        if el.get('kind') == 'exploded' and not el.get(SCALED) and all(v.get('kind') == 'exploded' for v in links.views(sheet)) \
                 and sheet is not doc['sheets'][0] and not _clashes(doc, sheet['id'], vid):
             out.add(vid)
     return out
 
 
 def fit_again(ses, doc, vid):
-    """An exploded view on a sheet of its own that outgrew it takes the scale, the place and the balloons a new one gets."""
+    """An exploded view on a sheet of its own that outgrew it takes the scale, the place and the balloons a new one gets. Where the
+    engineer moved a view of the sheet, it goes only as far from its place as it has to."""
     from sheet2d.model import _sheet_wh
     sheet, el = links.find_view(doc, vid)
     if not _clashes(doc, sheet['id'], vid):
@@ -233,8 +245,9 @@ def fit_again(ses, doc, vid):
     el[first_explode.MARK] = {'items': [b['bom_key'] for b in _balloons(doc, vid) if b.get('auto')], 'rest': 0,
                               'half': int(middle[0] > wide / 2.0) if others else None,
                               'row': int(middle[1] > side[0][1]) if side else None}
+    near = middle if any(v.get(BY_HAND) for v in links.views(sheet)) else None
     geom = view_geometry(el['geom'])
-    doc = first_explode.finish(doc, vid, first_explode.parts_of(ses.step, doc, vid, geom))
+    doc = first_explode.finish(doc, vid, first_explode.parts_of(ses.step, doc, vid, geom), near)
     return balloons_round(ses, _give_back(doc, own), vid, far) if far else doc
 
 

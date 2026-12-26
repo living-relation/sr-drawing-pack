@@ -903,6 +903,10 @@ class Session(object):
         el['y'] = round(cy - float(el['h']) / 2.0, 4)
         return doc, out['result']
 
+    def _scaled(self, doc, result, scale, **what):
+        """The engineer gave the sheet or one view a scale: a Rebuild leaves it (grown.fit_again), unless it follows the sheet again."""
+        return self._rescaled(grown.scaled_by_hand(doc, scale, **what), result)
+
     def _rescaled(self, doc, result):
         """After a scale change: details are drawn again at their new scale (ADR-165)."""
         if any(el.get('kind') in ('detail', 'auxiliary') for s in doc.get('sheets') or [] for el in links.views(s)):
@@ -1372,10 +1376,10 @@ class Session(object):
             self.selected_view = made
             return {'id': made}
         if name == 'set_sheet_scale':
-            return self._edit(lambda d: self._rescaled(*links.set_sheet_scale(d, a.get('sheet') or self.sheet_id,
-                                                                              a['scale'])))
+            sheet = a.get('sheet') or self.sheet_id
+            return self._edit(lambda d: self._scaled(*links.set_sheet_scale(d, sheet, a['scale']), a['scale'], sheet_id=sheet))
         if name == 'set_view_scale':
-            return self._edit(lambda d: self._rescaled(*links.set_view_scale(d, a['id'], a['scale'])))
+            return self._edit(lambda d: self._scaled(*links.set_view_scale(d, a['id'], a['scale']), a['scale'], vid=a['id']))
         if name == 'add_sheet':
             made = self._edit(links.add_sheet)
             self.sheet_id = made
