@@ -19,8 +19,7 @@ Updated: 2026-12-26 -- Claude Code: vault rules (334); a copy is a new part (337
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Release 3: with sparkCAD's half of the vault rules on the test server (step 0321), look in work Fusion at who sees which version (ADR-338, five points in BACKLOG) and at a new process on a released cut part (ADR-335). The rest passed on af937a2.
-- [NEXT] With vault step 0324 there: try the stop for an unchanged copy (ADR-342). It does not hold release 3.
+- [NEXT] Release 3, when vault step 0321 is on the test server: look in work Fusion at who sees which version (ADR-338, BACKLOG) and at a new process on a released cut part (ADR-335); the rest passed on af937a2. Then the duplicate stop (342, step 0324), which does not hold it.
 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
