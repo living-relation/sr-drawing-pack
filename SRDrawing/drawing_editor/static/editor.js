@@ -1693,20 +1693,15 @@ function browse(what, picked) {
   });
 }
 
-// The one file a machine reads, made by Fusion with the STEP (ADR-311). Nobody attaches one.
+// The cut file, made by Fusion with the STEP. How the part is made decides if there is one (ADR-311, ADR-335).
 function vaultShop() {
   var s = scene.vault.shop_files;
   $('vault-shop').hidden = !s;
   if (!s) return;
-  $('vault-shop-choices').innerHTML = s.choices.map(function (c) {
-    return '<label><input type="radio" name="shop-files" value="' + esc(c[0]) + '"' + (c[0] === s.answer ? ' checked' : '') +
-      '> ' + esc(c[1]) + '</label>';
-  }).join('');
-  $('vault-shop-bad').textContent = s.problem || s.skipped;
-  $('vault-shop-note').textContent = s.problem || s.skipped ? '' :
-    s.kept ? 'The model is the one in the vault, so its shop file there stays.' :
-    s.file ? s.label.replace(/ \(.*/, '') + ' ' + s.file + ', from ' + s.from + '.' :
-    s.choices.length ? '' : 'None: this part is made from the STEP.';
+  $('vault-shop-bad').textContent = s.problem;
+  $('vault-shop-note').textContent = s.problem ? '' :
+    s.kept ? 'The model is the one in the vault, so its cut file there stays.' :
+    s.file ? 'Cut file ' + s.file + ', from ' + s.from + '.' : 'None: this part is made from the STEP.';
 }
 
 // Parts that count as bought only because of their number: a part Spark makes can hide among them (ADR-202).
@@ -1719,13 +1714,11 @@ function vaultBought() {
   }).join('');
 }
 
-$('vault-shop-choices').addEventListener('change', function (e) { run('set_shop_files', {answer: e.target.value}, vaultShop); });
-
 // How the part is made is a note on the drawing: its steps are ticked, or it is typed freely. Shown on the Sheet tab and in Save to vault.
 function processRows() {
   var p = scene.process;
   $('vault-material').textContent = scene.vault ? scene.vault.material_warning : '';
-  if (scene.vault) vaultShop();        // the note decides which file
+  if (scene.vault) vaultShop();        // the note decides if there is one
   Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function (row) {
     row.hidden = !p;
     if (!p) return;
