@@ -5630,6 +5630,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Update 2026-12-25 (seen in work Fusion): Yes at one click, a save, then No at the next. The new part got its own number, but took over the first item's drawing with its
     revision rows. After a No the item keeps its drawing and this file gets a new one. Rebuild in the item's open drawing stops and says so. A number from another
     vault that is replaced is still the same part, so its drawing goes on.
+  - Update 2026-12-25: when sparkCAD has another file for the design's number, the design is a copy and gets its own number; the drawing checks now say so, once for the design.
 - Needs vault step 0312: on a vault without it every click on a numbered design takes no number. The test server has it since 2026-12-25; the live one gets it before the add-in is used there.
 - Rejected: taking every number that was not saved yet as free, because a colleague may have just been given it.
 - Tests: `tests/test_number_from_another_vault.py`, `tests/test_vault_lock.py`.

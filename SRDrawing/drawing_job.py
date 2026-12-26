@@ -135,9 +135,16 @@ def _records(side, data):
 
 
 def _renumbered(records, numbers):
-    """What the drawing checks say about a part that gets a new number in place of one from another vault (ADR-325)."""
-    return [(r.get('name') or '', flow.NOT_GIVEN % r['not_given'] + 'it gets %s now' % numbers[r['id']])
-            for r in records if r.get('not_given') and numbers.get(r['id'])]
+    """What the drawing checks say about a part that gets a new number in place of one from another vault (ADR-325), and
+    about a design that is a copy: only the design itself is named, not every part inside its file."""
+    out = []
+    for r in records:
+        new, name = numbers.get(r['id']), r.get('name') or ''
+        if new and r.get('not_given'):
+            out.append((name, flow.NOT_GIVEN % r['not_given'] + 'it gets %s now' % new))
+        elif new and r.get('is_root') and r.get('copy_of'):
+            out.append((name, flow.COPY_OF % (r['copy_of'], new)))
+    return out
 
 
 def split_parts(records):
