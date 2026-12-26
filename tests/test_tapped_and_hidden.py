@@ -250,7 +250,7 @@ def test_a_new_part_drawing_calls_out_the_thread_and_keeps_it_when_saved(tmp_pat
     doc = DrawingDocument.from_dict(generate_sheet.build_drawing(str(tmp_path))).to_dict()
     notes = sorted(' / '.join(hole_callout_lines(e, doc['properties'])) for sh in doc['sheets']
                    for e in sh['elements'] if e.get('type') == 'hole')
-    assert notes == ['2X M6x1 - 6H ↧ 10.0 / ⌀5.0 ↧ 12.0', '⌀5.0 THRU']
+    assert notes == ['2X M6x1 - 6H ↧ 10 / ⌀5.0 ↧ 12', '⌀5 THRU']
     assert len(doc['properties']['tapped']) == 2                # travels with the drawing
 
 

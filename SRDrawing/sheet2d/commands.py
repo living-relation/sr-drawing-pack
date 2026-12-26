@@ -254,7 +254,7 @@ def _cmd_add_sheet(doc, args):
         'id': sid,
         'name': args.get('name') or ('Sheet %d' % (len(doc.sheets) + 1)),
         'size': size,
-        'scale': args.get('scale'),
+        'scale': _scale_text(args.get('scale')),
         'elements': [],
     }
     doc.sheets.append(sheet)
@@ -350,6 +350,8 @@ def _cmd_set_title(doc, args):
         value = check_initials(value)
     if field == 'tol' and value == '':
         value = None
+    if field == 'scale':
+        value = _scale_text(value)              # a ratio, never words such as AS SHOWN (ADR-332)
     doc.properties[field] = value
     return {'field': field, 'value': doc.properties[field]}
 
@@ -1177,7 +1179,7 @@ def _cmd_place_view(doc, args):
     if 'label' in args and args['label'] is not None:
         fields['label'] = args['label']
     if 'scale' in args:
-        fields['scale'] = args['scale'] if args['scale'] not in ('',) else None
+        fields['scale'] = _scale_text(args['scale'])
     if 'kind' in args and args['kind'] is not None:
         if args['kind'] not in VIEW_KINDS:
             raise ValueError('view kind must be one of %s' % ', '.join(VIEW_KINDS))

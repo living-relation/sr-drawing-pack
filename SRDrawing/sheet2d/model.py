@@ -324,8 +324,18 @@ def thinnest_mm(doc):
 
 
 def sheet_scale(doc, sheet):
-    """The scale every view on this sheet uses unless it sets its own."""
-    return sheet.get('scale') or doc.properties.get('scale') or ''
+    """The scale every view on this sheet uses unless it sets its own, and the SCALE box prints (ADR-332): always a ratio. The sheet's;
+    else its first view's when every view there has a scale of its own; else the drawing's, which is sheet 1's; else 1:1. Words an
+    older file has there are no scale."""
+    from .annotate import scale_value
+    from .family import driver_of
+    from .viewsheet import scale_label
+    first = doc.sheets[0] if doc.sheets else {}
+    free = [el.get('scale') for el in sheet.get('elements') or [] if el.get('type') == 'view' and el.get('kind') != 'detail' and driver_of(el) is None]
+    said = [sheet.get('scale'), free[0] if free and all(map(scale_value, free)) else None, doc.properties.get('scale'), first.get('scale')]
+    if sheet is first:
+        said[1:3] = said[2:0:-1]
+    return next((scale_label(scale_value(t)) for t in said if scale_value(t)), '1:1')
 
 
 def resolved_view(doc, sheet, el):
@@ -386,10 +396,7 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     if not info.get('material'):
         # SEE BOM only points somewhere when there is a BOM; a part drawing leaves it blank.
         info['material'] = 'SEE BOM' if doc.bom else ''
-    if sheet.get('scale'):
-        info['scale'] = sheet['scale']
-    elif not info.get('scale'):
-        info['scale'] = '-'
+    info['scale'] = keep(doc, 'scale:%s' % sheet.get('id'), sheet_scale(doc, sheet))
     if not info.get('drawn'):
         info['drawn'] = drawn_by(doc.revlog) or ''
     spec = size_of(doc, sheet.get('size') or 'B')
@@ -731,8 +738,7 @@ def _annotation_warnings(doc, warnings):
                         warnings.append('%s view %s has no letter' % (vk, el.get('id')))
                     else:
                         letters.setdefault(str(el['letter']).upper(), []).append(el.get('id'))
-                if el.get('scale') not in (None, '') and scale_value(el.get('scale')) is None \
-                        and str(el.get('scale')).strip().upper() != 'AS SHOWN':
+                if el.get('scale') not in (None, '') and scale_value(el.get('scale')) is None:
                     warnings.append('view %s scale %r is not a ratio like 1:2' % (el.get('id'), el.get('scale')))
                 if vk == 'standard' and el.get('show_label') and is_default_name(el.get('label')) \
                         and same_scale(el.get('scale'), sc):
@@ -749,11 +755,6 @@ def _annotation_warnings(doc, warnings):
                 if tol.get('kind') in ('pm', 'dev') and dimension_text(doc, sheet, el) == bare:
                     warnings.append('dimension %s tolerance matches the block tolerance and does not print'
                                     % el.get('id'))
-        if not sc:
-            for el in sheet.get('elements') or []:
-                if el.get('type') == 'view':
-                    warnings.append('sheet %s has no scale in the title block' % sheet.get('id'))
-                    break
     for letter, ids in letters.items():
         if len(ids) > 1:
             warnings.append('view letter %s is used more than once (%s)' % (letter, ', '.join(ids)))

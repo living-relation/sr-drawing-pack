@@ -65,7 +65,7 @@ def test_a_hole_inside_a_box_gets_one_callout_in_a_section(tmp_path):
     doc = draw(box(tmp_path, 'a', right(), right(y=40)))
     assert [s['id'] for s in doc['sheets']] == ['s1', 'dims', 'cut']
     (letter, text, (x, z)), = cuts(doc)
-    assert (letter, text) == ('A', '2X ⌀4.0 ↧ 7.0') and 70 < x < 77 and z == 17
+    assert (letter, text) == ('A', '2X ⌀4 ↧ 7') and 70 < x < 77 and z == 17
     line, = checks(doc)                     # its size is given, its place is asked for
     assert 'SECTION A-A' in line and 'place' in line
     d = DrawingDocument.from_dict(doc)
@@ -78,7 +78,7 @@ def test_each_direction_has_its_section(tmp_path):
     tools = [right(), drill((40, 50, 12), (0, 1, 0), 5, 6), drill((25, 25, 5), (0, 0, -1), 3, 2)]
     step = str(tmp_path / 'closed.step')
     tp.write_step(step, [(B.cut(part, *tools), 'closed')])
-    assert sorted(t for _l, t, _p in cuts(draw(step))) == ['⌀3.0 ↧ 2.0', '⌀4.0 ↧ 7.0', '⌀5.0 ↧ 6.0']
+    assert sorted(t for _l, t, _p in cuts(draw(step))) == ['⌀3 ↧ 2', '⌀4 ↧ 7', '⌀5 ↧ 6']
 
 
 def test_the_section_stands_where_the_projection_asks(tmp_path):
@@ -94,12 +94,12 @@ def test_the_section_follows_the_model(tmp_path):
     doc = draw(box(tmp_path, 'a', right()))
     moved = box(tmp_path, 'b', right(y=35, z=22))
     doc = execute(doc, 'update_views', {'step': moved})['document']
-    assert cuts(doc) == [('A', '⌀4.0 ↧ 7.0', cuts(doc)[0][2])] and cuts(doc)[0][2][1] == 24
+    assert cuts(doc) == [('A', '⌀4 ↧ 7', cuts(doc)[0][2])] and cuts(doc)[0][2][1] == 24
     el = next(e for s in doc['sheets'] for e in s['elements'] if e['id'] == 'sec_a')
     assert el['along']['at'][1] == 35
     bigger = box(tmp_path, 'c', right(y=35, z=22, dia=6, deep=5), right(y=20, z=22, dia=6, deep=5))
     doc = execute(doc, 'update_views', {'step': bigger})['document']
-    assert [(a, t) for a, t, _p in cuts(doc)] == [('A', '2X ⌀6.0 ↧ 5.0')] and cuts(doc)[0][2][1] == 25
+    assert [(a, t) for a, t, _p in cuts(doc)] == [('A', '2X ⌀6 ↧ 5')] and cuts(doc)[0][2][1] == 25
     gone = box(tmp_path, 'd')
     doc = execute(doc, 'update_views', {'step': gone})['document']
     assert cuts(doc) == [] and [s['id'] for s in doc['sheets']] == ['s1', 'dims'] and checks(doc) == []
@@ -135,6 +135,6 @@ def test_a_covered_hole_in_an_angled_face(tmp_path):
     tp.write_step(step, [(part(30), 'w')])
     tp.write_step(other, [(part(22), 'w')])
     doc = draw(step)
-    assert [t for _l, t, _p in cuts(doc)] == ['⌀5.0 ↧ 8.0'] and ['place' in w for w in checks(doc)] == [True]
+    assert [t for _l, t, _p in cuts(doc)] == ['⌀5 ↧ 8'] and ['place' in w for w in checks(doc)] == [True]
     doc = execute(doc, 'update_views', {'step': other})['document']
-    assert [t for _l, t, _p in cuts(doc)] == ['⌀5.0 ↧ 8.0'] and ['place' in w for w in checks(doc)] == [True]
+    assert [t for _l, t, _p in cuts(doc)] == ['⌀5 ↧ 8'] and ['place' in w for w in checks(doc)] == [True]

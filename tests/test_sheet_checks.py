@@ -71,7 +71,7 @@ def test_a_dimension_on_a_hidden_line_is_listed_and_one_on_a_visible_line_is_not
         doc = execute(doc, 'smart_dimension', {'id': ident, 'picks': picks, 'at': at(40, 55)})['document']
     got = [c for c in Session(doc).scene()['sheet_checks'] if 'hidden line' in c['text']]
     assert [c['id'] for c in got] == ['edge', 'round']
-    assert got[0]['text'] == 'Dimension 30.0 is on a hidden line: use a view that shows it'
+    assert got[0]['text'] == 'Dimension 30 is on a hidden line: use a view that shows it'
 
 
 def test_a_part_drawing_lists_text_that_names_what_goes_in_a_feature():
@@ -176,6 +176,27 @@ def test_what_prints_on_the_title_block_stops_save_to_vault_and_an_empty_corner_
     assert overlap_stops([]) == []
 
 
+def test_nothing_is_drawn_over_a_table_not_even_over_an_empty_cell():
+    """ADR-336, handbuilt-cad DRAWING-RULES 13a: a table is solid; its own lines and words are not counted."""
+    from drawing_editor.sheetchecks import on_blocks, overlap_stops
+    from sheet2d.commands import execute
+    from sheet2d.layoutcheck import bom_rect
+    from sheet2d.model import DrawingDocument, layout_bom
+    found = lambda doc: [t for _s, _e, t in on_blocks(DrawingDocument.from_dict(doc))]
+    doc = _placed('v_top', 40, 120, 60, 60, [{'kind': 'poly', 'pts': [[0, 0], [60, 0], [60, 60]], 'style': 'vis'}]).doc
+    sheet = doc['sheets'][0]['id']
+    doc = execute(doc, 'load_bom_components', {'components': [{'component_name': 'A', 'part_number': 'A', 'qty': 1}]})['document']
+    doc = execute(doc, 'place_bom', {'id': 'bom1', 'sheet': sheet, 'x1': 250, 'ytop': 200, 'max_height': 40})['document']
+    x0, y0, x1, y1 = bom_rect(layout_bom(DrawingDocument.from_dict(doc))['segments'][0])
+    assert found(doc) == []
+    move = lambda x, y: execute(doc, 'move_view', {'id': 'v_top', 'x': x, 'y': y})['document']
+    assert found(move(x1 - 60, y1 - 60)) == [] == found(move(x1 - 10, y0 - 20))       # a line along its edge; the view's empty corner over it
+    on = found(move(x1 - 61, y0 - 30))                                              # one line down through the last, empty column
+    assert on == ['TOP is on the BOM table'] and overlap_stops(on and [(None, None, on[0])]) == ['TOP is on the BOM table. Move it clear']
+    note = execute(doc, 'place_text_note', {'sheet': sheet, 'id': 'n1', 'x': x1 - 12, 'y': (y0 + y1) / 2 + 1, 'paras': [{'runs': [{'t': 'SEE A'}]}]})['document']
+    assert found(note) == ['Note SEE A is on the BOM table']
+
+
 def test_a_leader_through_the_title_block_is_found_and_the_draft_band_is_not():
     from sheet2d.commands import execute
     from sheet2d.layoutcheck import printed_on_blocks
@@ -215,6 +236,6 @@ def test_a_balloon_line_over_the_bom_table_or_another_balloon_is_in_checks_and_f
     ses.doc = execute(ses.doc, 'place_bom', {'id': 'bom1', 'sheet': sheet, 'anchor': 'bottom_left'})['document']
     x0, y0, x1, y1 = bom_rect(layout_bom(DrawingDocument.from_dict(ses.doc))['segments'][0])
     ses.command('move_balloon', {'id': 'b1', 'x': (x0 + x1) / 2, 'y': y0 - 12 if y0 > 200 else y1 + 12, 'ax': (x0 + x1) / 2, 'ay': (y0 + y1) / 2})
-    assert 'The line of balloon 1 runs over the BOM table' in said()
+    assert 'Balloon 1 is on the BOM table' in [c['text'] for c in ses.scene()['sheet_checks']] and not [t for t in said() if 'table' in t]
     ses.command('undo', {})
     assert said() == ['The line of balloon 1 runs over balloon 2']

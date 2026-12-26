@@ -85,21 +85,23 @@ def is_soft(material):
     return bool(_SOFT.search(str(material or '')))
 
 
-# One simple block for every process (handbuilt-cad DRAWING-RULES 58, `dwg.TOL_STD` and `dwg.TOL_CLASS`, 0108; ADR-222):
-# every row is a value read from a general-tolerance standard's own table, in mm, at three sizes of that table: X.XX /
+# One simple block for every process (handbuilt-cad DRAWING-RULES 58, `dwg.TOL_STD` and `dwg.TOL_CLASS`, 0108; ADR-222, ADR-333):
+# machined metal and the general block start with the numbers CAD programs ship ('CAD', shop practice and no standard).
+# Every other row is a value read from a general-tolerance standard's own table, in mm, at three sizes of that table: X.XX /
 # .XXX = over 6 up to 30 mm (ISO 13920: 2 up to 30), X.X / .XX = over 30 up to 120 mm, X / .X = over 2000 up to 4000 mm.
-# The mm block prints the standard's values; the inch block prints them converted. The block names no standard.
+# The mm block prints these values; the inch block prints them converted. The block names no standard.
 TOL_STD = {     # mm: (X, X.X, X.XX)
+    'CAD': (2.0, 0.3, 0.13),            # .X ±.1, .XX ±.01, .XXX ±.005 in inches
     'ISO 2768-m': (2.0, 0.3, 0.2),      # ISO 2768-1 table 1, class m (medium)
     'ISO 2768-c': (4.0, 0.8, 0.5),      # class c (coarse)
     'ISO 2768-v': (8.0, 1.5, 1.0),      # class v (very coarse)
     'ISO 13920-B': (6.0, 2.0, 1.0),     # ISO 13920 table 1, class B (welded constructions)
 }
-# The standard each process takes: the general, looser class with room for process variation. A tighter tolerance
+# The rows each process takes: the general, looser class with room for process variation. A tighter tolerance
 # goes beside its own dimension, never in the block.
 TOL_CLASS = {
-    'generic': 'ISO 2768-m',            # assemblies and anything that names no process
-    'mill': 'ISO 2768-m', 'turn': 'ISO 2768-m', 'saw': 'ISO 2768-m',
+    'generic': 'CAD',                   # assemblies and anything that names no process
+    'mill': 'CAD', 'turn': 'CAD', 'saw': 'CAD',     # machined metal
     'router': 'ISO 2768-m', 'laser': 'ISO 2768-m', 'co2_laser': 'ISO 2768-m', 'punch': 'ISO 2768-m', 'pcb': 'ISO 2768-m',
     'waterjet': 'ISO 2768-c', 'press_brake': 'ISO 2768-c',
     'mjf': 'ISO 2768-c', 'sls': 'ISO 2768-c', 'sla': 'ISO 2768-c', 'printed': 'ISO 2768-c',
@@ -118,7 +120,7 @@ ENGRAVED = ('.020', '0.5')
 
 
 def tol_classes(note=None, material=None, t_mm=None):
-    """The standards a process note's block is read from, in TOL_STD order: one per named process (none named: the
+    """The TOL_STD rows a process note's block is made from, in that order: one per named process (none named: the
     generic one), ISO 2768-c added for machined plastic or wood and for a metal cut over .13 thick."""
     named = [k for k in keys(note) if k in TOL_CLASS]
     cls = {TOL_CLASS[k] for k in named} or {TOL_CLASS['generic']}
@@ -130,7 +132,7 @@ def tol_classes(note=None, material=None, t_mm=None):
 
 
 def mm_rows(note=None, material=None, t_mm=None):
-    """The mm block's (X, X.X, X.XX) values: the standard's own; several standards: the loosest of each row, so no
+    """The mm block's (X, X.X, X.XX) values; several processes: the loosest of each row, so no
     step is held tighter than it can make."""
     rows = [TOL_STD[c] for c in tol_classes(note, material, t_mm)]
     return tuple(max(r[i] for r in rows) for i in range(3))

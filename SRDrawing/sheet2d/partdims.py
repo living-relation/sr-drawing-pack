@@ -691,6 +691,10 @@ def _place(lines, tips, taken, light, bounds):
     return best[1:] if best else (tips[0], (tips[0][0][0] + 10.0, tips[0][0][1] + 10.0))
 
 
+def _note_at(doc):
+    return 14.0, 22.0 + (7.0 if doc.draft else 0.0)
+
+
 def blocked(doc, sheet, parts=None):
     """(rectangles that callout text and leaders keep off, Grid of view lines, bounds): the first are ordinates, tables, the
     strip and every placed callout; a leader may cross a view line where it must, text never sits on one."""
@@ -718,6 +722,9 @@ def blocked(doc, sheet, parts=None):
     for part in _tables(doc, sheet, parts):
         out += part['boxes']
         out += [(x, y, x + text_width_mm(tag, h), y + h) for tag, x, y, h in _tag_spots(part)]
+    if parts:
+        x, y = _note_at(doc)
+        out.append((x, y, x + text_width_mm(NOTE, ORD_H), y + ORD_H))
     for el in sheet.get('elements') or []:
         if el.get('type') in ('hole', 'dim', 'text_note', 'balloon', 'note_flag', 'rev_mark'):
             b = element_box(doc, el)
@@ -910,7 +917,7 @@ def draw_item(sh, doc, sheet, el):
             for tag, x, y, h in _tag_spots(t):
                 sh.txt(x, y, tag, h=h, ha='left', va='bottom')
         if parts:
-            sh.txt(14.0, 22.0 + (7.0 if doc.draft else 0.0), NOTE, h=ORD_H, ha='left', va='bottom')
+            sh.txt(*_note_at(doc), NOTE, h=ORD_H, ha='left', va='bottom')
         return
     mine = next((p for p in parts if p[0] is el), None)
     if mine is None:

@@ -38,7 +38,7 @@ def sized(own, part, value_mm, units, props=None, prefix='', decimals=None, kind
     """A length as printed, with the decimals and the tolerance the engineer typed on it, on one line."""
     asked = decimals_of(own, part)
     text = num(value_mm, units, decimals if asked is None else asked, kind, where)
-    if asked is not None and getattr(units, 'least', None) is None:         # a drawing from before the model gave the decimals
+    if asked is not None and not getattr(units, 'own', False):         # a drawing from before the model gave the decimals
         text = num(value_mm, units, decimals, kind, where)
         if asked > len(text.partition('.')[2]):
             longer = places_text(from_mm(value_mm, units), asked)

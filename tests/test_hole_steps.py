@@ -57,7 +57,7 @@ def read(tmp_path):
 @pytest.mark.parametrize('deg', [60, 82, 90, 100, 110, 120])
 def test_every_countersink_angle_prints_on_both_faces(read, deg):
     """100 and wider were left off; 90 printed as 9 and 100 as 1 (work Fusion, 2026-12-24)."""
-    near, far = ['⌀5.0 THRU', '⌵ ⌀9.0 X %d°' % deg], ['⌀5.0 THRU', '⌵ ⌀9.0 X %d° FAR SIDE' % deg]
+    near, far = ['⌀5 THRU', '⌵ ⌀9 X %d°' % deg], ['⌀5 THRU', '⌵ ⌀9 X %d° FAR SIDE' % deg]
     part = B.cut(plate(6), bore(5, -1, 7), sink(9, 5, deg, 6))
     assert read(part) == (near, []) and read(part, 'bottom') == (far, [])
     part = B.cut(plate(6), bore(5, -1, 7), sink(9, 5, deg, 0, up=False))
@@ -66,38 +66,38 @@ def test_every_countersink_angle_prints_on_both_faces(read, deg):
 
 def test_both_faces(read):
     s = B.cut(plate(8), bore(5, -1, 9))
-    assert read(B.cut(s, sink(9, 5, 90, 8), sink(8, 5, 100, 0, up=False)))[0] == ['⌀5.0 THRU', '⌵ ⌀9.0 X 90°', '⌵ ⌀8.0 X 100° FAR SIDE']
-    assert read(B.cut(s, sink(9, 5, 90, 8), sink(9, 5, 90, 0, up=False)))[0] == ['⌀5.0 THRU', '⌵ ⌀9.0 X 90° BOTH SIDES']
+    assert read(B.cut(s, sink(9, 5, 90, 8), sink(8, 5, 100, 0, up=False)))[0] == ['⌀5 THRU', '⌵ ⌀9 X 90°', '⌵ ⌀8 X 100° FAR SIDE']
+    assert read(B.cut(s, sink(9, 5, 90, 8), sink(9, 5, 90, 0, up=False)))[0] == ['⌀5 THRU', '⌵ ⌀9 X 90° BOTH SIDES']
     two = B.cut(s, bore(12, 6, 9), bore(10, -1, 3))
-    assert read(two)[0] == ['⌀5.0 THRU', '⌴ ⌀12.0 ↧ 2.0', '⌴ ⌀10.0 ↧ 3.0 FAR SIDE']
-    assert read(two, 'bottom')[0] == ['⌀5.0 THRU', '⌴ ⌀10.0 ↧ 3.0', '⌴ ⌀12.0 ↧ 2.0 FAR SIDE']
-    assert read(B.cut(s, bore(9, 5, 9), sink(9, 5, 90, 0, up=False)))[0] == ['⌀5.0 THRU', '⌴ ⌀9.0 ↧ 3.0', '⌵ ⌀9.0 X 90° FAR SIDE']
-    assert read(B.cut(s, bore(9, -1, 2)))[0] == ['⌀5.0 THRU', '⌴ ⌀9.0 ↧ 2.0 FAR SIDE']
+    assert read(two)[0] == ['⌀5 THRU', '⌴ ⌀12 ↧ 2', '⌴ ⌀10 ↧ 3 FAR SIDE']
+    assert read(two, 'bottom')[0] == ['⌀5 THRU', '⌴ ⌀10 ↧ 3', '⌴ ⌀12 ↧ 2 FAR SIDE']
+    assert read(B.cut(s, bore(9, 5, 9), sink(9, 5, 90, 0, up=False)))[0] == ['⌀5 THRU', '⌴ ⌀9 ↧ 3', '⌵ ⌀9 X 90° FAR SIDE']
+    assert read(B.cut(s, bore(9, -1, 2)))[0] == ['⌀5 THRU', '⌴ ⌀9 ↧ 2 FAR SIDE']
 
 
 def test_near_is_the_face_the_view_looks_at(read):
     s = B.cut(plate(4), bore(5, -1, 5), sink(9, 5, 90, 4))      # cut from its +Z face
     for axis, deg, view, behind in (((1, 0, 0), 90, 'front', 'back'), ((0, 1, 0), 90, 'right', 'left')):
-        assert read(turned(s, axis, deg), view)[0][1] == '⌵ ⌀9.0 X 90°'
-        assert read(turned(s, axis, -deg), view)[0][1] == '⌵ ⌀9.0 X 90° FAR SIDE'
-        assert read(turned(s, axis, -deg), behind)[0][1] == '⌵ ⌀9.0 X 90°'
+        assert read(turned(s, axis, deg), view)[0][1] == '⌵ ⌀9 X 90°'
+        assert read(turned(s, axis, -deg), view)[0][1] == '⌵ ⌀9 X 90° FAR SIDE'
+        assert read(turned(s, axis, -deg), behind)[0][1] == '⌵ ⌀9 X 90°'
 
 
 def test_steps_on_one_face_stay_on_that_face(read):
     s = B.cut(plate(12), bore(5, -1, 13), bore(9, 6, 13))
-    assert read(B.cut(s, bore(12, 10, 13)))[0] == ['⌀5.0 THRU', '⌴ ⌀9.0 ↧ 6.0', '⌴ ⌀12.0 ↧ 2.0']       # the narrow one said FAR SIDE
-    assert read(B.cut(s, sink(11, 9, 90, 12)))[0] == ['⌀5.0 THRU', '⌴ ⌀9.0 ↧ 6.0', '⌵ ⌀11.0 X 90°']
-    assert read(B.cut(plate(8), bore(5, -1, 9), bore(12, 5, 9), sink(9, 5, 90, 5)))[0] == ['⌀5.0 THRU', '⌴ ⌀12.0 ↧ 3.0', '⌵ ⌀9.0 X 90°']
+    assert read(B.cut(s, bore(12, 10, 13)))[0] == ['⌀5 THRU', '⌴ ⌀9 ↧ 6', '⌴ ⌀12 ↧ 2']       # the narrow one said FAR SIDE
+    assert read(B.cut(s, sink(11, 9, 90, 12)))[0] == ['⌀5 THRU', '⌴ ⌀9 ↧ 6', '⌵ ⌀11 X 90°']
+    assert read(B.cut(plate(8), bore(5, -1, 9), bore(12, 5, 9), sink(9, 5, 90, 5)))[0] == ['⌀5 THRU', '⌴ ⌀12 ↧ 3', '⌵ ⌀9 X 90°']
 
 
 def test_drill_points_are_no_countersinks(read):
     blind = B.cut(plate(12), bore(5, 4, 13))
     for deg in (118, 135):
         tip = sink(5, .001, deg, 4)
-        assert read(B.cut(blind, tip, sink(9, 5, 90, 12)))[0][1:] == ['⌵ ⌀9.0 X 90°']
-        assert read(B.cut(blind, tip)) == (['⌀5.0 ↧ 8.0'], [])
+        assert read(B.cut(blind, tip, sink(9, 5, 90, 12)))[0][1:] == ['⌵ ⌀9 X 90°']
+        assert read(B.cut(blind, tip)) == (['⌀5 ↧ 8'], [])
         step = B.cut(plate(12), bore(5, -1, 13), bore(10, 6, 13), sink(10, 5, deg, 6))         # a wider drill's floor
-        assert read(step) == (['⌀5.0 THRU', '⌴ ⌀10.0 ↧ 6.0'], [])
+        assert read(step) == (['⌀5 THRU', '⌴ ⌀10 ↧ 6'], [])
 
 
 @pytest.mark.parametrize('cut, what, why', [
@@ -130,7 +130,7 @@ def test_checks_says_what_is_not_called_out():
 
 def test_a_callout_saved_before_keeps_its_words():
     old = {'dia': 6.6, 'through': True, 'cbore': [12.0, 2.8], 'fcbore': [9.0, 1.0], 'csk': None}
-    assert hole_note(old, shown_units({'units': 'mm'})) == ['⌀6.6 THRU', '⌴ ⌀12.0 ↧ 2.8', '⌴ ⌀9.0 ↧ 1.0 FAR SIDE']
+    assert hole_note(old, shown_units({'units': 'mm'})) == ['⌀6.6 THRU', '⌴ ⌀12 ↧ 2.8', '⌴ ⌀9 ↧ 1 FAR SIDE']
 
 
 def test_a_depth_prints_the_models_own_number(tmp_path):
@@ -139,7 +139,7 @@ def test_a_depth_prints_the_models_own_number(tmp_path):
     from vieweng.features3d import model_features
     got = model_features(_step(tmp_path, B.cut(plate(20), bore(6.35, 20 - 9.525, 21), bore(12.7, 20 - 3.175, 21))))
     seen, = holes_in_view(got, VIEWS['top'])
-    assert hole_note(seen['rec'], shown_units({'units': 'in'})) == ['⌀.25 ↧ .375', '⌴ ⌀.50 ↧ .125']
+    assert hole_note(seen['rec'], shown_units({'units': 'in'})) == ['⌀.25 ↧ .375', '⌴ ⌀.5 ↧ .125']
 
 
 def test_checks_says_when_a_cut_thread_starts_below_the_face(tmp_path):
