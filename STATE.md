@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: ef44b8a
-Updated: 2026-12-26 -- Claude Code: SR Tools release 2 is out (vault and shop files, one rev, view only, HB rules); the decisions file is split into a short list and an archive (321); the owner's vault rules are written down (334); an angled-face view with holes on its edge, placed balloons (340)
+Last_Verified_SHA: c042d5b
+Updated: 2026-12-26 -- Claude Code: SR Tools release 2 is out (vault and shop files, one rev, view only, HB rules); the decisions file is split into a short list and an archive (321); the owner's vault rules are written down (334); a view of an angled face with holes on its edge, placed balloons (340)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -12,7 +12,7 @@ Updated: 2026-12-26 -- Claude Code: SR Tools release 2 is out (vault and shop fi
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
   arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); every decision in the file up to ADR-317 but ADR-311.
-- Spec_Ref: docs/DECISIONS.md (short list and the entries in full; full texts of the list: docs/DECISIONS-ARCHIVE.md, one entry at a time)
+- Spec_Ref: docs/DECISIONS.md (short list and the entries in full; full texts of the list: docs/DECISIONS-ARCHIVE.md, one entry at a time); newest: ADR-335 (how a part is made sets its shop files for good, no 3MF)
 
 ## Active Blocker
 - Status: NONE
