@@ -327,13 +327,13 @@ class Session(object):
     def _shop_news(self, was):
         """What this read did for the part's shop file, when that is news (ADR-311): a sketch named "Cut file" changes nothing
         in the shape, so the rest of the drawing has nothing to say about it."""
-        from srdp_lifecycle.shopfiles import LABELS
+        from srdp_lifecycle.shopfiles import LABEL
         now, was = self._shop() or {}, was or {}
-        if not now.get('role') or [now[k] for k in ('role', 'from', 'problem')] == [was.get(k) for k in ('role', 'from', 'problem')]:
+        if [now.get(k) for k in ('answer', 'from', 'problem')] == [was.get(k) for k in ('answer', 'from', 'problem')]:
             return ''
         if now['problem']:
-            return '%s is missing now: see Checks.' % LABELS[now['role']]
-        return 'New: %s, %s.' % (LABELS[now['role']], now['from']) if now['from'] else ''
+            return '%s is missing now: see Checks.' % LABEL
+        return 'New: %s, %s.' % (LABEL, now['from']) if now['from'] else ''
 
     def catch_up(self):
         """Rebuild without a new read from Fusion: what the last read still has to bring in. Returns what was done, or ''."""
@@ -1541,8 +1541,6 @@ class Session(object):
             return self._open_vault_window()
         if name == 'set_part_type':
             return self._set_part_type(a)
-        if name == 'set_shop_files':
-            return self._set_shop_files(a)
         raise ValueError('unknown command %r' % (name,))
 
     # ---- sign-in (ADR-128) ----
@@ -1814,10 +1812,10 @@ class Session(object):
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
-        wanted = [r for r in wanted if r not in package.SHOP_ROLES]
+        wanted = [r for r in wanted if r != 'dxf']
         if self._kind() in ('ASY', 'SUB') and 'parts_list' not in wanted:
             wanted.append('parts_list')          # an assembly never goes without its parts list (ADR-202)
-        attachments = {shop['role']: shop['path']} if shop and shop['path'] else {}
+        attachments = {'dxf': shop['path']} if shop and shop['path'] else {}
         wanted += attachments
         files = {}
         if 'drawing_source' in wanted:
@@ -2042,35 +2040,22 @@ class Session(object):
             return doc, {'part_type': value}
         return self._edit(change, drawn=False)
 
-    def _set_shop_files(self, a):
-        """The engineer's own answer about the shop file, made with this save or not needed (ADR-311), kept in the drawing
-        (properties.shop_files), one undo step. Until then the process note answers."""
-        from srdp_lifecycle import shopfiles
-        value = shopfiles.check_answer(a.get('answer'))
-
-        def change(doc):
-            doc.setdefault('properties', {})['shop_files'] = value
-            return doc, {'shop_files': value}
-        return self._edit(change, drawn=False)
-
     def _shop(self, process=None, prove=False):
-        """The part's shop file for this save (shopfiles.state), None when the item is no part. Only the engineer's own
+        """The part's cut file for this save (shopfiles.state), None when the item is no part. Only the engineer's own
         process note counts: the suggestion is a guess, and it may not be read yet when Save to vault is pressed."""
         if self._kind() != 'PRT':
             return None
         from srdp_lifecycle import shopfiles
-        props, process = self.doc.get('properties') or {}, process or self._process() or {}
-        return shopfiles.state(self.work, process.get('text') or '', bool(props.get('sheet_metal')),
-                               props.get('shop_files') or '', prove)
+        props, process = self.doc.get('properties') or {}, process or self._process()
+        return shopfiles.state(self.work, process and (process.get('text') or ''), bool(props.get('sheet_metal')), prove)
 
     def _shop_panel(self, process):
         from srdp_lifecycle import shopfiles
         shop = self._shop(process)
         if not shop:
             return None
-        return {'answer': shop['answer'], 'choices': [list(c) for c in shopfiles.CHOICES] if shop['role'] else [],
-                'file': os.path.basename(shop['path']), 'label': shopfiles.LABELS.get(shop['role'], ''), 'from': shop['from'],
-                'kept': shop['kept'], 'skipped': shop['skipped'], 'problem': (shopfiles.blockers(shop) or [''])[0]}
+        return {'file': os.path.basename(shop['path']), 'from': shop['from'], 'kept': shop['kept'],
+                'problem': (shopfiles.blockers(shop) or [''])[0]}
 
     def _part_type(self):
         """The item's part type key: the engineer's pick kept in the drawing when sparkCAD still offers it for this kind,
@@ -2134,7 +2119,7 @@ class Session(object):
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work, listed_parts(doc, self.work.get('records') or [])) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
-                                                          if r not in package.SHOP_ROLES + ('drawing_source', 'parts_list')],
+                                                          if r not in ('dxf', 'drawing_source', 'parts_list')],
                 'checkout': getattr(self, '_checkout', {'text': '', 'url': ''}),
                 'bought': part_numbers.counted_as_bought(self.work.get('records') or []),
                 'shop_files': self._shop_panel(process),
@@ -2273,7 +2258,7 @@ class Session(object):
         from sheet2d.modelrule import outside_threads
         from srdp_lifecycle.shopfiles import blockers
         shop = [t + ' in the Save to vault window' for t in blockers(self._shop())] if not self.view_only() else []     # it stops the save
-        said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + shop + metal_warnings(drawing.properties, drawing) +
+        said = (([PROCESS_OPEN] if process_open(drawing.properties) else shop) + metal_warnings(drawing.properties, drawing) +
                 weld_warnings(drawing) + part_warnings(drawing, faces=False) +
                 outside_threads(drawing))
         said += [t for t in [self.rev_problem()] if t]
