@@ -7,9 +7,9 @@ check. SR Fastener writes only to a part it has just made."""
 import json
 import time
 
-ASK = ('query($modelId: ID!) { model(modelId: $modelId) { id component { id isStandalone name { value } partNumber { value } '
-       'primaryModel { id } } } }')
-MODEL = '%s: model(modelId: $%s) { id component { id isStandalone name { value } partNumber { value } primaryModel { id designItem { name } } } }'
+RECORD = ('{ id component { id isStandalone name { value } partNumber { value } primaryModel { id designItem { name tipRootModel { id } } } } }')
+ASK = 'query($modelId: ID!) { model(modelId: $modelId) %s }' % RECORD
+MODEL = '%s: model(modelId: $%s) ' + RECORD
 MANY = 60       # models in one question: 63 took 5 s, one by one 36 s (work Fusion 2026-12-26)
 TAKEN = ('query($hubId: ID!, $partNumber: String!) { sharedPartNumber(hubId: $hubId, partNumber: $partNumber) { isPresent isModeled '
          'component { primaryModel { designItem { name } } } } }')
@@ -59,11 +59,16 @@ def _data(comp, design):
 
 
 def _state(model):
-    """('own' | 'first' | 'copy', the name on the record, its number). 'first': the record is this model's, others use it too."""
+    """('own' | 'first' | 'copy' | 'split', the file whose record it is, its number). 'first': the record is this model's, others use it
+    too. 'copy': it is another file's. 'split': it is that of a part inside another file. Split off an assembly, a part keeps that record,
+    and it is the only thing that tells it from a copy (62 of 62 in work Fusion, 2026-12-26)."""
     record = model['component']
     text = [((record.get(k) or {}).get('value') or '') for k in ('name', 'partNumber')]
-    if (record.get('primaryModel') or {}).get('id') not in (None, model['id']):
-        return ['copy'] + text
+    first = record.get('primaryModel') or {}
+    if first.get('id') not in (None, model['id']):
+        file = first.get('designItem') or {}
+        top = (file.get('tipRootModel') or {}).get('id')
+        return ['split' if top and top != first['id'] else 'copy', file.get('name') or text[0], text[1]]
     return ['first' if record.get('isStandalone') is False else 'own'] + text
 
 
@@ -73,7 +78,7 @@ def on_record(design):
 
 
 def look(comp, design, send=_send):
-    """('own' | 'first' | 'copy' | 'wait', the model's id, the name on the record, its number)."""
+    """('own' | 'first' | 'copy' | 'split' | 'wait', the model's id, the file whose record it is, its number)."""
     if _file(comp) is None or not on_record(design):
         return 'own', '', '', ''        # never saved: no record yet
     data = _data(comp, design)
@@ -104,8 +109,8 @@ def of_other_files(parts, inside, design, send=None):
                                      {k: model_id for k, (_part, model_id) in some.items()})
             for key, (part, _model_id) in some.items():
                 record = answer.get(key)
-                if record and _state(record)[0] == 'copy' and record['component']['primaryModel']['id'] not in ours:
-                    found[part] = (record['component']['primaryModel'].get('designItem') or {}).get('name') or _state(record)[1]
+                if record and _state(record)[0] in ('copy', 'split') and record['component']['primaryModel']['id'] not in ours:
+                    found[part] = _state(record)[1]
         return found
     except Exception:  # noqa: BLE001
         return {}
@@ -137,13 +142,14 @@ def _shown(comp):
         return ''
 
 
-def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None, given=None):
+def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None, given=None, only_ask=False):
     """'' when the component's record is its own, so a write stays in this file; else why nothing may be written. number: the
     part number it is about to get. A component that shares its record takes that number first, which gives it a record of
     its own; the answer is then WAIT, and the caller asks again. With no number to give, or one that is in use, nothing is
-    written. keeps: the states ('first', 'copy') in which the part may be changed under the number it shares, because the
+    written. keeps: the states ('first', 'copy', 'split') in which the part may be changed under the number it shares, because the
     number is its own: others were copied from it, or it was split off an assembly. had(): True when the number is on this part or on another one in the same file already. given(): called
     once the component got the number."""
+    # only_ask: nothing is given or written, so '' says only that nothing stands against it now
     send, hub = send or _send, hub or _hub
     try:
         state, model_id, name, has = look(comp, design, send)
@@ -163,6 +169,8 @@ def ready(comp, design, number='', keeps=(), had=None, send=None, hub=None, give
         used = _used(send, hub, number)
         if used:
             return '%s The number %s is in use already %s. %s' % (shares, number, used, OWN_FIRST)
+        if only_ask:
+            return ''
         send(GIVE, {'input': {'modelId': model_id, 'partNumber': number, 'isConfigurationRuleIgnored': True}})
         if look(comp, design, send)[0] != 'own':
             return '%s Fusion did not give it the number %s.' % (shares, number)
