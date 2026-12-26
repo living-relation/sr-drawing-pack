@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: c042d5b
-Updated: 2026-12-26 -- Claude Code: SR Tools release 2 is out (vault and shop files, one rev, view only, HB rules); the decisions file is split into a short list and an archive (321); the owner's vault rules are written down (334); a view of an angled face with holes on its edge, placed balloons (340)
+Updated: 2026-12-26 -- Claude Code: SR Tools release 2 is out (vault and shop files, one rev, view only, HB rules); the decisions file is split into a short list and an archive (321); the owner's vault rules are written down (334); angled faces with edge holes, placed balloons (340)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
