@@ -368,13 +368,16 @@ def _cuts(a, b, box):
     return any(crosses(a, b, c[i], c[(i + 1) % 4]) for i in range(4))
 
 
-def settle(placed, text, blockers, sheet, clear, frame=None, outline=None):
+def settle(placed, text, blockers, sheet, clear, frame=None, outline=None, fixed=(), only=None):
     """placed (x, y, ax, ay) with each balloon whose leader runs through the box `text` (the view's caption), another
     balloon or another leader moved the shortest way to a place where it does none of that. With no such place it takes
     one where a single neighbor is in the way, and that neighbor moves on, two of them at most (ADR-345); else it stays.
     frame, outline: the balloons' own view, its rectangle and the outline round its lines. With them a leader that runs
     over anything else on the sheet (another view, a dimension, a table) gets the place nearest its tip instead, which
-    may be a free corner of its own view's rectangle (ADR-188)."""
+    may be a free corner of its own view's rectangle (ADR-188).
+    fixed: the engineer's own, (x, y, ax, ay): in the way like the others and never moved. only: the places in `placed` to look at;
+    the others move for those alone."""
+    fixed = [tuple(p) for p in fixed]
     others = [b for b in blockers if frame and tuple(b) != tuple(frame) and b != text]
     loose = others + ([text] if text else [])
 
@@ -402,7 +405,7 @@ def settle(placed, text, blockers, sheet, clear, frame=None, outline=None):
         looks[0] -= 1
         ax, ay = placed[i][2:]
         rest = [(k, o, min(o[0], o[2]) - 2 * clear, max(o[0], o[2]) + 2 * clear, min(o[1], o[3]) - 2 * clear, max(o[1], o[3]) + 2 * clear)
-                for k, o in enumerate(placed) if k != i]
+                for k, o in enumerate(placed + fixed) if k != i]
         for q in spots_of(placed[i]):
             x, y = q[:2]
             near = []
@@ -416,16 +419,16 @@ def settle(placed, text, blockers, sheet, clear, frame=None, outline=None):
             if not near:
                 return placed[:i] + [q] + placed[i + 1:]
             k = near[0]
-            if len(near) == 1 and turns and k not in held and tries.get(k, 0) < 3 and looks[0] > 0:
+            if len(near) == 1 and turns and k < len(placed) and k not in held and tries.get(k, 0) < 3 and looks[0] > 0:
                 tries[k] = tries.get(k, 0) + 1
                 new = aside(placed[:i] + [q] + placed[i + 1:], k, turns - 1, held + (i,))
                 if new:
                     return new
         return None
     placed = [tuple(p) for p in placed]
-    for i in range(len(placed)):
+    for i in range(len(placed)) if only is None else only:
         p = placed[i]
-        rest = placed[:i] + placed[i + 1:]
+        rest = placed[:i] + placed[i + 1:] + fixed
         astray = over(p)
         if not astray and not bad(p, rest):
             continue

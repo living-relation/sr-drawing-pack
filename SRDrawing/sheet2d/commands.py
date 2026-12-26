@@ -911,6 +911,43 @@ def _view_outline(doc, sheet, view):
     return outline if len(outline) > 2 else None
 
 
+def _settled(doc, sheet, view, placements, radius, own, only=None):
+    """`callouts.settle` for balloons of `view` at `placements`. own: the engineer's balloons on that view."""
+    from .callouts import CLEAR, settle
+    from .layoutcheck import caption_box
+    from .partpick import balloon_tip
+    spec = size_of(doc, sheet.get('size') or 'B')
+    x, y = float(view['x']), float(view['y'])
+    return settle(placements, caption_box(doc, sheet, view), _balloon_blockers(doc, sheet, view),
+                  (float(spec['width']), float(spec['height'])), max(CLEAR, radius + 1.2),
+                  (x, y, x + float(view['w']), y + float(view['h'])), _view_outline(doc, sheet, view),
+                  [(float(b['x']), float(b['y'])) + tuple(balloon_tip(doc, b)) for b in own], only)
+
+
+def make_room(doc, view_id, ids):
+    """The program's balloons `ids` of a view that are on another balloon or its line, because no spot was free for them: each gets
+    a clean place, and its neighbors move for it (ADR-345). The engineer's stay. doc: a DrawingDocument."""
+    from .callouts import _through, crosses
+    from .canvas import balloon_radius
+    from .partpick import balloon_tip
+    sheet, view = find_element(doc, view_id)
+    all_ = [b for b in sheet.get('elements') or [] if b.get('type') == 'balloon' and b.get('view') == view_id and not b.get('off')]
+    ours = [b for b in all_ if b.get('auto') and not b.get('by_hand')]
+    own = [b for b in all_ if b not in ours]
+    at = {b['id']: (float(b['x']), float(b['y'])) + tuple(balloon_tip(doc, b)) for b in all_}
+    size = {b['id']: balloon_radius(item_of(doc, b.get('bom_key')) or '') for b in all_}
+
+    def bad(b):
+        p, r = at[b['id']], size[b['id']]
+        return any(math.hypot(p[0] - q[0], p[1] - q[1]) < r + size[k] or _through(p, q, size[k]) or _through(q, p, r) or crosses(p[:2], p[2:], q[:2], q[2:])
+                   for k, q in at.items() if k != b['id'])
+    only = [i for i, b in enumerate(ours) if b['id'] in ids and bad(b)]
+    if only:
+        for b, p in zip(ours, _settled(doc, sheet, view, [at[b['id']] for b in ours], max(size.values()), own, only)):
+            if p != at[b['id']]:
+                b['x'], b['y'] = round(p[0], 4), round(p[1], 4)
+
+
 def _cmd_auto_balloons(doc, args):
     """Leaders on one view. Item numbers are the BOM item numbers."""
     from .callouts import LAYOUTS, layout_balloons, rollup_components
@@ -950,12 +987,9 @@ def _cmd_auto_balloons(doc, args):
     placements, lines = layout_balloons(
         frame, [tip for _row, tip, _i in jobs], pattern, reverse,
         _balloon_blockers(doc, sheet, view), (float(spec['width']), float(spec['height'])), magnetic, radius)
-    from .layoutcheck import caption_box
     if not magnetic:
-        from .callouts import CLEAR, settle
-        placements = settle(placements, caption_box(doc, sheet, view), _balloon_blockers(doc, sheet, view),
-                            (float(spec['width']), float(spec['height'])), max(CLEAR, radius + 1.2),
-                            (frame[0], frame[1], frame[0] + frame[2], frame[1] + frame[3]), _view_outline(doc, sheet, view))
+        own = [el for el in sheet.get('elements') or [] if el.get('type') == 'balloon' and el.get('view') == view.get('id') and not el.get('auto')]
+        placements = _settled(doc, sheet, view, placements, radius, own)
     kept = []
     for el in sheet.get('elements') or []:
         if el.get('auto') and el.get('view') == view.get('id') and el.get('type') in ('balloon', 'magline'):

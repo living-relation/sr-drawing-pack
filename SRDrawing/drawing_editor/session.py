@@ -720,7 +720,7 @@ class Session(object):
             drawing = DrawingDocument.from_dict(doc)
             x, y = balloon_tip(drawing, b)
             b['x'], b['y'] = self._bubble_spot(doc, sheet['id'], el, x, y, balloon_radius(item_of(drawing, b['bom_key']) or ''), b['id'])
-        return doc
+        return grown.with_room(doc, vid, ids)
 
     @staticmethod
     def _fit(doc, el):

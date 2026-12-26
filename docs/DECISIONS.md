@@ -1099,11 +1099,14 @@ ADR-311; ADR-211 by ADR-213.
 - Reopen if: engineers want a bubble to stay on its spot of the sheet when the exploded view changes.
 
 ## ADR-345: A balloon makes room for another one (2026-12-26, look 20 in work Fusion; changes ADR-182, ADR-292)
-- Context: on an exploded view with 42 balloons the lines of three ran over two other balloons. A balloon with a line in its way was moved to the nearest clean place, and with no such place it stayed. On
+- Context: on an exploded view with 42 balloons the lines of three ran over two other balloons. One was so from the start, two came with a balloon a Rebuild added. A balloon with a line in its way was moved to the nearest clean place, and with no such place it stayed. On
   40 made-up views of 42 items 16 had a line over another balloon or line.
-- Decision: a balloon with no clean place takes one where a single neighbor is in the way, and that neighbor moves to a clean place; at most two of them move for one balloon. Only balloons the
-  program is placing at that moment move. One the engineer placed or dragged is an obstacle, as before.
-- Result: 2 of the 40 views have one line left. Those stay lines in Checks. The search ends after a fixed number of tries, 3 seconds on the slowest view.
+- Decision:
+  - A balloon with no clean place takes one where a single neighbor is in the way, and that neighbor moves to a clean place; at most two of them move for one balloon. Only balloons the
+  program is placing at that moment move. One the engineer placed or dragged is an obstacle, and so is its line.
+  - The same for a balloon that comes with a Rebuild, or whose part went elsewhere, when no spot is free for it: until now it went 14 mm from its part, whatever was there. Its automatic neighbors
+    on that view make room; nothing moves while a spot is free.
+- Result: the machine of look 20 has none left when its view gets its balloons, and balloon 41, which came with a Rebuild, finds a place. 2 of the 40 views have one line left. Those stay lines in Checks. The search ends after a fixed number of tries, 3 seconds on the slowest view.
 - Rejected: smaller balloons (an 11x17 print must stay readable); fewer items on a view (one view more for a few lines).
 - Tests: `tests/test_outline_and_layout.py`.
 - Reopen if: Checks still lists such lines on real machines.

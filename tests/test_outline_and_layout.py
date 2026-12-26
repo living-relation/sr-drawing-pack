@@ -1,4 +1,5 @@
 """Outlines drawn heavy (ADR-181); first views spread over the sheet and balloons with clear leaders (ADR-182)."""
+import json
 import os
 import sys
 
@@ -80,6 +81,46 @@ def test_forty_balloons_on_a_view_and_no_line_runs_over_another_one(seed):
     again, _over = look(execute(doc, 'auto_balloons', ask)['document'])
     assert again[keys[42]] == at and len(again) == 43
     assert all((a[0] - at[0]) ** 2 + (a[1] - at[1]) ** 2 > 10.4 ** 2 for k, a in again.items() if k != keys[42])
+
+
+def test_neighbors_make_room_for_a_balloon_a_rebuild_adds():
+    """ADR-345: sheet 3 of the made-up 60-part assembly of look 20. Balloon 41 came with a Rebuild, no spot was free, and the lines of 38 and 39 ran over it."""
+    from sheet2d.callouts import _through
+    from sheet2d.commands import execute, make_room
+    from sheet2d.model import DrawingDocument
+    spots = {27: (248.7, 131.7, 349.2, 98.8), 35: (239.1, 149.0, 321.3, 160.1), 36: (247.6, 144.1, 336.0, 154.2), 37: (261.4, 137.0, 321.3, 142.3),
+             38: (270.0, 132.6, 336.0, 134.3), 39: (278.6, 128.3, 344.0, 122.4), 40: (297.0, 118.9, 321.3, 116.4), 41: (291.5, 134.3, 305.2, 131.4)}
+    doc = execute(execute(None, 'add_sheet', {'id': 's0'})['document'], 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v', 'x': 118.7, 'y': 100.9, 'w': 194.5, 'h': 98.6, 'label': '', 'kind': 'exploded'})['document']
+    doc = execute(doc, 'bom_from_components', {'components': [{'description': 'PART %d' % i} for i in range(1, 43)]})['document']
+    keys = {row['item']: row['key'] for row in doc['bom']}
+    for item, (ax, ay, x, y) in spots.items():
+        doc = execute(doc, 'place_balloon', {'sheet': 's1', 'view': 'v', 'id': 'b%d' % item, 'bom_key': keys[item], 'x': x, 'y': y, 'ax': ax, 'ay': ay, 'auto': True})['document']
+
+    def places(doc):
+        return {e['id']: (e['x'], e['y'], e['ax'], e['ay']) for e in doc['sheets'][1]['elements'] if e['type'] == 'balloon'}
+
+    def over(at, k):
+        return [o for o in at if o != k and (_through(at[k], at[o], 5.65) or _through(at[o], at[k], 5.65) or crosses(at[k][:2], at[k][2:], at[o][:2], at[o][2:]))]
+
+    def after(doc, ids):
+        drawing = DrawingDocument.from_dict(doc)
+        make_room(drawing, 'v', ids)
+        return places(drawing.to_dict())
+    was = places(doc)
+    assert sorted(over(was, 'b41')) == ['b38', 'b39']
+    assert after(doc, ['b40']) == was                       # nothing is in its way: nothing moves
+    now = after(doc, ['b41'])
+    assert not any(over(now, k) for k in now) and all(now[k][2:] == was[k][2:] for k in was)
+    moved = {k for k in was if now[k] != was[k]}
+    assert 'b41' in moved and 1 < len(moved) < 4
+    by_hand = json.loads(json.dumps(doc))
+    for e in by_hand['sheets'][1]['elements']:
+        if e['id'] in moved - {'b41'}:
+            e['by_hand'] = True                             # the engineer dragged these: they stay
+    held = after(by_hand, ['b41'])
+    assert all(held[k] == was[k] for k in moved - {'b41'})
+    assert after(by_hand, list(moved - {'b41'})) == was
 
 
 def test_the_edge_on_flat_of_a_rounded_box_is_outline(tmp_path):
