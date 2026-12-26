@@ -5,7 +5,7 @@ description: House drawing style for every sheet this repo makes or tests (templ
 # Drawing style (how every sheet is made)
 
 Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled with DECISIONS. Where this file and
-`docs/DECISIONS.md` disagree, DECISIONS wins. The engine's own rule list is handbuilt-cad `drawing/DRAWING-RULES.md`.
+`docs/DECISIONS.md` disagree, DECISIONS wins (its short list counts too; full text: `docs/DECISIONS-ARCHIVE.md`). The engine's own rule list is handbuilt-cad `drawing/DRAWING-RULES.md`.
 Before building or answering how a drawing shows, sizes or notes something, look the practice up online (Machinery's Handbook,
 the Fusion, SOLIDWORKS and Inventor help, engineering sites, free parts of standards) and put the links in the PR or the
 answer. Name a standard only for text you read. Where a source differs, these rules win: say so in one line (DRAWING-RULES 110, ADR-302).

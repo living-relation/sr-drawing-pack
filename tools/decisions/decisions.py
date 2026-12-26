@@ -125,6 +125,11 @@ def short_list(archived, everything, sort):
                            ('### Replaced or finished: kept as history', ('replaced', 'finished'))):
         rows = [line(n, e, *sort[n], later.get(n, set())) for n, e in sorted(archived) if sort[n][0] in kinds]
         out += [heading, ''] + rows + ['']
+    moved = {n for n, _ in archived}
+    changed = ['ADR-%03d by %s' % (n, names(later[n])) for n, _ in sorted(everything) if n in later and n not in moved]
+    if changed:
+        out += ['### In full below, but changed in part by a later one', '',
+                textwrap.fill('; '.join(changed) + '.', 130, break_on_hyphens=False), '']
     return '\n'.join(out + [END]) + '\n\n'
 
 
