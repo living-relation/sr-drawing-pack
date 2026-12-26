@@ -1097,3 +1097,23 @@ ADR-311; ADR-211 by ADR-213.
 - Rejected: only a line in Checks for such a place (the model gives the number, so it prints).
 - Tests: `tests/test_balloons_follow_parts.py`, `tests/test_angled_face_changes.py`.
 - Reopen if: engineers want a bubble to stay on its spot of the sheet when the exploded view changes.
+
+## ADR-342: A model is compared by its measured shape: an unchanged copy is no new part, and a color alone takes no letter (2026-12-25, Daniel in words; adds to ADR-191, ADR-337)
+- Context: Daniel: "that would create a duplicate and it should get flagged. Duplicates need to be prevented", and of a copy with a new number: "we can't block that, unless the fingerprint is able to
+  identify that model as still identical to the original". The print of ADR-191 is the STEP's text. In work Fusion it stayed the same for a plain copy, a new name and another material, but a color changed it, and so
+  did a hole changed and changed back (the last digit of a number).
+- Decision:
+  - `vieweng/shapeprint.py` measures every face of the STEP: kind, area, middle, and how it is spread around that middle, in the model's own axes, in steps of 0.0001 mm. The spread has a sign, so a mirrored part differs, also a bar twisted left or right.
+    It is sent in the record as `shape_sha256`.
+  - **Duplicate:** a new part number is stopped when sparkCAD has an item with the same shape, material, threads, sheet metal data and, for an assembly, parts and quantities. The Save to vault window names that item;
+    an obsolete one is to be recovered. Made parts and assemblies only. sparkCAD compares (`scad_same_model`), so there is one rule; the save itself is to be refused there too.
+  - **Rev letter:** a released model with other colors only, or with a change taken back, is the released model: its file is sent again, so the change keeps its letter. sparkCAD shows the released colors until the next
+    change of the model.
+  - Any physical change is a changed model, down to 0.01 mm on a hole, a thickness or a fillet (tried). In doubt (a face that can't be read or measured, no OpenCascade) the model counts as changed for the letter and
+    as no duplicate; sparkCAD not answering stops nothing.
+- Two parts that differ only in their finish are told apart by the material's name in Fusion, such as "Aluminum 6061, black anodized" (coordinator's pick; tried in work Fusion through the save, the data card, the
+  MATERIAL box and an assembly's BOM). The finish itself stays a note on the drawing.
+- Limits: a part moved inside its file, or modeled again somewhere else, is another shape here (BACKLOG). An assembly of 18,000 faces takes 40 s to read, once per model.
+- Rejected: rounding the numbers in the STEP's text (the order of its lines changes with a color); volume, area and middle of the whole part (two parts can share them).
+- Tests: `tests/test_same_shape.py`.
+- Reopen if: a new OpenCascade gives other values for the same file (saved values then no longer match), or real twins turn up that were moved in their file.

@@ -2,7 +2,7 @@
 check the actual file they're saving before they do it"): the Fusion file, the part number, the description, the revision, and
 whether it is a new part. What is changed there is written into Fusion's properties, then every file is made new from the model.
 """
-from srdp_lifecycle import copies, flow, naming, part_numbers
+from srdp_lifecycle import copies, flow, naming, package, part_numbers, twins
 from srdp_lifecycle.vault_client import VaultError
 
 NOT_SAVED = 'Not saved to the vault: '
@@ -30,6 +30,16 @@ def to_confirm(ses, client):
     return {'file': file or ses.doc['properties'].get('source') or '', 'number': number, 'description': text, 'rev': rev,
             'renamed': naming.new_name(number, text) if _misnamed(file, number, text) else '',
             'new': not known, 'released': (need or {}).get('last') or '', 'number_open': not known}
+
+
+def twin(ses, client):
+    """What stops this new part because its model is in sparkCAD already (ADR-342), or ''."""
+    if not ses.work or not flow.item_number(ses.work) or not ses.work.get('step'):
+        return ''
+    try:
+        return twins.duplicate(flow.handover_record(ses.work, finished=False), ses.work['step'], client)
+    except (package.PackageError, OSError):
+        return ''           # the save says what is missing
 
 
 def _misnamed(file, number, text):

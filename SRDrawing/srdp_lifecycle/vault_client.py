@@ -13,6 +13,7 @@ engineer's own platform login and uses the calls the sparkCAD page uses, plus th
                      POST <url>/spark_pdm_files/upload?prefix=cad&path=..  (each file it asks for, as the page does)
                      POST <url>/rest/v1/rpc/scad_file_stored
     view only        POST <url>/rest/v1/rpc/scad_addin_view                (files and record, nothing checked out; ADR-303)
+    same model       POST <url>/rest/v1/rpc/scad_same_model                (the hand-over record in, the item that has this model out; ADR-342)
     approval dates   POST <url>/rest/v1/rpc/scad_bundles                   (the page's own item list)
     who and what     GET  <url>/auth/v1/user                               (the signed-in user, checked by the server)
                      POST <url>/rest/v1/rpc/is_app_admin                   (sparkCAD Engineer: the check the vault's
@@ -52,7 +53,7 @@ LEVELS = ('engineer', 'readonly', 'none')
 RENEW_LEFT_S = 60                       # a session is renewed when less than this is left (they last an hour)
 LOGIN_REFUSED = (400, 401, 403, 422)    # the platform's "no" to a login or a renewal
 # The sparkCAD migration that adds each add-in call, named when the vault answers 404 for it.
-MIGRATION_OF = {'scad_addin_numbers': '0312', 'scad_addin_view': '0297', 'scad_checkout_state': '0248', 'scad_start_change': '0204', 'scad_checkout': '0204', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
+MIGRATION_OF = {'scad_same_model': '0324', 'scad_addin_numbers': '0312', 'scad_addin_view': '0297', 'scad_checkout_state': '0248', 'scad_start_change': '0204', 'scad_checkout': '0204', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
                 'scad_checkin': '0211', 'scad_part_types': '0211', 'scad_reserve_numbers': '0211'}
 NUMBERS_MAX = 500                       # scad_addin_numbers takes this many at a time
 RESERVE_MAX = 50                        # scad_reserve_numbers takes 1 to 50 at a time
@@ -685,6 +686,21 @@ class HttpVault(object):
         if not isinstance(answer, dict) or 'drawingLetter' not in answer:
             raise _odd_answer('no next rev')
         return answer
+
+    def same_model(self, record):
+        """The item that has this very model already (ADR-342): {'part_number', 'description', 'rev', 'state': released, saved or obsolete, 'held_by'}, or
+        None. record: the hand-over record a save would send, with 'shape_sha256'. None from a sparkCAD that does not compare yet. Reads only."""
+        try:
+            answer = self._rpc('scad_same_model', {'p_record': record})
+        except VaultUnavailable as e:
+            if 'has no scad_same_model call' not in str(e):
+                raise
+            return None
+        except VaultRefused as e:
+            if e.status == 404 or 'PGRST202' in (e.reason or ''):
+                return None
+            raise
+        return answer if isinstance(answer, dict) and answer.get('part_number') else None
 
     def items(self):
         """The items Open from vault can pick from (ADR-185): [{'number', 'description', 'rev', 'drawing', 'mine', 'held_by',

@@ -37,6 +37,8 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 When the drawing is ready, press **Save to vault** in the editor. First check that it is the right file: the window shows the Fusion file, the
 part number, the description, the revision, and whether it is a new part. Change the description there (and the number, while the part is new) and
 SR Tools writes it into Fusion's properties, makes every file new and saves (ADR-339). Leave the design open in Fusion for that.
+A new part whose model is in sparkCAD already is a duplicate: the window names that part and has nothing to save (ADR-342). Use that part, or change the
+model first. Two parts that differ only in their finish need a Fusion material whose name says it, such as "Aluminum 6061, black anodized".
 
 Every part is one **Part** (ADR-166):
 the **Process note** says how it is made. SR Drawing suggests it from the model ("PROCESS: MJF, PA12"); accept it or type any
