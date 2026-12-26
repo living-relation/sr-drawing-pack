@@ -274,12 +274,15 @@ def test_new_words_on_a_released_part_go_into_a_new_step_and_stay_a_change_of_wo
     vault.released_drawing = lambda number: there
     now = _window(ses)
     assert (now['released'], now['rev']) == ('A', 'A.01')
+    asked = []
+    vault.next_rev = lambda record: asked.append(record['step_sha256'])
     a = {'confirm': {'number': 'PRT-0001', 'description': 'PLATE, LONG'}}
     assert ses.command('save_to_vault', a)['vault']['writing']
     out = ses.command('save_to_vault', dict(a, written=True))['vault']
     assert out['uploaded'], out
     record, folder = _saved(vault, 'PRT-0001')
     step = os.path.join(folder, 'PRT-0001.step')
-    assert record['step_sha256'] != sha and record['model_sha256'] == model_fingerprint(first)
+    assert asked[-1] == record['step_sha256'] != sha          # the question is about the file that goes along, so sparkCAD's answer holds
+    assert record['model_sha256'] == model_fingerprint(first)
     assert one_name.said('step', step, 'PRT-0001') == ('PRT-0001', 'PLATE, LONG')
     assert _window(ses)['rev'] == 'A.01'

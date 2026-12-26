@@ -209,7 +209,7 @@ def next_rev(work, client, was, typed_numbers=None, typed_beside=None):
     if not item_number(work) or not hasattr(client, 'next_rev'):
         return None
     from sheet2d.drawingdiff import CLERICAL
-    if was and (was['same'] or was.get('renamed')):
+    if was and was['same']:         # with new words the new STEP goes along, so sparkCAD is asked about that one and its word counts (ADR-339)
         work = dict(work, step=was['step'])
     try:
         record = copy.deepcopy(handover_record(work, finished=False))
