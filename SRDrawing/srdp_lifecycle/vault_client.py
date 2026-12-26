@@ -53,7 +53,7 @@ LEVELS = ('engineer', 'readonly', 'none')
 RENEW_LEFT_S = 60                       # a session is renewed when less than this is left (they last an hour)
 LOGIN_REFUSED = (400, 401, 403, 422)    # the platform's "no" to a login or a renewal
 # The sparkCAD migration that adds each add-in call, named when the vault answers 404 for it.
-MIGRATION_OF = {'scad_addin_numbers': '0312', 'scad_addin_view': '0297', 'scad_checkout_state': '0248', 'scad_start_change': '0204', 'scad_checkout': '0204', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
+MIGRATION_OF = {'scad_same_model': '0324', 'scad_addin_numbers': '0312', 'scad_addin_view': '0297', 'scad_checkout_state': '0248', 'scad_start_change': '0204', 'scad_checkout': '0204', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
                 'scad_checkin': '0211', 'scad_part_types': '0211', 'scad_reserve_numbers': '0211'}
 NUMBERS_MAX = 500                       # scad_addin_numbers takes this many at a time
 RESERVE_MAX = 50                        # scad_reserve_numbers takes 1 to 50 at a time

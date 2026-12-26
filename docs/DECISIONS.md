@@ -5672,7 +5672,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A new description on a released part gives a new STEP and F3D too. The shape is the same, so it stays a change of words (A.01): only the part's own words inside the STEP differ. With no new words the
     released STEP goes again, as before (ADR-191).
   - The Drawing PDF tick is gone (it left the PDF out of the vault). Drawing and PDF always go, and an assembly's parts list too.
-- Needs the vault to compare the shape (`model_sha256`), not the file's bytes, before it asks for a new letter; until then sparkCAD asks for one at Submit after a new description on a released part.
+- Needs the vault (step 0324) to compare the shape, not the file's bytes, before it asks for a new letter; until then sparkCAD asks for one at Submit after a new description on a released part.
 - An assembly's save sends no part along, so the window has one row.
 - Tests: `tests/test_confirm_before_save.py`.
 - Reopen if: Fusion writes something else than the file's name as the product name of a part's STEP.
@@ -5682,7 +5682,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   identify that model as still identical to the original". The print of ADR-191 is the STEP's text. In work Fusion it stayed the same for a plain copy, a new name and another material, but a color changed it, and so
   did a hole changed and changed back (the last digit of a number).
 - Decision:
-  - `vieweng/shapeprint.py` measures every face of the STEP: kind, area, middle, and how it is spread around that middle, in the model's own axes, in steps of 0.0001 mm. The spread has a sign, so a mirrored part differs.
+  - `vieweng/shapeprint.py` measures every face of the STEP: kind, area, middle, and how it is spread around that middle, in the model's own axes, in steps of 0.0001 mm. The spread has a sign, so a mirrored part differs, also a bar twisted left or right.
     It is sent in the record as `shape_sha256`.
   - **Duplicate:** a new part number is stopped when sparkCAD has an item with the same shape, material, threads, sheet metal data and, for an assembly, parts and quantities. The Save to vault window names that item;
     an obsolete one is to be recovered. Made parts and assemblies only. sparkCAD compares (`scad_same_model`), so there is one rule; the save itself is to be refused there too.

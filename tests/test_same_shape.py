@@ -48,7 +48,24 @@ def _plate(thick=9.525, radius=3.175, x=12.7, fillet=0.0, undone=False, mirrored
     return shape
 
 
-def _step(path, color=None, name='PRT-0001 PLATE', **size):
+def _twisted(turn):
+    """A square bar twisted to one side: left and right have the same faces, and only the way they turn differs."""
+    import math
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
+    from OCP.gp import gp_Pnt
+    bar = BRepOffsetAPI_ThruSections(True)
+    for level in (-1, 0, 1):
+        wire = BRepBuilderAPI_MakePolygon()
+        for corner in range(4):
+            at = math.radians(45 + 90 * corner + level * turn)
+            wire.Add(gp_Pnt(10 * math.cos(at), 10 * math.sin(at), 20.0 * level))
+        wire.Close()
+        bar.AddWire(wire.Wire())
+    return bar.Shape()
+
+
+def _step(path, color=None, name='PRT-0001 PLATE', shape=None, **size):
     from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
     from OCP.STEPCAFControl import STEPCAFControl_Writer
     from OCP.STEPControl import STEPControl_AsIs
@@ -59,7 +76,7 @@ def _step(path, color=None, name='PRT-0001 PLATE', **size):
     from OCP.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_DocumentTool
     doc = TDocStd_Document(TCollection_ExtendedString('XmlXCAF'))
     XCAFApp_Application.GetApplication_s().NewDocument(TCollection_ExtendedString('MDTV-XCAF'), doc)
-    label = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()).AddShape(_plate(**size), False)
+    label = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()).AddShape(shape or _plate(**size), False)
     TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
     if color:
         XCAFDoc_DocumentTool.ColorTool_s(doc.Main()).SetColor(label, Quantity_Color(*color, Quantity_TOC_RGB), XCAFDoc_ColorSurf)
@@ -81,6 +98,12 @@ def test_a_color_or_a_cut_taken_back_is_the_same_shape(tmp_path, other):
 @pytest.mark.parametrize('other', [{'mirrored': True}, {'radius': 3.18}, {'x': 12.71}, {'thick': 9.535}, {'fillet': 2.0}])
 def test_any_physical_change_is_another_shape(tmp_path, other):
     assert not same_shape(_step(tmp_path / 'a.step'), _step(tmp_path / 'b.step', **other))
+
+
+def test_left_and_right_hand_and_the_opposite_place_are_other_shapes(tmp_path):
+    left, right = _step(tmp_path / 'l.step', shape=_twisted(20)), _step(tmp_path / 'r.step', shape=_twisted(-20))
+    assert shape_print(left) and shape_print(left) != shape_print(right)
+    assert not same_shape(_step(tmp_path / 'a.step'), _step(tmp_path / 'b.step', x=50.8 - 12.7))        # the hole at the other end, as far in
 
 
 def test_a_fillet_that_grew_by_a_hundredth_is_another_shape(tmp_path):
