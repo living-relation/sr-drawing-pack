@@ -144,6 +144,7 @@ def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keep
                         lambda *a, **k: seen.update(map=k.get('stamp_map')) or
                         {'folder': 'f', 'message': 'ok', 'upload': None})
     monkeypatch.setattr(type(ses), '_vault', lambda self, a: None)
+    ses.command('set_process', {'text': 'CNC MILLED'})
     ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
     assert seen['pdf'] == [None]
     clean = DrawingDocument.from_dict(vault_copy(dict(ses.doc, draft=None)))
@@ -169,11 +170,10 @@ def test_the_editor_export_pdf_is_always_a_draft_check_print_even_with_no_draft_
     assert ses.doc['draft'] is None
 
 
-def test_the_editor_page_asks_about_shop_files_and_the_process():
+def test_the_editor_page_asks_about_the_process():
     here = os.path.join(os.path.dirname(rt.__file__), 'drawing_editor', 'static')
     html = open(os.path.join(here, 'index.html'), encoding='utf-8').read()
     js = open(os.path.join(here, 'editor.js'), encoding='utf-8').read()
-    assert 'id="vault-shop-choices"' in html and "run('set_shop_files'" in js
     assert 'data-process' in html and "run('set_process'" in js
 
 

@@ -689,19 +689,18 @@ def split_keep(design, cid, part):
     if comp is None:
         raise RuntimeError('the linked part was not found')
     from srdp_lifecycle.own_record import WAIT
-    if not (part['part_number'] or part['description']):
-        return True
+    values = [(field, value) for field, value in (('partNumber', part['part_number']), ('description', part['description'])) if value]
+    if all(getattr(comp, field) == value for field, value in values):
+        return True         # nothing to write, so nobody has to be asked
     shared = shared_by(design, comp, part['part_number'], moved=True)
     if shared == WAIT:
         return False
     if shared:
         raise RuntimeError(shared)
-    kept = True
-    for field, value in (('partNumber', part['part_number']), ('description', part['description'])):
-        if value and getattr(comp, field) != value:
+    for field, value in values:
+        if getattr(comp, field) != value:
             setattr(comp, field, value)
-            kept = False
-    return kept
+    return False            # looked at once more: Fusion can write over it
 
 
 def save_design(design):

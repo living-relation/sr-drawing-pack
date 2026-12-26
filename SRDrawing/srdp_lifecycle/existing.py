@@ -103,8 +103,8 @@ def _part_of(path):
 
 
 def let_go(number, design_id):
-    """This Fusion file is a different part than `number` after all, though it was drawn as that item before (the engineer's
-    earlier Yes to "this file takes its place", ADR-325): the item keeps its drawing, and this file gets one of its own."""
+    """This Fusion file is a different part than `number` after all, though it was drawn as that item before (by the
+    engineer who had the item checked out then, ADR-337): the item keeps its drawing, and this file gets one of its own."""
     if not is_vault_number(number or ''):
         return
     items = read_link(folders(number, None)[0]).get('path')
