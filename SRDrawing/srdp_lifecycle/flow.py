@@ -24,7 +24,7 @@ import shutil
 import tempfile
 
 from . import handover as ho
-from . import checkout, existing, looks, materials, naming, one_name, package, part_numbers, preflight, stepcopy, vault_client
+from . import checkout, existing, looks, materials, naming, one_name, package, part_numbers, preflight, stepcopy, twins, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 NOT_GIVEN = 'this sparkCAD never gave out %s; '
@@ -159,9 +159,11 @@ def released_model(work, client):
     None when nothing is released or it could not be asked (sparkCAD checks again at Submit).
     'step' is the released file. 'renamed': the model is the same and only the part's own description changed, so a new STEP goes along
     (every file has the new words, ADR-339), but the change is still one of words. sparkCAD knows a model by its STEP file's bytes, and Fusion writes the time into every
-    export: a save of the same model sends the released file again, so a drawing-only change keeps its letter (ADR-191).
+    export: a save of the same model sends the released file again, so a drawing-only change keeps its letter (ADR-191). A model that only has other
+    colors, or a cut that was taken back, is the same one too ('colors': the vault keeps the released ones, ADR-342).
     The released file of another model is only compared with, and does not stay on this PC (ADR-338)."""
     from sheet2d.drawingfile import same_model
+    from vieweng.shapeprint import same_shape
     step, number = work.get('step'), item_number(work)
     if not number or not step or not os.path.isfile(step) or not hasattr(client, 'released_model'):
         return None
@@ -181,7 +183,9 @@ def released_model(work, client):
                 copy = stepcopy.ap242_path(step)
                 if os.path.isfile(copy) and os.path.getmtime(copy) >= os.path.getmtime(step):
                     shutil.copyfile(copy, stepcopy.ap242_path(path))      # the same model: not made a second time
-            elif sha256_file(path) == got['sha256'] and same_model(step, path, number):
+            elif sha256_file(path) == got['sha256'] and same_shape(step, path):
+                out.update(same=True, step=path, colors=True)
+            elif sha256_file(path) == got['sha256'] and (same_model(step, path, number) or same_shape(step, path, number)):
                 out.update(renamed=True, step=path)
             else:
                 shutil.rmtree(kept, ignore_errors=True)
@@ -227,6 +231,8 @@ def next_rev(work, client, was, typed_numbers=None, typed_beside=None):
         record = copy.deepcopy(handover_record(work, finished=False))
         ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
         record['letter_reason'] = CLERICAL
+        if (was or {}).get('renamed'):
+            twins.with_shape(record, work['step'])      # new words, maybe new colors too: sparkCAD goes by the shape
         answer = client.next_rev(record)
     except (VaultError, package.PackageError, OSError):
         return None
@@ -594,6 +600,10 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
     record = copy.deepcopy(handover_record(work))
     ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
     record.update(letter or {})
+    twin = twins.duplicate(record, work['step'], client) if client is not None else ''
+    if twin:
+        raise package.PackageError(twin)
+    twins.with_shape(record, work['step'])
     if part_type:
         record['part_type'] = part_type
     record.pop('shop_files', None)
