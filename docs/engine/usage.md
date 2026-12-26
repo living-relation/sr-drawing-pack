@@ -68,6 +68,8 @@ the vault; it says why and opens the part in sparkCAD. With the check-out any fi
 checked out becomes a new part: one window shows its number and description from Fusion's properties to confirm or edit, and they go back into those same
 properties. The new part needs its own description. To make a new part from a copy while you have the first part checked out, type another part number in the copy's
 properties in Fusion first, and then its description: until a copy made in Fusion's web panel has its own number, its description is the first part's too.
+A number typed on a part inside an assembly that another Fusion file has is taken off at the next SR Drawing click: that part gets a number and a description
+of its own, and the window names the file that has the number (ADR-344). If you meant that very part, delete yours and insert that file.
 
 **The sparkCAD strip (ADR-215).** When a vault model comes to the front, a slim panel named sparkCAD opens on Fusion's right. It
 shows the part's number, rev and state, who has it checked out, its data card, its linked documents, who saved it last, and which
