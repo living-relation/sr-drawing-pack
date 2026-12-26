@@ -33,9 +33,7 @@ def make(tmp_path, pn='PRT-0001', kind='PRT'):
     return h, files
 
 
-def test_default_outputs_and_file_types():
-    assert package.default_outputs('part') == ['drawing_pdf']         # no engine DXF (ADR-127)
-    assert package.default_outputs('assembly') == ['drawing_pdf', 'parts_list']
+def test_file_types():
     assert not package.role_fits('drawing_pdf', 'x.dxf')
     assert package.role_fits('dxf', 'PLATE.DXF') and not package.role_fits('dxf', 'plate.pdf')
     assert package.role_fits('print_3mf', 'lid.3mf')
@@ -53,7 +51,7 @@ def test_build_package_copies_files_and_records_fingerprints(tmp_path):
     folder, rec = package.build_package(str(out), h, files, ['drawing_pdf', 'dxf'])
     assert os.path.basename(folder) == 'PRT-0001'
     names = sorted(os.listdir(folder))
-    assert names == sorted(['PRT-0001.sparkcad.json', 'model.step', 'model.pdf', 'model.dxf'])
+    assert names == sorted(['PRT-0001.sparkcad.json', 'model.step', 'PRT-0001.pdf', 'model.dxf'])
     fp = h['step_sha256']
     by_role = {f['role']: f for f in rec['files']}
     assert set(by_role) == {'step', 'drawing_pdf', 'dxf'}

@@ -34,7 +34,11 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 
 ## Save to vault (in the editor)
 
-When the drawing is ready, press **Save to vault** in the editor. Every part is one **Part** (ADR-166):
+When the drawing is ready, press **Save to vault** in the editor. First check that it is the right file: the window shows the Fusion file, the
+part number, the description, the revision, and whether it is a new part. Change the description there (and the number, while the part is new) and
+SR Tools writes it into Fusion's properties, makes every file new and saves (ADR-339). Leave the design open in Fusion for that.
+
+Every part is one **Part** (ADR-166):
 the **Process note** says how it is made. SR Drawing suggests it from the model ("PROCESS: MJF, PA12"); accept it or type any
 process. It prints on sheet 1, and the tolerance block takes that process's values (a 3D print is looser than a milled part). **Shop file** shows
 what goes to the machine. Fusion writes it from the same model as the STEP: a cut file (DXF) for a bent or cut part, a print

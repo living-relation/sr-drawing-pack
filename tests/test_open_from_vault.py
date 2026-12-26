@@ -177,7 +177,6 @@ def test_the_editor_opens_from_the_vault_and_saves_back(tmp_path, monkeypatch):
     out = first.command('save_to_vault', {'wanted': ['drawing_pdf']})      # the editable file goes anyway
     assert out['vault']['uploaded']
     assert any(n.endswith('.srdrawing') for n in os.listdir(out['vault']['folder']))
-    assert 'drawing_source' not in [r for r, _l in first.vault_panel()['roles']]
 
     ses = Session(docio.open_file(result['drawing'])['document'])          # any drawing open in the editor
     ses.vault_client = FakeVault(str(tmp_path / 'fv'))

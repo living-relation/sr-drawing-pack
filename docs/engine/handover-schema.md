@@ -51,6 +51,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `f3d` (Fusion's own archive of the same design, written with the STEP, P10a, ADR-110), `drawing_pdf`, `dxf` (Fusion's own DXF, written with the STEP, ADR-311; the engine writes none, ADR-127), `drawing_source`, `parts_list`, `print_3mf` (Fusion's own `.3mf`, written with the STEP, never sliced, ADR-311), `explode_copy` + `explode_states` (`<name>.explode.glb` and `<name>.explode-states.json`: the drawing's named explode states and the 3D copy they were made on, for sparkCAD's viewer, ADR-136). `nc`, `gcode` and `shop_file` are no longer sent (ADR-311) |
 | `name` | File name inside the package folder |
 | `sha256` | sha256 of that file |
+| `part_number`, `description` | What SR Drawing read inside that file right before the save (ADR-339): on `drawing_source`, `bom_json` and a new `step`. Both are the record's own, or the save is refused. Left out on a file that does not say |
 | `made_from` | The `step_sha256` it was made from; null for the STEP itself. A file whose `made_from` differs from the record's `step_sha256` fails validation |
 | `protocol` | `step` and `step_ap242` only: `AP242`, `AP214` or `AP203` from that file's header, or null |
 

@@ -7,6 +7,7 @@ import os
 import shutil
 
 from . import handover as ho
+from .one_name import file_name
 
 # A part is one universal Part (E8a, ADR-166): how it is made is a drawing note. The list is sparkCAD's own data (Q6a,
 # ADR-109): each type is a recipe of required files that an Engineer or Platform Admin edits there. Save to vault shows a
@@ -67,11 +68,6 @@ def part_types_for(kind, types=None):
     return [t for t in types if not t['kinds'] or not kind or kind in t['kinds']]
 
 
-def find_part_type(key, types=None):
-    """The type with this key, or None (a pick made before ADR-166, such as laser, is no longer in the list)."""
-    return {t['key']: t for t in clean_part_types(types) or clean_part_types(SEED_PART_TYPES)}.get(key)
-
-
 def default_part_type(kind, types=None):
     """The part type before the engineer picks one: the one type that names this kind, when only one does
     (part for PRT, assembly for ASY / SUB, cable for CBL in sparkCAD's list), else the first that names no kind, else
@@ -94,12 +90,6 @@ def check_part_type(value, kind=None, types=None):
     return value
 
 
-def default_outputs(part_type, types=None):
-    """The ticks Save to vault starts with: always the drawing PDF; the parts list for an assembly type."""
-    t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
-    return ['drawing_pdf'] + (['parts_list'] if t and set(t['kinds']) & {'ASY', 'SUB'} else [])
-
-
 def _paths(value):
     """A role's files: one path, or a list of paths."""
     if isinstance(value, (list, tuple)):
@@ -112,10 +102,11 @@ def role_fits(role, path):
     return os.path.splitext(name)[1] in ROLE_EXT.get(role, ()) and not name.endswith('.gcode.3mf')
 
 
-def build_package(out_root, handover, files, wanted):
+def build_package(out_root, handover, files, wanted, words=None):
     """Copy the STEP and every ticked output into <out_root>/<part number>/ and write the finished hand-over record
     there. `files` maps role -> path, or a list of paths (the STEP under 'step');
-    `wanted` lists the ticked roles.
+    `wanted` lists the ticked roles. words: {role: (part number, description)} as read in the files (one_name, ADR-339),
+    kept beside each file's fingerprint.
 
     Refuses a draft (no vault number, ADR-058), a ticked role with no file or the wrong file type, and a STEP that
     no longer matches the record's fingerprint (the model was exported again after the drawing was made).
@@ -152,7 +143,7 @@ def build_package(out_root, handover, files, wanted):
     always = ['step'] + [r for r in ('step_ap242', 'bom_json', 'f3d', 'explode_copy', 'explode_states') if files.get(r)]
     for role in always + [r for r in wanted if r not in always]:
         for src in _paths(files[role]):
-            dst = os.path.join(folder, os.path.basename(src))
+            dst = os.path.join(folder, file_name(role, src, number))
             if os.path.exists(dst):
                 raise PackageError('two files are both named %s; rename one of them'
                                    % os.path.basename(src))
@@ -161,10 +152,12 @@ def build_package(out_root, handover, files, wanted):
                      'made_from': None if role == 'step' else fp}
             if role in ('step', 'step_ap242'):
                 entry['protocol'] = ho.step_protocol(dst)
+            if role in (words or {}):
+                entry['part_number'], entry['description'] = words[role]
             entries.append(entry)
     record = dict(handover, files=entries)
     if 'drawing_source' in wanted:
-        record['drawing_source'] = os.path.basename(_paths(files['drawing_source'])[0])
+        record['drawing_source'] = file_name('drawing_source', _paths(files['drawing_source'])[0], number)
     probs = ho.validate(record)
     if probs:
         raise PackageError('; '.join(probs))

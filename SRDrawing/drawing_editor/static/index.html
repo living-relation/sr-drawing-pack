@@ -229,7 +229,12 @@
   #vault-dialog p.bad { color: var(--bad); font-size: 12px; }
   .attach-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; margin: 6px 0; }
   [data-process] { width: 100%; box-sizing: border-box; }
-  #vault-shop { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 6px 10px; }
+  #vault-confirm, #vault-shop { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 6px 10px; }
+  #vault-confirm dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; align-items: center; margin: 6px 0; }
+  #vault-confirm dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  #vault-confirm input { width: 100%; box-sizing: border-box; }
+  #vault-confirm { min-width: 26rem; }
+  #vault-kind { font-size: 14px; font-weight: 600; }
   #vault-dialog #vault-shop-choices label { display: inline-block; margin-right: 14px; }
   #vault-bought-list { max-height: 9rem; overflow-y: auto; margin: 4px 0; padding-left: 20px; }
   .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -820,6 +825,17 @@
   <form method="dialog">
     <h2 title="Sends this drawing, its outputs and the model to the vault">Save to vault</h2>
     <div id="vault-form">
+    <fieldset id="vault-confirm">
+      <legend title="What you change here is written into the file properties in Fusion, and every file is made new from it">Is this the right file?</legend>
+      <p id="vault-kind"></p>
+      <dl>
+        <dt>File in Fusion</dt><dd id="vault-file"></dd>
+        <dt>Part number</dt><dd><b id="vault-number-kept"></b><input id="vault-number" type="text" aria-label="Part number" autocomplete="off" spellcheck="false"></dd>
+        <dt>Description</dt><dd><input id="vault-description" type="text" aria-label="Description" autocomplete="off"></dd>
+        <dt>Revision</dt><dd id="vault-rev"></dd>
+      </dl>
+      <p id="vault-renamed" class="muted"></p>
+    </fieldset>
     <label id="vault-type-row">Part type <select id="vault-part-type" title="Kept with the drawing"></select></label>
     <div class="process-row" title="How the part is made, any process. It prints as a note on sheet 1">
       <label>Process note <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made"></label>
@@ -828,7 +844,6 @@
       <p class="muted" data-why></p>
     </div>
     <p id="vault-material" class="bad"></p>
-    <div id="vault-roles"></div>
     <fieldset id="vault-shop">
       <legend title="The file a machine reads. Fusion writes it from this model, together with the STEP">Shop file</legend>
       <div id="vault-shop-choices"></div>

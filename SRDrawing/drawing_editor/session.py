@@ -20,7 +20,7 @@ from sheet2d.formats import template_for
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
-from . import agent, arrange, bom_change, docio, explode_panel, exports, first_explode, fusion_link, grown, links, palette_panel, view_jobs
+from . import agent, arrange, bom_change, docio, explode_panel, exports, first_explode, fusion_link, grown, links, palette_panel, vaultwindow, view_jobs
 from .freeplace import free_centre
 
 UNDO_DEPTH = 50
@@ -111,6 +111,7 @@ class Session(object):
         self.to_place = {}       # view id -> its centre while it waits for its lines, then it goes where it fits (ADR-192)
         self.rebuild = fusion_link.Rebuild(self)     # the Rebuild button (ADR-298)
         self.join = False        # a Rebuild put the model's data in; its views belong to the same undo step
+        self.was_number = ''            # the number a new part had before the Save to vault window gave it another (ADR-339)
         self.rebuild_from = None        # the drawing the last Rebuild (or new list) started from, as the undo stack holds it
         self.refit = set()              # exploded views planned again that may take another scale when they outgrew their sheet
         self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
@@ -294,9 +295,10 @@ class Session(object):
         """True when an undo went back to the properties and BOM of an earlier read."""
         return bool(self.model_read and self.follows != self.model_read and self._own_read())
 
-    def rebuilt(self, folder, drawing):
+    def rebuilt(self, folder, drawing, words=None):
         """Fusion read the design again for this drawing: take the properties, the BOM and the views from it, as one undo
-        step. Returns {'said': what changed}, or {'problem'} when another drawing is open by now."""
+        step. Returns {'said': what changed}, or {'problem'} when another drawing is open by now. words: what the Save to vault window
+        had written into Fusion before that read (ADR-339); it is a problem when Fusion does not say so now."""
         from generate_sheet import _belongs, drawing_number, start_step_copy
         if (self.path or '') != drawing or self.view_only():
             return {'problem': 'Another drawing was opened meanwhile. Click Rebuild again.'}
@@ -317,6 +319,11 @@ class Session(object):
         self._look_at_rev()
         if said[0] == NOTHING_NEW and stamp and self.read_stamp() not in ('', stamp):
             said[0] = NOT_SHOWN
+        if words and number != mine and number == words['number']:
+            self.was_number = mine      # its file takes the new number at the save
+        wrong = vaultwindow.not_taken(self, words) if words else ''
+        if wrong:
+            return {'problem': wrong}
         return {'said': ' '.join(t for t in said if t and not (t in (NOTHING_NEW, NOT_SHOWN, SKETCH_NEW) and any(said[1:])))}
 
     def _shop_news(self, was):
@@ -1061,7 +1068,7 @@ class Session(object):
         then = flow.released_drawing(self.work, client)
         if was or then:
             self.released = {'number': flow.item_number(self.work), 'rev': (was or {}).get('rev') or '',
-                             'same': bool(was and was['same']), 'drawing': then}
+                             'same': bool(was and (was['same'] or was.get('renamed'))), 'drawing': then}
         doc = DrawingDocument.from_dict(self.doc)
         self.rev_said = flow.next_rev(self.work, client, was, typed_mfr(doc), typed_beside(doc))
         return self.rev_said
@@ -1626,6 +1633,7 @@ class Session(object):
             self._vault_note = self._newer_in_vault(client)
             self._checkout = self._checkout_note(client)
             self._look_at_rev()
+            self._confirm = vaultwindow.to_confirm(self, client)
         return {}
 
     def _checkout_note(self, client):
@@ -1770,6 +1778,9 @@ class Session(object):
         over = overlap_stops(on_blocks(d))      # rev A fills the rev table's empty row, so the table stays as tall
         if over:
             raise ValueError('Not saved to the vault: %s.' % over[0])    # handbuilt-cad DRAWING-RULES 13a (ADR-289)
+        writing = vaultwindow.confirmed(self, client, a)
+        if writing:
+            return {'vault': writing}
         self.take_approvals()      # an approved rev's row goes with its own date, never the next approval's (ADR-306)
         was = flow.released_model(self.work, client) if client is not None else None
         if client is not None:
@@ -1801,22 +1812,18 @@ class Session(object):
             work = dict(work, step=was['step'])
             self.source = {'step_name': os.path.basename(was['step']), 'step_sha256': was['sha256'],
                            'model_sha256': model_fingerprint(was['step'])}
-        wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
-        if 'drawing_source' not in wanted:
-            wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
-        wanted = [r for r in wanted if r not in package.SHOP_ROLES]
-        if self._kind() in ('ASY', 'SUB') and 'parts_list' not in wanted:
+        wanted = ['drawing_pdf', 'drawing_source']      # always both (ADR-112, ADR-339): no item goes without its drawing
+        if self._kind() in ('ASY', 'SUB'):
             wanted.append('parts_list')          # an assembly never goes without its parts list (ADR-202)
         attachments = {shop['role']: shop['path']} if shop and shop['path'] else {}
         wanted += attachments
         files = {}
-        if 'drawing_source' in wanted:
-            # First, so a numbered draft is renamed before the PDF is named beside it.
-            if self.path and docio.is_srdrawing(self.path):
-                files['drawing_source'] = self._save(self.path)['path']
-            else:
-                files['drawing_source'] = numbered_path(self._beside('.srdrawing'), self.doc)
-                docio.save(self.doc, files['drawing_source'], source=self.source)
+        # First, so a numbered draft is renamed before the PDF is named beside it.
+        if self.path and docio.is_srdrawing(self.path):
+            files['drawing_source'] = self._save(self.path)['path']
+        else:
+            files['drawing_source'] = numbered_path(self._beside('.srdrawing'), self.doc)
+            docio.save(self.doc, files['drawing_source'], source=self.source)
         # ADR-139 (Daniel 2026-12-14, W7a): the vault's PDF carries no "DRAFT n, NOT RELEASED" band or watermark.
         # sparkCAD shows Draft or Approved and the release stamp fills REV and APPROVED BY, so a released PDF must
         # not say draft. The .srdrawing keeps its draft number; the PDF and its stamp map are made without it.
@@ -1908,7 +1915,8 @@ class Session(object):
         if not panel.copy or not panel.sha:
             return ' Explode states not sent to sparkCAD: the 3D copy of the model is not ready (%s).' % (
                 panel.error or panel.state)
-        base = os.path.splitext(os.path.basename(files['drawing_pdf']))[0]
+        from srdp_lifecycle import flow
+        base = self.work and flow.item_number(self.work) or os.path.splitext(os.path.basename(files['drawing_pdf']))[0]
         pair = explode_export.write_pair(self.doc, panel.copy, panel.sha,
                                          os.path.join(os.path.dirname(files['drawing_pdf']), 'explode'), base, sent_sha)
         if not pair:
@@ -2119,17 +2127,15 @@ class Session(object):
         from .sheetchecks import listed_parts, overlap_stops, vault_stops
         doc = DrawingDocument.from_dict(self.doc)
         model = flow.vault_blockers(self.work)
-        return {'blocked': model + vault_stops(doc) + overlap_stops(over),      # shown when the window opens, not after pressing
+        return {'confirm': getattr(self, '_confirm', None),
+                'blocked': model + vault_stops(doc) + overlap_stops(over),      # shown when the window opens, not after pressing
                 'fix_in_fusion': bool(model),       # the rest is put right on the drawing
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
-                'flags': flow.flags(self.work, listed_parts(doc, self.work.get('records') or [])) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
-                                                          if r not in package.SHOP_ROLES + ('drawing_source', 'parts_list')],
+                'flags': flow.flags(self.work, listed_parts(doc, self.work.get('records') or [])) + [n for n in [getattr(self, '_vault_note', '')] if n],
                 'checkout': getattr(self, '_checkout', {'text': '', 'url': ''}),
                 'bought': part_numbers.counted_as_bought(self.work.get('records') or []),
                 'shop_files': self._shop_panel(process),
-                'ticked': package.default_outputs(ptype, types),
-
                 'part_type': ptype,
                 'part_types': [[t['key'], t['label']] for t in package.part_types_for(self._kind(), types)]}
 
@@ -2141,7 +2147,7 @@ class Session(object):
         vaults = (self.work or {}).get('folder') if self.view_only() else ''
         if vaults and os.path.normcase(os.path.dirname(os.path.abspath(path))) == os.path.normcase(os.path.abspath(vaults)):
             raise ValueError('This drawing is open view only. Save as keeps a copy of your own.')
-        target = numbered_path(path, self.doc)
+        target = numbered_path(path, self.doc, self.was_number)
         if target != path and os.path.exists(target):
             raise ValueError('not saved: %s is already there (another drawing with this part number); '
                              'save this one under another name (Save as)' % os.path.basename(target))
@@ -2152,9 +2158,12 @@ class Session(object):
             if os.path.isfile(path):
                 os.remove(path)
             out['renamed_from'] = path
-        self.path = target
+        self.path, was, self.was_number = target, self.was_number, ''
         self.dirty = False
         self._remember()
+        if was:
+            from srdp_lifecycle import existing
+            existing.forget(was, path)
         return out
 
     def _beside(self, ext):

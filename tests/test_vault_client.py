@@ -598,8 +598,8 @@ def test_the_save_message_says_what_happened_to_the_part_type(monkeypatch, tmp_p
     monkeypatch.setattr(flow, 'handover_record', lambda work: {'part_number': 'PRT-0001'})
     monkeypatch.setattr(flow.stepcopy, 'ensure_ap242', lambda step: None)
     built = []
-    monkeypatch.setattr(package, 'build_package', lambda root, rec, files, wanted: built.append(rec) or ('f', rec))
-    work = {'step': 's.step'}
+    monkeypatch.setattr(package, 'build_package', lambda root, rec, files, wanted, words=None: built.append(rec) or ('f', rec))
+    work = {'step': 'PRT-0001.step'}
     ok = flow.save_to_vault(work, {}, [], {}, str(tmp_path), Client(
         {'part_type': {'key': 'laser', 'label': 'Laser / plasma cut', 'status': 'set'}}), part_type='laser')
     assert built[-1]['part_type'] == 'laser' and 'Part type set in sparkCAD: Laser / plasma cut.' in ok['message']

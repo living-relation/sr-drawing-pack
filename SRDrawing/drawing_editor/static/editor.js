@@ -1672,14 +1672,6 @@ function goTo(c) {
 }
 
 // The outputs to send: filled when the dialog opens and again when the part type changes.
-function vaultRoles() {
-  var v = scene.vault;
-  $('vault-roles').innerHTML = v.roles.map(function (r) {
-    return '<label><input type="checkbox" data-role="' + esc(r[0]) + '"' +
-      (v.ticked.indexOf(r[0]) >= 0 ? ' checked' : '') + '> ' + esc(r[1]) + '</label>';
-  }).join('');
-}
-
 // Windows' own file window, shown by the editor's server: a page cannot see a file's folder (ADR-162).
 function browse(what, picked) {
   fetch('/api/browse', {method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -1813,7 +1805,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function
 });
 
 function partTypeChanged() {
-  run('set_part_type', {part_type: $('vault-part-type').value}, vaultRoles);
+  run('set_part_type', {part_type: $('vault-part-type').value});
 }
 
 function openVault() {
@@ -1827,7 +1819,7 @@ function openVault() {
     }).join('');
     $('vault-part-type').value = v.part_type;
     $('vault-type-row').hidden = v.part_types.length < 2;
-    vaultRoles();
+    vaultConfirm(v.confirm);
     vaultShop();
     vaultBought();
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
@@ -1839,6 +1831,42 @@ function openVault() {
   });
 }
 
+// First the engineer checks which file this is (ADR-339). An edit goes into Fusion's properties before anything is saved.
+function vaultConfirm(c) {
+  $('vault-confirm').hidden = !c;
+  if (!c) return;
+  $('vault-kind').textContent = c['new'] ? 'New part' : 'Revision of ' + c.number + (c.released ? ', released as Rev ' + c.released : ', not released yet');
+  $('vault-file').textContent = c.file;
+  $('vault-number').value = c.number;
+  $('vault-number').hidden = !c.number_open;            // a part in sparkCAD keeps its number
+  $('vault-number').title = 'Another number must come from sparkCAD and be free';
+  $('vault-number-kept').textContent = c.number_open ? '' : c.number;
+  $('vault-description').value = c.description;
+  $('vault-rev').textContent = c.rev;
+  vaultRenamed();
+}
+
+function vaultRenamed() {
+  var c = scene.vault && scene.vault.confirm;
+  if (!c) return;
+  var number = $('vault-number').value.trim().toUpperCase(), text = $('vault-description').value.trim().toUpperCase();
+  var name = number !== c.number || text !== c.description ? number + ' ' + text : c.renamed;
+  $('vault-renamed').textContent = name && name !== c.file.toUpperCase() ? 'Save to vault renames the file in Fusion to "' + name + '".' : '';
+}
+['vault-number', 'vault-description'].forEach(function (id) { $(id).addEventListener('input', function () { vaultRenamed(); vaultMessage(''); }); });
+
+var vaultAgain = null;      // the save that goes on by itself once Fusion has the confirmed words and the drawing took them
+
+$('vault-dialog').addEventListener('close', function () { vaultAgain = null; });       // Cancel: Fusion keeps the words, nothing is saved
+
+function vaultWritten(problem) {
+  var a = vaultAgain;
+  vaultAgain = null;
+  if (!problem) { vaultSend({confirm: a.confirm, written: true}); return; }
+  vaultBusy(false);
+  vaultMessage('Not saved to the vault: ' + problem, true);
+}
+
 // The answer stays in the window, so a save that was refused is never missed (Daniel 2026-12-21).
 function vaultMessage(text, bad) {
   $('vault-msg').textContent = text;
@@ -1846,7 +1874,7 @@ function vaultMessage(text, bad) {
 }
 
 function vaultBusy(busy, done) {
-  $('vault-go').disabled = busy;
+  $('vault-go').disabled = $('vault-number').disabled = $('vault-description').disabled = busy;
   $('vault-go').hidden = !!done;
   $('vault-form').hidden = !!done;       // saved: only the answer and the way on are left
   $('vault-close').textContent = done ? 'Close' : 'Cancel';
@@ -1869,13 +1897,17 @@ function vaultWords(vault) {              // the save waits for what the changed
 }
 
 function saveToVault() {
-  var wanted = [];
-  Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
-    if (b.checked) wanted.push(b.getAttribute('data-role'));
-  });
+  vaultSend({confirm: scene.vault && scene.vault.confirm &&
+    {number: $('vault-number').value, description: $('vault-description').value}});
+}
+
+function vaultSend(a) {
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
-  run('save_to_vault', {wanted: wanted}, function (r) {
+  vaultAgain = a.written ? null : a;
+  run('save_to_vault', a, function (r) {
+    if (r.vault.writing) { if (vaultAgain) vaultMessage(r.vault.message); return; }
+    vaultAgain = null;
     if (r.vault.ask_words) { vaultWords(r.vault); return; }
     say(esc(r.vault.message));
     var sent = r.vault.uploaded;
@@ -1887,6 +1919,7 @@ function saveToVault() {
     vaultBusy(false, sent);
     vaultOpen(r.vault.sparkcad_url);            // also there when the page opened: a closed tab is one click away
   }, function (err) {
+    vaultAgain = null;
     vaultBusy(false);
     if (scene.locked) $('vault-dialog').close();       // the sign-in card is under this window
     else vaultMessage(err.message || String(err), true);
@@ -2877,12 +2910,14 @@ function rebuildEnded(report, drawing) {
   if (report.problem) rebuildTells(esc(report.problem), true);
   else if (drawing) { rb.said = report.said ? esc(report.said) + ' ' : ''; rebuildTells(rb.said + 'Drawing the views again…'); }
   else rebuildTells(esc(report.said || 'The views are drawn again.'));      // never empty: say('') asks for the kept words again
+  if (vaultAgain && (report.problem || !drawing)) vaultWritten(report.problem);
   if (!drawing) bomAsk();
 }
 
 function viewsUpdated(r) {
   var said = rb.said;
   rb.said = '';
+  if (vaultAgain) vaultWritten(r.error && 'The views were not updated: ' + r.error);
   if (r.error) { rebuildTells('The views were not updated: ' + esc(r.error), true); return; }
   var lost = r.lost || [], sizes = r.sizes || [];
   if (sizes.length) {

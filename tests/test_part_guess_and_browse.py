@@ -234,7 +234,7 @@ def test_a_part_with_a_bad_file_name_is_still_a_part():
 def test_a_refused_save_keeps_the_window_open_with_the_reason():
     with open(os.path.join(os.path.dirname(srv.__file__), 'static', 'editor.js'), encoding='utf-8') as f:
         js = f.read()
-    body = js[js.index('function saveToVault()'):]
+    body = js[js.index('function vaultSend(a)'):]
     body = body[:body.index('\n}\n')]
     assert 'vaultMessage(err.message' in body and body.count("$('vault-dialog').close()") == 1
 

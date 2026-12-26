@@ -23,7 +23,7 @@ import shutil
 import tempfile
 
 from . import handover as ho
-from . import checkout, existing, materials, naming, package, part_numbers, preflight, stepcopy, vault_client
+from . import checkout, existing, materials, naming, one_name, package, part_numbers, preflight, stepcopy, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 NOT_GIVEN = 'this sparkCAD never gave out %s; '
@@ -153,7 +153,8 @@ NOT_DRAWN = 'not_drawn'         # a drawing's property: nobody has made it yet
 def released_model(work, client):
     """What sparkCAD released last for this item, against the model in `work`: {'rev', 'same', 'step', 'sha256'}, or
     None when nothing is released or it could not be asked (sparkCAD checks again at Submit).
-    'step' is the released file. sparkCAD knows a model by its STEP file's bytes, and Fusion writes the time into every
+    'step' is the released file. 'renamed': the model is the same and only the part's own description changed, so a new STEP goes along
+    (every file has the new words, ADR-339), but the change is still one of words. sparkCAD knows a model by its STEP file's bytes, and Fusion writes the time into every
     export: a save of the same model sends the released file again, so a drawing-only change keeps its letter (ADR-191)."""
     from sheet2d.drawingfile import same_model
     step, number = work.get('step'), item_number(work)
@@ -173,6 +174,8 @@ def released_model(work, client):
                 copy = stepcopy.ap242_path(step)
                 if os.path.isfile(copy) and os.path.getmtime(copy) >= os.path.getmtime(step):
                     shutil.copyfile(copy, stepcopy.ap242_path(path))      # the same model: not made a second time
+            elif sha256_file(path) == got['sha256'] and same_model(step, path, number):
+                out.update(renamed=True, step=path)
         return out
     except (VaultError, OSError):
         return None
@@ -206,7 +209,7 @@ def next_rev(work, client, was, typed_numbers=None, typed_beside=None):
     if not item_number(work) or not hasattr(client, 'next_rev'):
         return None
     from sheet2d.drawingdiff import CLERICAL
-    if was and was['same']:
+    if was and (was['same'] or was.get('renamed')):
         work = dict(work, step=was['step'])
     try:
         record = copy.deepcopy(handover_record(work, finished=False))
@@ -577,7 +580,12 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         note = ' AP242 copy not written (%s); the package has the AP214 STEP only.' % e
     all_files.update({r: p for r, p in (files or {}).items() if p})
     all_files.update({r: p for r, p in (attachments or {}).items() if p})
-    folder, final = package.build_package(out_root, record, all_files, list(wanted))
+    first = (work.get('records') or [{}])[0]
+    sent = {r: p for r, p in all_files.items() if p and (r in wanted or r not in package.CHECKLIST_ROLES + package.SHOP_ROLES)}
+    words, wrong = one_name.look(record, sent, first.get('id') or '')
+    if wrong:           # ADR-339: one part number and description in every file, or nothing goes
+        raise package.PackageError('%s. Open Save to vault again, check the part number and description in the window, then save' % '; '.join(wrong))
+    folder, final = package.build_package(out_root, record, all_files, list(wanted), words)
     if client is None:
         return {'folder': folder, 'handover': final, 'upload': None,
                 'message': 'no vault is set up; the package folder is ready.' + note}

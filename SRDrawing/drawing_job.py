@@ -83,8 +83,28 @@ def sheet_ready(state):
     return state['phase'] == 'done'
 
 
-def fresh_state():
-    return {'phase': 'prepare', 'start': 0}
+class Refused(Exception):
+    """The words confirmed in the Save to vault window can't go into Fusion; nothing was changed."""
+
+
+def fresh_state(words=None):
+    """words: {'number', 'description'} as confirmed in the Save to vault window (ADR-339). They go into the design's file name and
+    properties without another question, and everything is read and made new after that."""
+    return dict({'phase': 'prepare', 'start': 0}, **({'words': words} if words else {}))
+
+
+def _confirmed(state, side, read, locked):
+    """The rename step for the words confirmed in the Save to vault window."""
+    words, first = state['words'], read[0]
+    number, text = words['number'], naming.tidy(words['description'])
+    if locked:
+        raise Refused(locked)
+    used = '' if number == first.get('part_number') or not hasattr(side, 'number_used') else side.number_used(number)
+    if used:
+        raise Refused('The number %s is in use already %s.' % (number, used))
+    return {'phase': 'rename', 'start': 0, 'numbers': {}, 'approved': {first['id']: {
+        'name': naming.new_name(number, text), 'number': number, 'description': text, 'around': first.get('around') or [],
+        'is_root': True}}}
 
 
 def a_copy(state):
@@ -365,7 +385,9 @@ def step(state, work, side, render_mode='Exact Lines'):
                     'parts': [{'id': r['id'], 'name': r.get('name') or r.get('fusion_name') or '', 'solids': r['solids'],
                                'holds': r['holds_parts']} for r in ours]}
         foreign = set()
-        typed = copies.typed_number(read[0], client, design_id) if read else ''
+        words = state.get('words')
+        after = _confirmed(state, side, read, locked) if words else None
+        typed = words['number'] if words else copies.typed_number(read[0], client, design_id) if read else ''
         if typed:                   # the engineer gave the new part its number in Fusion's properties (ADR-337)
             read = [dict(read[0], part_number=typed)] + read[1:]
         if client is not None:
@@ -399,6 +421,9 @@ def step(state, work, side, render_mode='Exact Lines'):
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
         rows = materials.ask_rows(records, naming.proposals(records)) if hasattr(side, 'rename_part') and not locked else []
+        if after:
+            existing.keep_numbers(design_id, {read[0]['id']: words['number']})
+            return dict(after, numbers={cid: n for cid, n in numbers.items() if cid != read[0]['id']})
         if rows:
             return {'phase': 'approve', 'rows': rows, 'numbers': numbers}
         # a copy that got its number in SR BOM is settled as its own model in that step too, with nothing left to write
