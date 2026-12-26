@@ -23,7 +23,7 @@ import shutil
 import tempfile
 
 from . import handover as ho
-from . import checkout, existing, materials, naming, package, part_numbers, preflight, stepcopy, vault_client
+from . import checkout, existing, looks, materials, naming, package, part_numbers, preflight, stepcopy, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 NOT_GIVEN = 'this sparkCAD never gave out %s; '
@@ -196,7 +196,7 @@ def released_drawing(work, client):
     got = client.released_drawing(item_number(work)) if hasattr(client, 'released_drawing') else None
     if not got:
         return None
-    folder = tempfile.mkdtemp(prefix='sr-drawing-compare-')
+    folder = tempfile.mkdtemp(prefix=looks.PREFIXES[1])
     path = os.path.join(folder, item_number(work) + '.srdrawing')
     try:
         client.download(got['path'], path)
@@ -533,7 +533,7 @@ def open_from_vault(client, part_number, root, answer=None):
         raise VaultError('%s in sparkCAD is missing %s; open its design in Fusion and click SR Drawing'
                          % (number, ' and '.join(missing)))
     if seen:
-        folder = tempfile.mkdtemp(prefix='sr-drawing-view-')
+        folder = looks.new()
     else:
         folder = os.path.join(root, number)
         if os.path.isdir(folder):

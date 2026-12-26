@@ -372,8 +372,8 @@ None open.
 - 2026-12-25 (Next, ADR-338): to see in work Fusion with two engineers, once sparkCAD hands out only what was checked in:
   1. Engineer 1 has a released item under change and checked out, with a Save to vault not checked in. Engineer 2, From vault, Both: the released rev (nothing checked in yet), view only, "Engineer 1 has it checked out".
   2. Engineer 1 checks in, or uses the quick check-in: engineer 2 opens that version, drawing and model, and the bar says "under change, last checked-in version".
-  3. Engineer 1 saves again without a check-in: engineer 2 still gets the version of step 2, also with a click on SR Drawing, and the strip in Fusion lists that version's files.
-  4. Engineer 2 has no Save to vault on what was opened view only; on the model opened from Fusion's own panel the Save to vault window says who has it and has no Save.
+  3. Engineer 1 saves again without a check-in: engineer 2 still gets the version of step 2, and the strip in Fusion lists that version's files.
+  4. Engineer 2 has no Save to vault on what was opened view only. With an editor ended in Task Manager while a view-only drawing is open, its copy in the PC's temp folder is gone after the next start.
 - 2026-12-24 (Next, BOM thread, Daniel): one BOM maker: SR BOM's reader and writer become the shared one and SR Drawing uses them by itself, after a compare on real assemblies (`dev/srbom/compare_bom_makers.py`).
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.
   Two parts that share one number by mistake (a copied file that kept its number) stay one row, and Checks gets a line with the number and both descriptions, also when only spelling or spacing differs.

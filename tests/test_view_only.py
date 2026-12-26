@@ -173,6 +173,26 @@ def test_what_was_only_looked_at_leaves_nothing_on_the_pc(editor, tmp_path):
     assert not os.path.exists(look) and os.path.isfile(copy) and os.path.isdir(mine)
 
 
+def test_what_a_crash_left_goes_at_the_next_start_and_another_editors_stays(tmp_path, monkeypatch):
+    import tempfile
+    import time
+    from srdp_lifecycle import looks
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    crashed, shown = looks.new(), looks.new()
+    looks._held.pop(crashed).close()
+    fresh, old, other = tempfile.mkdtemp(prefix='sr-drawing-compare-'), tempfile.mkdtemp(prefix='sr-drawing-view-'), tempfile.mkdtemp()
+    os.utime(old, (time.time() - 2 * 24 * 3600,) * 2)
+
+    def remove(path):                       # as Windows does with a file that is open
+        if os.path.dirname(path) in looks._held:
+            raise PermissionError(path)
+        os.remove(path)
+    looks.sweep(remove)
+    assert sorted(os.listdir(str(tmp_path))) == sorted(os.path.basename(p) for p in (shown, fresh, other))
+    looks.drop(shown)
+    assert not os.path.exists(shown) and shown not in looks._held
+
+
 def test_what_was_only_looked_at_is_not_the_drawing_the_next_click_opens(editor):
     ses, _fv = editor
     from srdp_lifecycle import existing

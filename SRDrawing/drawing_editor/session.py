@@ -8,7 +8,6 @@ import copy
 import datetime
 import json
 import os
-import shutil
 import tempfile
 
 from sheet2d.commands import execute
@@ -1974,8 +1973,9 @@ class Session(object):
 
     def drop_looks(self):
         """The editor closes: what was only looked at leaves nothing on the PC (ADR-303). A copy saved with Save as is elsewhere."""
+        from srdp_lifecycle import looks
         for folder in self.looks:
-            shutil.rmtree(folder, ignore_errors=True)
+            looks.drop(folder)
         self.looks = []
 
     def _open_model(self, answer):

@@ -5842,8 +5842,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Opened without a check-out, no save to the vault is offered: a view-only drawing has no Save to vault button, and for a part that is not checked out the Save to vault window says so and has no Save. Save as keeps a
     copy on the PC.
   - The approved model and drawing are fetched while the rev letter is worked out (ADR-191, ADR-319). That is a compare, not a view: the files are thrown away right after, and an approved model that is not the
-    engineer's own is not kept. What was opened view only goes when the editor closes, as before.
+    engineer's own is not kept. What was opened view only goes when the editor closes, as before; what a crash left goes when an
+    editor starts next.
   - The unused way to fetch an item's newest model by number is deleted.
+- Whether a click on SR Drawing makes or opens a drawing of a vault part that is not checked out is not decided here (ADR-337).
 - What a Read-only user may see is sparkCAD's: the editor and the strip are for sparkCAD Engineers (ADR-132, ADR-212).
 - Goes out after sparkCAD's side of it (IAP step 0321). With an older sparkCAD, From vault opens the released rev when there is one.
 - Rejected: keeping the released rev as a second choice (Daniel: no other versions). SR Tools picking the version from the list (two places with one rule).
