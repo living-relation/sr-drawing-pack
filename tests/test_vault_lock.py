@@ -307,6 +307,7 @@ def test_the_engineer_says_whether_a_new_file_takes_the_items_place(yes):
     lock.sort_out_copy(design)
     assert lf.is_copy(design) is not yes and lf.file_note(design)['ok'] is yes
     assert lf.file_note(design)['replaces'] == ('urn:one' if yes else '')      # sent with the save (ADR-325)
+    assert lock.not_the_item(design, 'PRT-0034') is not yes and not lock.not_the_item(design, 'PRT-0050')
 
 
 @pytest.mark.parametrize('noted', ['urn:one', '1', 'urn:other'])
