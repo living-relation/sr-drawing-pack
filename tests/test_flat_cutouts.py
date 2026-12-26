@@ -139,9 +139,9 @@ def part(*tools):
 
 def test_they_are_on_the_flat_pattern_only(tmp_path):
     doc, _s = drawn(tmp_path, part(*slot_at(22, 16, 6, 20), *slot_at(22, 54, 6, 20), B.box(50, 12, -5, 12, 30, 20), B.drill(8, 35, 2.5)))
-    assert on_flat(doc) == {'⌀5.0 THRU': 1, 'SLOT 6.0 X 20.0 OVERALL THRU': 2}
+    assert on_flat(doc) == {'⌀5 THRU': 1, 'SLOT 6 X 20 OVERALL THRU': 2}
     text = _flat_sheet(doc)
-    assert '2X SLOT 6.0 X 20.0 OVERALL THRU' in text and 'HOLES AND CUTOUTS ARE SIZED AND PLACED HERE, BEFORE BENDING.' in text and 'SLOTS ARE LOCATED BY THEIR CENTERS.' in text and 'WIDE' not in text
+    assert '2X SLOT 6 X 20 OVERALL THRU' in text and 'HOLES AND CUTOUTS ARE SIZED AND PLACED HERE, BEFORE BENDING.' in text and 'SLOTS ARE LOCATED BY THEIR CENTERS.' in text and 'WIDE' not in text
     st = SM.state(D(doc).properties)
     xs, ys = FS.ordinate_values(st)
     assert xs == pytest.approx([0, 8, 22, 50, 62, st['blank']['w']]) and ys == pytest.approx([0, 12, 16, 35, 42, 54, 70])
@@ -164,7 +164,7 @@ def test_a_curved_side_is_noted_and_listed(tmp_path):
     doc = _drawing(tmp_path, part(BRepPrimAPI_MakePrism(face, gp_Vec(0, 0, 20)).Shape()))
     assert on_flat(doc) == {'CUTOUT THRU, CURVED SIDE PER 3D MODEL': 1}
     line, = [w for w in SM.warnings(D(doc).properties, D(doc)) if 'no arc' in w]
-    assert 'X 40.0, Y 35.0' in line and all(t in _flat_sheet(doc) for t in ('32.0', '48.0', '31.0', '39.0'))
+    assert 'X 40.0, Y 35.0' in line and all(t in _flat_sheet(doc) for t in ('32', '48', '31', '39'))
 
 
 def test_the_engineers_words_and_tolerance_on_a_slot(tmp_path):
@@ -176,7 +176,7 @@ def test_the_engineers_words_and_tolerance_on_a_slot(tmp_path):
 def test_an_older_drawing_keeps_its_slot_words(tmp_path):
     doc = _drawing(tmp_path, part(*slot_at(22, 16, 6, 20)))
     del doc['properties']['sheet_metal']['cut_words']
-    assert on_flat(doc) == {'SLOT 6.0 X 20.0 THRU': 1}
+    assert on_flat(doc) == {'SLOT 6 X 20 THRU': 1}
 
 
 def test_words_typed_on_a_slot_of_a_formed_view_move(tmp_path):
@@ -185,4 +185,4 @@ def test_words_typed_on_a_slot_of_a_formed_view_move(tmp_path):
     pd['own'] = [{'k': 'slot', 'p': [6.0, 20.0], 'tol': {'kind': 'dev', 'plus': .2, 'minus': 0}}]
     doc = execute(doc, 'sheet_metal', {})['document']
     (text, n), = on_flat(doc).items()
-    assert n == 1 and '+0.2' in text and text.startswith('SLOT 6.') and not any(e.get('own') for s in doc['sheets'] for e in s['elements'] if e['type'] == 'part_dims')
+    assert n == 1 and '+0.2' in text and text.startswith('SLOT 6 ') and not any(e.get('own') for s in doc['sheets'] for e in s['elements'] if e['type'] == 'part_dims')

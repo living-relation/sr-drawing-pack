@@ -35,7 +35,7 @@ def _run(doc, command, **args):
 def build_sample():
     """Return a drawing dict for a two-sheet size B sample."""
     doc, _result = _run(None, 'add_sheet', id='s1', name='Sheet 1')
-    doc, _result = _run(doc, 'add_sheet', id='s2', name='Sheet 2', scale='AS SHOWN')
+    doc, _result = _run(doc, 'add_sheet', id='s2', name='Sheet 2')
     fields = (
         ('company', 'SPARK ROBOTIC'),
         ('project', ''),

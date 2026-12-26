@@ -143,7 +143,7 @@ Help text goes in a tooltip, not a paragraph.
 - **From vault** (ADR-112, ADR-303): pick a part and open its drawing here, its model in Fusion (`SRDrawing/vault_open.py`), or
   both. Checked out to you in sparkCAD first: the `.srdrawing` and STEP come down into `vault-work/<part number>` in the
   settings folder, to change; Save to vault sends only what changed. Anything else opens view only from a temporary folder: the
-  mark is in the drawing itself, so no copy of it ever goes to the vault. Command `open_from_vault` (`what`, `which`).
+  mark is in the drawing itself, so no copy of it ever goes to the vault. Which version opens is sparkCAD's answer (ADR-338). Command `open_from_vault` (`what`).
 - Explode states to sparkCAD (ADR-136): when the drawing has named explode states planned on this model, Save to
   vault also sends `<name>.explode.glb` (the 3D copy they were made on) and `<name>.explode-states.json`; sparkCAD's
   3D viewer lists the states in its explode picker. States made on an older model are not sent; the message says so.

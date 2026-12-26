@@ -37,6 +37,8 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 When the drawing is ready, press **Save to vault** in the editor. First check that it is the right file: the window shows the Fusion file, the
 part number, the description, the revision, and whether it is a new part. Change the description there (and the number, while the part is new) and
 SR Tools writes it into Fusion's properties, makes every file new and saves (ADR-339). Leave the design open in Fusion for that.
+A new part whose model is in sparkCAD already is a duplicate: the window names that part and has nothing to save (ADR-342). Use that part, or change the
+model first. Two parts that differ only in their finish need a Fusion material whose name says it, such as "Aluminum 6061, black anodized".
 
 Every part is one **Part** (ADR-166):
 the **Process note** says how it is made. SR Drawing suggests it from the model ("PROCESS: MJF, PA12"); accept it or type any
@@ -44,7 +46,7 @@ process. It prints on sheet 1, and the tolerance block takes that process's valu
 the cut file (DXF) that goes to the machine. A bent part and one cut from plate always have it; Fusion writes it from the same model as
 the STEP. Every other part is made from the STEP. The files a part number needs never change: a part made another way gets another part number (ADR-335). A plate with a countersink, a
 pocket or an engraving needs your own sketch: draw it on the face in Fusion, project what the machine cuts or engraves, name
-it **Cut file**, then click **Rebuild** (ADR-311). Print files, sliced files, nests and machine programs stay at the machine. Tick the outputs and press
+it **Cut file**, then click **Rebuild** (ADR-311). Print files, sliced files, nests and machine programs stay at the machine. Press
 **Save to vault**. After a save sparkCAD opens in the browser on that
 item (ADR-170): check it in there, then submit it. **Open in sparkCAD** in the window opens it again.
 
@@ -87,7 +89,7 @@ does not list are kept and named in the message. Made children: a made child spa
 package folder sits beside this one, is saved right after it; one with no package folder is listed in the message;
 save it from its own design, then save this again to link it.
 
-Save to vault refuses a DRAFT (no vault number), a ticked output with no file, and a drawing that was not made by
+Save to vault refuses a DRAFT (no vault number), files that name another part number or description than Fusion, and a drawing that was not made by
 SR Drawing from Fusion or opened from the vault (a file opened with plain Open has no model to send). The drawing
 file (`.srdrawing`) is always sent, so the item can be opened again.
 

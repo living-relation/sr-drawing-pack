@@ -144,7 +144,7 @@ def test_a_view_square_to_an_angled_face(tmp_path):
     # the places are read along the face, from its corner
     dims = auxview.dims_of(sheet, el)
     texts = [str(part) for i in _items(model, 'dims') for part in i]
-    assert dims and [t for t in ('HOLE 10.0', 'HOLE 30.0', 'HOLE 27.5', 'HOLE 52.5', 'HOLE 77.5') if t not in texts] == []
+    assert dims and [t for t in ('HOLE 10', 'HOLE 30', 'HOLE 27.5', 'HOLE 52.5', 'HOLE 77.5') if t not in texts] == []
     angle = next(e for e in sheet['elements'] if e['id'] == el['angle'])
     assert A.measure(model, sheet, angle) == pytest.approx(35, abs=0.05) and angle['bind']['view'] == 'd_front'
     kept = str(tmp_path / 'strut.srdrawing')
@@ -217,7 +217,7 @@ def test_a_face_turned_two_ways(tmp_path):
     cube = BRepAlgoAPI_Cut(cube, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(p - 20 * q, -p + 20 * q, p - 20 * q), gp_Dir(q, -q, q)), 4.0, 40).Shape()).Shape()
     doc, _step = _drawn(tmp_path, cube)
     view, = _views(doc)
-    assert [t for v, t in _callouts(doc) if v == view['id']] == ['⌀8.0 ↧ 20.0'] and not view.get('angle') and not _left(doc)
+    assert [t for v, t in _callouts(doc) if v == view['id']] == ['⌀8 ↧ 20'] and not view.get('angle') and not _left(doc)
 
 
 @needs_screen
@@ -271,7 +271,7 @@ def test_a_tapped_hole_in_an_angled_face_prints_its_thread(tmp_path):
                                     'drill': 2.5, 'starts': 'a'}]
     assert unplaced(got, doc['properties']) == 0
     doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
-    assert (_views(doc)[0]['id'], 'M3x0.5 - 6H ↧ 5.0 / ⌀2.5 ↧ 7.0') in _callouts(doc) and not _left(doc)
+    assert (_views(doc)[0]['id'], 'M3x0.5 - 6H ↧ 5 / ⌀2.5 ↧ 7') in _callouts(doc) and not _left(doc)
 
 
 def test_a_cut_thread_does_not_hide_a_hole(tmp_path):
@@ -355,7 +355,7 @@ def test_holes_all_round_a_ring_share_one_view(tmp_path):
     few = str(tmp_path / 'few.step')
     tp.write_step(few, [(_ring(2), 'ring')])
     doc = execute(doc, 'update_views', {'step': few})['document']
-    assert sorted(t for _v, t in _callouts(doc)) == ['\u23005.0', '\u23005.0'] and not _left(doc)
+    assert sorted(t for _v, t in _callouts(doc)) == ['\u23005', '\u23005'] and not _left(doc)
 
 
 def _blind_ring(up, n=6):
@@ -409,4 +409,4 @@ def test_the_editor_changes_and_undoes_an_auxiliary_view(tmp_path):
         view, = _views(ses.doc)
         assert _callouts(ses.doc) == words and not auxview.due(DrawingDocument.from_dict(ses.doc), view), name
     ses.command('delete_view', {'id': 'ax_a'})
-    assert [t for _v, t in _callouts(ses.doc)] == ['\u23005.0 THRU'] and not links.projectable_sides(view)
+    assert [t for _v, t in _callouts(ses.doc)] == ['\u23005 THRU'] and not links.projectable_sides(view)

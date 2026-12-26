@@ -34,8 +34,8 @@ drawing app would write.
 - Field names match sr-bom's keys (`part_number`, `description`, `material`), read from the same Fusion
   component properties, so neither tool needs a translation step.
 - `rev` is blank on a draft. The PDM fills it at approval (ADR-011).
-- `files` lists every file in the package by extension. More types (DXF, sliced file, G-code) are added
-  the same way.
+- `files` lists every file in the package by extension. A cut part adds its DXF
+  the same way; sliced files, G-code and 3MF never go to the vault (ADR-334).
 - `source` records which f3d version produced the STEP.
 
 ## What the PDM adds later (not built by this app)
@@ -50,5 +50,5 @@ drawing app would write.
 ## Settled (see DECISIONS.md)
 
 - Identity is the part number (ADR-022). `component_id` is a trace only.
-- The PDM issues part numbers (ADR-019) and handles the other package files (STEP, sliced files, G-code).
+- The PDM issues part numbers (ADR-019) and handles the other package files (STEP, DXF).
 - At approval the PDM calls the app to re-export with the rev filled in (ADR-022).

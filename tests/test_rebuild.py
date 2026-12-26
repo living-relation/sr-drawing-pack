@@ -113,6 +113,27 @@ def test_a_rebuild_is_one_step_to_undo_and_undo_says_the_drawing_is_behind(tmp_p
     assert 'KEEP ME' not in _texts(ses.doc)
 
 
+def test_rebuild_takes_the_words_of_a_newer_version_in_one_step_to_undo(tmp_path):
+    """ADR-330: a saved drawing keeps its words until the engineer asks for new ones."""
+    from sheet2d.savedwords import printed
+    ses, _fusion = _open(tmp_path)
+    now = printed(ses.doc)['tolerances']
+    ses.doc['words'] = {'tolerances': [now, 'OLD BLOCK', True]}
+    assert 'OLD BLOCK' in _texts_drawn(ses)
+    assert ses.command('rebuild')['said'].startswith('Nothing changed in the model. The words')
+    assert 'words' not in ses.doc and 'OLD BLOCK' not in _texts_drawn(ses)
+    ses.command('undo')
+    assert 'OLD BLOCK' in _texts_drawn(ses)
+    ses.doc['words'] = {'tolerances': [now, 'OLD BLOCK', False]}       # the same version, a rounded digit: nothing to say
+    assert ses.command('rebuild')['said'] == 'Nothing changed in the model.'
+
+
+def _texts_drawn(ses):
+    from sheet2d.model import DrawingDocument
+    from sheet2d.render import render_sheets
+    return [it[3] for sh in render_sheets(DrawingDocument.from_dict(ses.doc)) for it in sh.items if it[0] == 'tx']
+
+
 def _plan(ses, *also):
     """The page plans the exploded views of the model the editor has now; it does so by itself, a moment later."""
     ses.explode.start(wait=True)
