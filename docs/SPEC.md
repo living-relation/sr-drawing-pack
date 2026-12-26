@@ -2,36 +2,25 @@
 
 Owner: Daniel. Agents read this file; they change it only after his yes.
 Folded in from the old `PLAN.md` and `REQUIREMENTS.md` on 2026-11-20 with his yes. Why each choice was
-made is in [DECISIONS.md](DECISIONS.md). Test evidence is in [RESEARCH.md](RESEARCH.md).
+made is in [DECISIONS.md](DECISIONS.md) (full texts: [DECISIONS-ARCHIVE.md](DECISIONS-ARCHIVE.md), one entry at a time). Test evidence is in [RESEARCH.md](RESEARCH.md).
 
 ## Milestones and done criteria
 
 | ID | Milestone | Done when |
 |---|---|---|
 | M0 | Repo set up | Router role table, DECISIONS, rules, SPEC, STATE, BACKLOG and archives exist in the repo (live state at the repo root, workstation #114; Daniel's yes 2026-11-23, H41). LICENSE committed. A fresh agent in this repo can reach Fusion and knows which skills to load. session-start reports the repo state in 3 lines with no drift. |
-| M1 | Editing surface chosen (blocks all build work) | Each spike below reports pass / fail per requirement group, with evidence. Daniel picks the surface. Recorded in DECISIONS (ADR-001, ADR-016). |
+| M1 | Editing surface chosen | Done: ADR-024. |
 | M2 | First iteration (after M1) | Every item in the M2 list below works on the test assembly. |
 | M3 | Later (outline only) | TBD. See the M3 list below. |
 
-### M1 spikes
+### M1: done
 
-The requirements describe an interactive drawing editor: drag views, linked projected views,
-add and remove sheets, linked BOM copies, per-view auto annotate. The decision recorded as ADR-001
-(add-in + engine that writes the PDF) does not provide that by itself.
-
-| Spike | Action | Done when |
-|---|---|---|
-| A | Can a native Fusion drawing carry the target style? Test a custom drawing template (sheet 1 title block, simpler continuation sheet), creating a drawing from it through the API, native parts list modes, native revision support (re-test the preview revision table and title block API), custom tables for thumbnails, and a views row: base + projected + iso, plus section and detail. | Pass / fail per requirement group, with evidence. |
-| B | Size a custom editor on the handbuilt-cad engine (view model, drag and projection rules, sheet model, linked BOM), with a views row: base + projected + iso, plus section and detail. Evidence for the sheet, BOM and rev table parts comes from sr-drawing-pdf's sheet editor (its view frames are empty); that spike is not repeated here (ADR-020). | Written estimate and the list of hard parts. |
-
-Spike C (DXF into an existing 2D CAD editor) was dropped on 2026-11-23 (Daniel): the editor is our own (ADR-024).
-How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); method per model type: ADR-030, ADR-039.
+The editor is our own (ADR-024), in its own window (ADR-037, ADR-276). Views are exact lines drawn from the STEP Fusion writes (ADR-028, ADR-083).
 
 ### M2 list
 
 - Test assembly with sub-assemblies, built with sr-cadlib.
 - BOM extraction from Fusion: full tree, indented and parts-only, quantities checked against the model.
-- ~~Spec-file override of BOM fields (ADR-002).~~ Dropped: BOM cells come only from the part files (ADR-134).
 - Thumbnails (ADR-003).
 - Sheet 1 and continuation templates.
 - Generation from an open design and from an .f3d on disk.
@@ -48,8 +37,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 
 ### Workflow (Daniel, 2026-11-22, added to SPEC 2026-11-23)
 
-- At creation the user picks the style, sheets, sheet size, default views and an auto-dimension scheme.
-- The app then generates most of the drawing: default views placed, automatic dimensions, automatic annotation.
+- One click makes most of the drawing: default views placed, automatic dimensions, automatic annotation. Style, sheets, sheet size and views are
+  set in the editor (ADR-072).
 - The engineer has full control over everything already on the sheet, and adds sheets and detail views as needed
   (Detail tool, ADR-176). A slow view is drawn in the background; the editor never stands still for it (ADR-176).
 - The editor has built-in agent help or automation for when the engineer wants help while editing.
@@ -187,10 +176,10 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 ### Project rules that apply (Custom CAD Designs)
 
 - Drawings are generated from the model, never the other way round.
-- The drawing file is saved next to its model. Every assembly and machined part gets a drawing.
+- Every assembly and every part Spark makes gets a model and a drawing (ADR-086, ADR-334).
 - Part models are STEP, usable in Fusion.
 
-## Design lifecycle, steps 1-9 (proposal 2026-11-30; Daniel approves before build)
+## Design lifecycle, steps 1-9 (approved 2026-11-30, ADR-068)
 
 What the user does (on screen) and what runs behind it, from model to new rev. Vault side: the IAP sparkCAD
 vault (ADR-079, ADR-102; the add-in's calls: ADR-107). Gaps are marked **GAP**.
@@ -220,7 +209,7 @@ so, and the add-in has one button only:
 | 8. Model changes | **[in the editor]** User changes the Fusion model, saved or not, and clicks **Rebuild** in the open drawing (ADR-298). Clicking SR Drawing in Fusion opens the drawing a design already has, with the new model beside it | Rebuild asks the add-in for a fresh read of the design in front, never of another one; properties, BOM and views follow in one undo step, views regenerate in place (laid out again only where one now lies on another or on a table), a new BOM item gets its balloon; annotations re-attach by geometry (kept, moved, lost), lost ones flagged and blocking Save to vault. The drawing found is this PC's, or sparkCAD's when this PC has none or only an unchanged older one; an editor that has it open takes the new model and keeps unsaved work (ADR-173). Nothing goes from the drawing into the model. A save in Fusion only makes the editor say "The model changed"; Save to vault asks Fusion and stops when the model changed since. On upload the vault marks the old drawing and maker files stale and flags parents "review needed"; approval gives a new rev letter, a drawing-only change a decimal (C to C.01) | ADR-011, 061, 135, 173, 298, vault V4 |
 | 9. Open from the vault | **[editor action]** **From vault** beside Open in the editor (Daniel's T4a): pick the item from sparkCAD's list, by number or description (ADR-185; the editor's sign-in, ADR-128), then its drawing, its Fusion model, or both (ADR-303). SR Drawing clicked with no model open, on an empty new design, or on a view-only one, opens this window | **Checked out to the engineer in sparkCAD first (ADR-202): to change.** One sparkCAD call answers its files and hand-over record; the editor downloads the `.srdrawing` and its STEP, checks their SHA-256, and opens the drawing (views redraw from that STEP without Fusion). Fusion opens the newest version of the model's own file. Save to vault (step 6) reuses the record, sends only changed files and leaves the item checked out. Model changes still go through step 8. **Anything else: view only (ADR-303).** The one version sparkCAD gives this engineer (the last checked-in one while the item is under change, else the released rev; sparkCAD decides, ADR-338), from a call that checks nothing out; the model at the version that copy was read from. It says which rev it is and who has it; changes stay on screen: Save to vault is not there, Rebuild and any save over the Fusion file are refused, also after a later check-out, until it is opened from the vault again. Save as keeps a copy. A part saved from inside an assembly's file before ADR-213 has no drawing yet: opening it to change makes its first one | ADR-059, ADR-103, ADR-112, ADR-185, ADR-202, ADR-213, ADR-303, ADR-338 |
 
-- **GAP** drawing file name and format (proposal: one JSON file, `<part number>.srdrawing`).
+- Drawing file: one JSON file, `<part number>.srdrawing`; a draft with no number is `DRAFT-<title>.srdrawing` (ADR-059, ADR-075).
 - Exploded views on sheets (ADR-108 Phase 3, ADR-123): sparkCAD's planner runs in the editor on the engine's own
   copy of the model; the view is drawn from the model with the parts moved, smart explode lines Simple / All / Off,
   hand-drawn lines kept over a redraw. The planner ships with the editor as a built copy that names the sparkCAD files
@@ -233,11 +222,11 @@ so, and the add-in has one button only:
 
 ## Interfaces
 
-- Input: Fusion design (f3d preferred, STEP if needed). See ADR-008.
+- Input: the open Fusion design; the add-in writes its STEP, its data file and its F3D (ADR-028, ADR-110).
 - Output: the PDF opens without Fusion. DXF is Fusion's own export, not made here (ADR-127). See ADR-013.
 - PDM: the app hands files over; the PDM owns numbers, state, approval and revs, and calls the app to re-export with the rev filled in. See ADR-012, ADR-019, ADR-020, ADR-022.
 - BOM fields: `part_number`, `description`, `material`, as sr-bom writes them.
 
 ## Tolerances and values
 
-- None yet. Title block and sheet values: TBD from the reference drawings.
+- The tolerance block's values come from cited tables, one set for each way a part is made (`SRDrawing/sheet2d/processes.py`, ADR-208, ADR-218, ADR-222).
