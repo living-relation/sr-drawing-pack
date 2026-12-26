@@ -4985,6 +4985,7 @@ later number wins. Never edit an entry: a change is a new entry in `DECISIONS.md
   - Update 2026-12-25 (seen in work Fusion): a save before the first click had noted the old number in the design, and the approved new name did not
     replace that note, so the second click wanted the old number back. The new number now replaces the note in both ways of writing it. A design that
     still has such a note goes by the real number Fusion shows, when no other file shares it. A real number in the note still wins (ADR-210).
+  - Update 2026-12-25: when sparkCAD has another file for the design's number, the design is a copy and gets its own number; the drawing checks now say so, once for the design.
 - Needs vault step 0312: on a vault without it every click on a numbered design takes no number. The test server has it since 2026-12-25; the live one gets it before the add-in is used there.
 - Rejected: taking every number that was not saved yet as free, because a colleague may have just been given it.
 - Tests: `tests/test_number_from_another_vault.py`, `tests/test_vault_lock.py`.
