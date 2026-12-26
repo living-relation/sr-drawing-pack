@@ -42,7 +42,7 @@ DEFAULTS = {
     'api_key': '',                      # the platform's public (anon) API key, as its web pages carry it
     'files_path': '/spark_pdm_files',   # the shared file service; sparkCAD's own is asked for first (ADR-230)
     'timeout_s': 10,
-    'upload_timeout_s': 300,            # a package carries STEP, F3D, PDF and Fusion's DXF or 3MF
+    'upload_timeout_s': 300,            # a package carries STEP, F3D, PDF and Fusion's DXF
 }
 # ADR-230: sparkCAD's files have their own copy of the file service on a server that was given one. The add-in asks
 # it who it is and uses it only when it answers as the sparkCAD copy; otherwise the shared address serves the files.

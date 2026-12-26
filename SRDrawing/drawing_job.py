@@ -255,7 +255,8 @@ def split_stopped(parts, at, why):
 
 def _keep_numbers(state, side):
     """One step of putting each part's number and description into its new file: the next state, or None when all are
-    in. A look goes through every new file and writes what is not there; done after a look that wrote nothing."""
+    in. The first look goes through every new file and writes what is not there; the next ones only through the files that were
+    written in the look before (62 files took 11 minutes with every look at all of them, work Fusion 2026-12-25)."""
     names = side.split_to_keep() if hasattr(side, 'split_to_keep') else []
     keep = dict(state.get('keep') or {'at': 0, 'looks': 0, 'wrote': [], 'from': time.monotonic() + KEEP_WAIT_S})
     problems = list(state.get('problems') or [])
@@ -263,21 +264,22 @@ def _keep_numbers(state, side):
         return None
     if time.monotonic() < keep['from']:
         return dict(state, keep=keep)
-    name = names[keep['at']]
+    todo = keep.get('todo') or list(range(len(names)))
+    name = names[todo[keep['at']]]
     try:
-        if not side.split_keep(keep['at']):
-            keep['wrote'] = keep['wrote'] + [name]
+        if not side.split_keep(todo[keep['at']]):
+            keep['wrote'] = keep['wrote'] + [todo[keep['at']]]
     except Exception as e:  # noqa: BLE001 - said in the editor; the other files still get theirs
         text = ('%s: its new file did not take its part number and description (%s). Type them in that file\'s '
                 'properties in Fusion.' % (name, flow._first_line(e)))
         problems += [] if text in problems else [text]
     keep['at'] += 1
-    if keep['at'] == len(names):
+    if keep['at'] == len(todo):
         looks = keep['looks'] + 1
         if keep['wrote'] and looks >= KEEP_LOOKS:
             problems.append('Fusion kept its own part number in the new file of: %s. Type the right one in that file\'s '
-                            'properties in Fusion.' % ', '.join(keep['wrote']))
-        keep = {'at': 0, 'looks': looks, 'wrote': [], 'from': time.monotonic() + KEEP_AGAIN_S,
+                            'properties in Fusion.' % ', '.join(names[i] for i in keep['wrote']))
+        keep = {'at': 0, 'looks': looks, 'wrote': [], 'todo': keep['wrote'], 'from': time.monotonic() + KEEP_AGAIN_S,
                 'done': not keep['wrote'] or looks >= KEEP_LOOKS}
     return dict(state, keep=keep, problems=problems)
 

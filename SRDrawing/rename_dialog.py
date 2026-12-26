@@ -21,6 +21,7 @@ def ask(ui, rows, materials, done):
     'material'}}, or None when not approved."""
     global _answer
     _answer = None
+    rows = sorted(rows, key=lambda row: not _why(row, row['description']))       # what must be changed is on top, never out of sight
     del _handlers[:]
     old = ui.commandDefinitions.itemById(CMD_ID)
     if old:
@@ -43,13 +44,13 @@ def _copied(rows):
 def _copy_words(rows):
     """What the engineer confirms about a copy (ADR-337)."""
     row = next(row for row in rows if row.get('copy_of'))
-    first, taken = '<b>%s</b>' % html.escape(row['copy_of']), row.get('copy_taken')
+    first, taken = '<b>%s</b>' % _plain(row['copy_of']), row.get('copy_taken')
     if row.get('copy_ready'):
         return 'This file is a copy of %s and becomes a new part. Check its number and description: they go into the file\'s ' \
                'properties in Fusion and on the drawing.' % first
     return 'This file is a copy of %s. To change that part, click Not now and check it out in sparkCAD. To make a new part from it, ' \
            'type what the new part is. Number and description go into the file\'s properties in Fusion.%s' % (
-               first, ' <b>%s</b>, typed there, is not free, so it gets the next number.' % html.escape(taken) if taken else '')
+               first, ' <b>%s</b>, typed there, is not free, so it gets the next number.' % _plain(taken) if taken else '')
 
 
 def _on(event, base, run):
@@ -113,9 +114,9 @@ def _picked(inputs, key):
 
 
 def _one(inputs, row, lists):
-    inputs.addTextBoxCommandInput('old', 'File name now' if row.get('rename', True) else 'Part', html.escape(row['old']), 1, True)
+    inputs.addTextBoxCommandInput('old', 'File name now' if row.get('rename', True) else 'Part', _plain(row['old']), 1, True)
     if row.get('rename', True):
-        inputs.addTextBoxCommandInput('number', 'Part number', '<b>%s</b>' % html.escape(row['number']), 1, True)
+        inputs.addTextBoxCommandInput('number', 'Part number', '<b>%s</b>' % _plain(row['number']), 1, True)
         box = inputs.addStringValueInput('d0', 'Description', row['description'])
         box.tooltip = 'What the part is, generic to specific, like BRACKET, MOTOR. It also goes in the title block, ' \
                       'the BOM and the vault.'
@@ -128,8 +129,8 @@ def _one(inputs, row, lists):
 
 def _told(row):
     """sparkCAD's material and the one it replaces."""
-    return '<b>%s</b> (from sparkCAD; now %s)' % (html.escape(row['vault_material']),
-                                                html.escape(row.get('material_now') or 'none'))
+    return '<b>%s</b> (from sparkCAD; now %s)' % (_plain(row['vault_material']),
+                                                _plain(row.get('material_now') or 'none'))
 
 
 def _many(inputs, rows, lists):
@@ -144,11 +145,11 @@ def _many(inputs, rows, lists):
     for col, title in enumerate(titles):
         table.addCommandInput(inputs.addTextBoxCommandInput('h%d' % col, '', '<b>%s</b>' % title, 1, True), 0, col)
     for i, row in enumerate(rows):
-        table.addCommandInput(inputs.addTextBoxCommandInput('o%d' % i, '', html.escape(row['old']), 1, True), i + 1, 0)
-        table.addCommandInput(inputs.addTextBoxCommandInput('n%d' % i, '', '<b>%s</b>' % html.escape(row['number']), 1,
+        table.addCommandInput(inputs.addTextBoxCommandInput('o%d' % i, '', _plain(row['old']), 1, True), i + 1, 0)
+        table.addCommandInput(inputs.addTextBoxCommandInput('n%d' % i, '', '<b>%s</b>' % _plain(row['number']), 1,
                                                             True), i + 1, 1)
         table.addCommandInput(inputs.addStringValueInput('d%d' % i, '', row['description']) if row.get('rename', True) else
-                              inputs.addTextBoxCommandInput('t%d' % i, '', html.escape(row['description']), 1, True),
+                              inputs.addTextBoxCommandInput('t%d' % i, '', _plain(row['description']), 1, True),
                               i + 1, 2)
         if row.get('needs_material'):
             table.addCommandInput(_drop_down(inputs, 'm%d' % i, '', lists), i + 1, 3)
@@ -175,23 +176,32 @@ def _changed(changed, inputs, rows, lists):
     _refresh(inputs, rows)
 
 
+def _plain(text):
+    """Fusion's text boxes read < and &, but show &quot; as it stands."""
+    return html.escape(text, quote=False)
+
+
+def _why(row, text):
+    return naming.problem(row['number'], text, row['old'], (row['copy_of'], row.get('copy_said')) if row.get('copy_of') else None) \
+        if row.get('rename', True) else ''
+
+
 def _problem(inputs, rows):
+    said = []
     for i, row in enumerate(rows):
-        if row.get('rename', True):
-            why = naming.problem(row['number'], _typed(inputs, i, row), row['old'],
-                                 (row['copy_of'], row.get('copy_said')) if row.get('copy_of') else None)
-            if why:
-                return '%s: %s.' % (row['number'], why)
-        if row.get('needs_material') and not _picked(inputs, 'm%d' % i):
-            return '%s: choose the material.' % (row['number'] or row['old'])
-    return ''
+        why = _why(row, _typed(inputs, i, row))
+        if not why and row.get('needs_material') and not _picked(inputs, 'm%d' % i):
+            why = 'choose the material'
+        if why:
+            said.append('%s: %s.' % (row['number'] or row['old'], why))
+    return ('%d parts still need a change. ' % len(said) if len(said) > 1 else '') + said[0] if said else ''
 
 
 def _refresh(inputs, rows):
     if inputs.itemById('new'):
-        inputs.itemById('new').formattedText = '<b>%s</b>' % html.escape(
+        inputs.itemById('new').formattedText = '<b>%s</b>' % _plain(
             naming.new_name(rows[0]['number'], naming.tidy(inputs.itemById('d0').value)))
-    inputs.itemById('state').formattedText = html.escape(
+    inputs.itemById('state').formattedText = _plain(
         _problem(inputs, rows) or 'Save the design in Fusion afterwards so it keeps this. ' + (
             'Not now makes no drawing: %s stays as it is.' % _copied(rows) if _copied(rows) else
             'Not now still makes a draft, but it cannot go to the vault.' if any(row.get('stops', True) for row in rows) else

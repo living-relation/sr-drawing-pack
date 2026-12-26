@@ -24,7 +24,6 @@ def make(tmp_path, pn='PRT-0001', kind='PRT'):
     h = handover.build(item, str(step))
     files = {}
     for role, name, text in (('drawing_pdf', 'model.pdf', '%PDF'), ('dxf', 'model.dxf', '0\nEOF'),
-                             ('print_3mf', 'model.3mf', 'PK'),
                              ('parts_list', 'parts.csv', 'item,qty')):
         p = src / name
         p.write_text(text, encoding='ascii')
@@ -36,12 +35,11 @@ def make(tmp_path, pn='PRT-0001', kind='PRT'):
 def test_file_types():
     assert not package.role_fits('drawing_pdf', 'x.dxf')
     assert package.role_fits('dxf', 'PLATE.DXF') and not package.role_fits('dxf', 'plate.pdf')
-    assert package.role_fits('print_3mf', 'lid.3mf')
 
 
 def test_no_role_takes_a_file_that_changes_every_run():
-    """Daniel 2026-12-24 (ADR-311): sliced files, nests and machine programs stay at the machine."""
-    for name in ('a.gcode', 'a.bgcode', 'a.gco', 'a.g', 'a.gcode.3mf', 'a.GCODE.3MF', 'a.nc', 'a.tap', 'a.lbrn2', 'noext'):
+    """Daniel 2026-12-24 (ADR-311): sliced files, nests and machine programs stay at the machine, and so does a 3MF (ADR-335)."""
+    for name in ('lid.3mf', 'a.gcode', 'a.bgcode', 'a.gco', 'a.g', 'a.gcode.3mf', 'a.GCODE.3MF', 'a.nc', 'a.tap', 'a.lbrn2', 'noext'):
         assert not [r for r in package.ROLE_EXT if package.role_fits(r, name)], name
 
 
@@ -58,15 +56,15 @@ def test_build_package_copies_files_and_records_fingerprints(tmp_path):
     assert by_role['dxf'] == {'role': 'dxf', 'name': 'model.dxf', 'sha256': _sha(files['dxf']), 'made_from': fp}
     assert by_role['step']['made_from'] is None
     assert json.load(open(os.path.join(folder, 'PRT-0001.sparkcad.json'), encoding='utf-8')) == rec
-    assert 'print_3mf' not in by_role                                  # not ticked, not copied
+    assert 'parts_list' not in by_role                                 # not ticked, not copied
 
 
 def test_build_package_refuses_missing_or_wrong_files(tmp_path):
     h, files = make(tmp_path)
-    with pytest.raises(package.PackageError, match='3D print file .* was not made'):
-        package.build_package(str(tmp_path / 'o1'), h, dict(files, print_3mf=''), ['drawing_pdf', 'print_3mf'])
+    with pytest.raises(package.PackageError, match='Parts list was not made'):
+        package.build_package(str(tmp_path / 'o1'), h, dict(files, parts_list=''), ['drawing_pdf', 'parts_list'])
     with pytest.raises(package.PackageError, match='is not a Cut file .*click Rebuild'):
-        package.build_package(str(tmp_path / 'o2'), h, dict(files, dxf=files['print_3mf']), ['drawing_pdf', 'dxf'])
+        package.build_package(str(tmp_path / 'o2'), h, dict(files, dxf=files['parts_list']), ['drawing_pdf', 'dxf'])
 
 
 def test_build_package_refuses_a_draft(tmp_path):
