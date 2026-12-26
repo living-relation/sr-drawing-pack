@@ -5,8 +5,8 @@ Last_Verified_SHA: 6d25908
 Updated: 2026-12-26 -- Claude Code
 
 ## Current Goal
-- Objective: a rename in a big file does not write a number that is there already, and the window says the time it takes
-- Spec_Ref: BACKLOG.md (measured in work Fusion 2026-12-26)
+- Objective: big assemblies: a split part takes a new description; quicker renaming and a right estimate; the first window about 45 s sooner on 60 parts
+- Spec_Ref: docs/DECISIONS-ARCHIVE.md ADR-322, Update 2026-12-26; BACKLOG.md (measured in work Fusion 2026-12-26)
 
 ## Active Blocker
 - Status: NONE
