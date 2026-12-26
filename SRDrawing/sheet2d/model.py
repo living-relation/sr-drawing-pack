@@ -38,7 +38,7 @@ BUILTIN_SIZES = {
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'new_view_style', 'new_view_scale',
                 'projection', 'units_from')
-# Save to vault's part type and shop files answer, kept with the drawing (ADR-166; values in srdp_lifecycle.package).
+# Save to vault's part type, kept with the drawing (ADR-166; values in srdp_lifecycle.package). shop_files: an older drawing's answer, not read any more (ADR-335).
 DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'view_only', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
                    'bom_by_file',                                        # the BOM has one row per sub-assembly file, ADR-317
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
