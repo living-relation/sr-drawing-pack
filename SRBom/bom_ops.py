@@ -59,8 +59,12 @@ def _write(design, cid, comp, key, val):
         return ''.join(why for _name, why in drawing()[0].write_material(design, cid, val, replace=True))
     field = 'description' if key == 'description' else 'partNumber'
     try:
-        setattr(comp, field, val)
-        if getattr(comp, field) != val:
+        if field == 'description':
+            kept = drawing()[0].describe(design, comp, val)     # never into the file its number came from
+        else:
+            comp.partNumber = val
+            kept = comp.partNumber
+        if kept != val:
             return 'Fusion did not keep "%s"' % val
         if field == 'partNumber':
             drawing()[0].note_numbered(design, comp, val)      # in a copy: not the first model's number (ADR-322)

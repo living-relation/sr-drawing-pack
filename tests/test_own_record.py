@@ -34,11 +34,16 @@ class Cloud(object):
                 return {'sharedPartNumber': {'isPresent': True, 'isModeled': False, 'component': None}}
             return {'sharedPartNumber': {'isPresent': bool(used), 'isModeled': bool(used), 'component': {
                 'primaryModel': {'designItem': {'name': used[0]['name']}}} if used else None}}
+        if 'updateComponentDescription' in query:
+            given = given['input']
+            record = next(r for r in self.at.values() if given['componentId'] == 'c-' + r['first'])
+            record['description'] = given['description']
+            return {'updateComponentDescription': {'id': given['componentId'], 'description': {'value': record['description']}}}
         if 'mutation' in query:
             given = given['input']
             old = self.at[given['modelId']]
             self.at[given['modelId']] = dict(old, first=given['modelId'], partNumber=given['partNumber'])
-            self.lag[given['modelId']] = old         # Fusion itself still writes to the old one for a moment
+            self.lag[given['modelId']] = old         # Fusion itself still writes to the old one, until it had a moment to itself
         if 'modelId' not in given:          # several models in one question (ADR-344)
             self.asked += given.values()
             return {key: self.model(m) for key, m in given.items()}
@@ -48,7 +53,7 @@ class Cloud(object):
         record = self.at[model]
         alone = sum(r is record for r in self.at.values()) == 1
         return {'id': model, 'component': {
-            'id': 'c', 'isStandalone': alone, 'name': {'value': record['name']}, 'partNumber': {'value': record['partNumber']},
+            'id': 'c-' + record['first'], 'isStandalone': alone, 'name': {'value': record['name']}, 'partNumber': {'value': record['partNumber']},
             'description': {'value': record['description'] or None},
             'primaryModel': {'id': record['first'], 'designItem': {
                 'name': record.get('inside') or record['name'],
@@ -84,8 +89,7 @@ def twice(cloud, write):
     told = write()
     if own.WAIT not in str(told):
         return told
-    cloud.now += own.GIVEN_WAIT_S
-    cloud.lag.clear()
+    cloud.now += own.GIVEN_WAIT_S       # by the clock only: a job of many steps gives Fusion no moment to itself, so `lag` stays (2026-12-26)
     return write()
 
 
@@ -111,6 +115,7 @@ def test_a_copy_gets_its_own_number_before_anything_else_is_written(pair):
     assert told(copy) == ('PRT-0050', 'BEFORE') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
     assert twice(_cloud, lambda: lf.rename_part(copy, 'root', new)) == []
     assert told(copy) == ('PRT-0050', 'CHANGED') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
+    _cloud.lag.clear()          # a later click: Fusion had its moment
     assert lf.write_numbers(copy, {'root': 'PRT-0051'}) == []
     assert told(copy)[0] == 'PRT-0051' and told(first)[0] == '2026-10-05-15-28-15-864'
 
@@ -196,7 +201,6 @@ def test_sr_bom_writes_nothing_on_a_copy_that_gets_no_number(monkeypatch, pair):
     assert ops.apply_rows(copy, both) == [('COPY', 'description', ops.AGAIN)] and 'open SR BOM again' in ops.AGAIN
     assert told(copy) == ('MY-1', 'BEFORE')
     cloud.now += own.GIVEN_WAIT_S
-    cloud.lag.clear()
     assert ops.apply_rows(copy, both) == []
     assert told(copy) == ('MY-1', 'CHANGED') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
 
@@ -382,3 +386,19 @@ def test_a_refused_part_keeps_its_file_name_too(pair):
     sent = len([q for q in cloud.sent if 'mutation' in q])
     assert lf.rename_file(copy, {'name': 'PRT-0060 PLATE', 'number': 'PRT-0060', 'description': 'PLATE'}) == []
     assert copy.parentDocument.dataFile.name == 'PRT-0060 PLATE' and len([q for q in cloud.sent if 'mutation' in q]) == sent == 0
+
+
+def test_a_description_the_cloud_does_not_take_is_not_written_at_all(pair):
+    """Fusion's own field would still write it into the other file."""
+    cloud, first, copy = pair
+    new = {'name': 'PLATE', 'number': 'PRT-0050', 'description': 'CHANGED'}
+    send = cloud.send
+
+    def refuses(query, given):
+        if 'updateComponentDescription' in query:
+            raise RuntimeError('refused')
+        return send(query, given)
+    own._send, known = refuses, {}
+    (_name, text), = twice(cloud, lambda: lf.rename_part(copy, 'root', new, known))
+    assert 'did not keep the description' in text and 'root' not in known       # read again before it is shown
+    assert told(copy) == ('PRT-0050', 'BEFORE') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')

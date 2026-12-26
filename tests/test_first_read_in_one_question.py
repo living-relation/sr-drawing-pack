@@ -72,3 +72,16 @@ def test_a_linked_part_with_no_entry_yet_is_the_only_one_read_from_fusion(pair, 
         NS(count=1, item=lambda _i: NS(dataComponent=None)) if c is comps['LINKED'] else placed(c))
     slow[:], known = [], {}
     assert lf.read_some(design, known) == (5, 5) and set(slow) == {'LINKED'} and known['LINKED'] == ['PRT-0103', 'LINKED']
+
+
+def test_a_big_assembly_is_asked_in_groups_the_cloud_takes(pair, slow):
+    """63 parts in one question were refused, and nobody said so: SR Drawing read them one by one, 60 s (work Fusion 2026-12-26)."""
+    cloud, send = pair[0], pair[0].send
+    design, _comps = _assembly(cloud, **{'P%d' % i: '' for i in range(130)})
+
+    def strict(query, given):
+        if len(given) > 58:
+            raise RuntimeError("Fusion's cloud answered 400")
+        return send(query, given)
+    own._send, slow[:], known = strict, [], {}
+    assert lf.read_some(design, known) == (131, 131) and slow == [] and len(known) == 131

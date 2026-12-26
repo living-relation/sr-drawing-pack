@@ -817,15 +817,27 @@ def write_numbers(design, numbers, known=None, anew=False):
         _ask_to_save(design)
         kept = _safe(lambda: comp.partNumber)
         note_numbered(design, comp, kept)
-        if anew and kept == number:
-            _safe(lambda: setattr(comp, 'description', ''))
+        text = describe(design, comp, '') if anew and kept == number else None
+        if anew and kept == number and text != '':
+            problems.append((comp.name, 'it still has the description of the file that has its old number. Type its own'))
         if known is not None and cid in known:
-            known[cid] = [kept or '', '' if anew and kept == number else known[cid][1]]
+            known[cid] = [kept or '', known[cid][1] if text is None else text]
         if kept == number and cid == design.rootComponent.id:
             _renote(design, number)
         if kept != number:
             problems.append((comp.name, 'Fusion did not keep %s. %s' % (number, _note_refused(design, cid == design.rootComponent.id, number))))
     return problems
+
+
+def describe(design, comp, text):
+    """Write a part's description, never into another file (srdp_lifecycle.own_record.describe). Returns what it says now, None when
+    it was not written."""
+    from srdp_lifecycle import own_record
+    written = own_record.describe(comp, design, text)
+    if written is None:
+        _safe(lambda: setattr(comp, 'description', text))
+        return _safe(lambda: comp.description)
+    return text if written else None
 
 
 def shared_by(design, comp, number, moved=False, given=None, only_ask=False):
@@ -929,12 +941,14 @@ def rename_part(design, cid, new, known=None):
     if number != new['number']:
         _safe(lambda: setattr(comp, 'partNumber', new['number']))       # over a second each, so not when it is there already
         number = None
-    _safe(lambda: setattr(comp, 'description', new['description']))
+    text = describe(design, comp, new['description'])
     _ask_to_save(design)        # both are read back: a shared number can be read-only
-    kept = [number or _safe(lambda: comp.partNumber), _safe(lambda: comp.description)]
+    kept = [number or _safe(lambda: comp.partNumber), text]
     note_numbered(design, comp, kept[0])
     if known is not None:
         known[cid] = [k or '' for k in kept]
+        if text is None:
+            known.pop(cid)      # read again: nobody knows what it says now
     if kept[0] != new['number']:
         return [(old, 'Fusion did not keep the number of "%s". %s' % (new['name'], _note_refused(design, is_root, new['number'])))]
     if is_root:

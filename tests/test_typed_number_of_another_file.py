@@ -64,6 +64,9 @@ def test_the_part_gets_its_own_number_and_loses_the_other_description_while_the_
     assert twice(cloud, lambda: lf.write_numbers(design, {'REAR': 'PRT-0640'}, known, anew=True)) == []
     assert (comps['REAR'].partNumber, comps['REAR'].description) == ('PRT-0640', '') and 'REAR' not in known     # read again
     assert told(owner) == ('PRT-0586', 'PLATE, OWNER ONE')
+    new = {'name': 'PRT-0640 SHIM, EAST', 'number': 'PRT-0640', 'description': 'SHIM, EAST'}
+    assert lf.rename_part(design, 'REAR', new, known) == []
+    assert comps['REAR'].description == 'SHIM, EAST' and told(owner) == ('PRT-0586', 'PLATE, OWNER ONE')    # it went there on 2026-12-26
 
 
 class TypedSide(RenameSide):
