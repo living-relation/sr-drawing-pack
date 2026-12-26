@@ -1107,10 +1107,12 @@ ADR-311; ADR-211 by ADR-213.
   - The approved model and drawing are fetched while the rev letter is worked out (ADR-191, ADR-319). That is a compare, not a view: the files are thrown away right after, and an approved model that is not the
     engineer's own is not kept. What was opened view only goes when the editor closes, as before; what a crash left goes when an
     editor starts next.
+  - Opened again to change, the copy the PC had from the last time goes, also one from an earlier release, so no old rev stays there. One with changes that were never saved to the vault is the engineer's work and stays,
+    renamed with the time.
   - The unused way to fetch an item's newest model by number is deleted.
 - A click on SR Drawing makes no drawing of a vault part that is not checked out (ADR-337).
 - What a Read-only user may see is sparkCAD's: the editor and the strip are for sparkCAD Engineers (ADR-132, ADR-212).
 - Goes out after sparkCAD's side of it (IAP step 0321). With an older sparkCAD, From vault opens the released rev when there is one.
 - Rejected: keeping the released rev as a second choice (Daniel: no other versions). SR Tools picking the version from the list (two places with one rule).
-- Tests: `tests/test_view_only.py`, `tests/test_vault_client.py`, `tests/test_same_model_keeps_letter.py`.
+- Tests: `tests/test_view_only.py`, `tests/test_vault_client.py`, `tests/test_open_from_vault.py`, `tests/test_same_model_keeps_letter.py`.
 - Reopen if: Daniel wants engineers to open the approved rev beside the change.
