@@ -2,7 +2,7 @@
 Repo: sr-tools
 Branch: living-relation/project-thread-kxbei3
 Last_Verified_SHA: 0074822
-Updated: 2026-12-26 -- Claude Code
+Updated: 2026-12-25 -- Claude Code
 
 ## Current Goal
 - Objective: shop files (DXF, 3MF) made from the model in the same save; out with SR Tools release 2
