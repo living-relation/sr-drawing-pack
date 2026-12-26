@@ -5829,18 +5829,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_flat_leaders.py`, `tests/test_bend_radius_once.py`.
 - Reopen if: a crowded blank leaves no place clear of its bend lines often.
 
-## ADR-338: From vault opens the last checked-in version of an item under change (2026-12-25, Daniel; changes ADR-303)
+## ADR-338: sparkCAD says which version an engineer sees; SR Tools only opens it (2026-12-25, Daniel; changes ADR-303)
 - Context: ADR-303 opened the released rev first and offered "Saved work, not released" as a choice. Daniel: "Everyone with wright privileges always sees the latest checked in version except the person making the
-  changes who is the only person that can see them before they're checked in". And: "There are no other versions that they can see."
+  changes who is the only person that can see them before they're checked in". And: "Spark cat is the control and the store and where files are viewed and that's that. [...] Sr tools shouldn't allow any avenues for
+  viewing files outside of what the vault already allows."
 - Decision:
-  - The choice is gone. An item that is not checked out to the engineer opens view only at the last checked-in version while it is under change, else at the released rev. When nothing was checked in since the
-    change started, that is the released rev. Drawing and model always come from the same version.
-  - The window says before opening which version it is and who has it checked out; the yellow bar says it after. The words are "under change, last checked-in version".
-  - The person who has it checked out gets their own newest save, to change, as before (ADR-202), and only that: one entry, no choice, one version in the strip too (ADR-215). Daniel: "The person doing the edits only
-    sees the version that they're editing they do not see two versions."
-  - The editor is for sparkCAD Engineers only (ADR-132), so the Read-only rule (the approved version only, no sign of a change) is sparkCAD's.
-- sparkCAD decides what "checked in" is: Save to vault keeps the check-out, so it can hold a save that is not checked in yet. Its list and its view only call must leave that one out for everyone but the holder. Until
-  they do, another engineer can get a save that is not checked in.
-- Rejected: keeping the released rev as a second choice (Daniel: no other versions).
-- Tests: `tests/test_view_only.py`, `tests/test_vault_client.py`.
+  - SR Tools has no rule about versions. **From vault** names the part number only, and opens the one version sparkCAD answers: the last checked-in one while the item is under change, else the released rev. The choice is
+    gone. Drawing and model always come from the same version. The yellow bar says which it is and who has it checked out.
+  - The person who has it checked out gets their own newest save, to change (ADR-202), and only that. Daniel: "The person doing the edits only sees the version that they're editing they do not see two versions."
+  - The From vault list, the click on SR Drawing (ADR-173) and the strip in Fusion (ADR-215) read the version sparkCAD's list names for this person (`shown`). A sparkCAD that does not name one yet: the open change
+    when it has files, else the released rev.
+  - Opened without a check-out, no save to the vault is offered: a view-only drawing has no Save to vault button, and for a part that is not checked out the Save to vault window says so and has no Save. Save as keeps a
+    copy on the PC.
+  - The approved model and drawing are fetched while the rev letter is worked out (ADR-191, ADR-319). That is a compare, not a view: the files are thrown away right after, and an approved model that is not the
+    engineer's own is not kept. What was opened view only goes when the editor closes, as before.
+  - The unused way to fetch an item's newest model by number is deleted.
+- What a Read-only user may see is sparkCAD's: the editor and the strip are for sparkCAD Engineers (ADR-132, ADR-212).
+- Goes out after sparkCAD's side of it (IAP step 0321). With an older sparkCAD, From vault opens the released rev when there is one.
+- Rejected: keeping the released rev as a second choice (Daniel: no other versions). SR Tools picking the version from the list (two places with one rule).
+- Tests: `tests/test_view_only.py`, `tests/test_vault_client.py`, `tests/test_same_model_keeps_letter.py`.
 - Reopen if: Daniel wants engineers to open the approved rev beside the change.

@@ -104,7 +104,7 @@ too (ADR-303). After a model opened the window stays, so the next part can be pi
 - **Checked out to you** in sparkCAD first (start a change there if there is none): it opens so you can change it, and Save to
   vault takes it (ADR-202).
 - **Anything else opens view only.** You see what every engineer sees: the last checked-in version while the item is under
-  change, else the released rev (ADR-338). A yellow bar says which it is, who has it, and what to do. You can change it on screen; Save to vault, Rebuild and a save over the
+  change, else the released rev (ADR-338). A yellow bar says which it is, who has it, and what to do. You can change it on screen; there is no Save to vault, and Rebuild and a save over the
   Fusion file are stopped. Checking it out afterwards does not change that: open it from the vault again. Save as (the drawing)
   and Save As (the model) keep a copy of your own.
 - The model opens at the version the vault's copy was read from. For an item last saved before 2026-12-24 that version is not

@@ -131,6 +131,20 @@ def test_a_changed_model_still_takes_a_new_rev_and_says_when_it_is_missing(tmp_p
     assert ses.vault_client._load()['uploads'][-1]['step_sha256'] != sha
 
 
+def test_the_approved_files_are_only_compared_with_and_do_not_stay_on_the_pc(tmp_path, monkeypatch):
+    """ADR-338: sparkCAD is where files are seen."""
+    import tempfile
+    (tmp_path / 'temp').mkdir()
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path / 'temp'))
+    ses, _sha = _editor(tmp_path, monkeypatch, {'at': '08:00', 'z': '3.'})
+    got, real = [], ses.vault_client.download
+    ses.vault_client.download = lambda path, dest: got.append(path) or real(path, dest)
+    for _ in range(2):
+        assert ses.command('new_rev_info', {})['next'] == 'B'
+    assert got == ['released.step', 'released.srdrawing', 'released.srdrawing']         # the model is not fetched twice
+    assert not os.path.exists(os.path.join(ses.work['folder'], 'released')) and not os.listdir(str(tmp_path / 'temp'))
+
+
 def test_no_answer_about_the_released_model_stops_nothing(tmp_path, monkeypatch):
     ses, _sha = _editor(tmp_path, monkeypatch, {'at': '09:00'})
 

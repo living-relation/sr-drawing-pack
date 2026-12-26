@@ -1605,7 +1605,7 @@ function list() {
 // ---- drawing checks and Save to vault (only for a drawing SR Drawing made from Fusion) ----
 function vaultPanel() {
   var v = scene.vault;
-  $('vault').hidden = !v;
+  $('vault').hidden = !v || !!scene.view_only;       // opened without a check-out: no save to the vault (ADR-338)
   var flags = ((v && v.flags) || []).concat(scene.model_checks || []);
   var spots = scene.sheet_checks || [];
   $('checks-box').hidden = !flags.length && !spots.length;
@@ -1833,7 +1833,7 @@ function openVault() {
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
       v.fix_in_fusion ? 'Fix it in Fusion, save the design, then click Rebuild.' : '') + '\n' + v.blocked.slice(0, 5).join('\n') +
       (v.blocked.length > 5 ? '\nThe rest is in the Checks tab' : '') : '', true);
-    vaultBusy(false, !!scene.view_only);
+    vaultBusy(false, !!v.checkout.text);       // not checked out: the window says so and offers no save
     vaultOpen(v.checkout.url);
     if (!$('vault-dialog').open) $('vault-dialog').showModal();
   });
@@ -2013,7 +2013,6 @@ function smAsk() {
 var vaultNext = false;
 
 function smAskOrSave() {
-  if (scene.view_only) { vaultNext = false; openVault(); return; }      // it cannot be saved: nothing to ask
   var open = scene.sheet_metal && scene.sheet_metal.open;
   if (scene.process && scene.process.ask) { procAsk(); return; }
   if (open && open !== 'mode') { smAsk(); return; }
@@ -2136,7 +2135,7 @@ function ovShow(none) {
   if (!bare) ov.wanted = '';
   $('open-vault-go').disabled = !i;
   ovSay(!i ? none || '' : i.mine ? 'Checked out to you: opens so you can change it.' + (i.drawing ? '' : ' It has no drawing yet.') :
-    'Opens view only: ' + (i.which === 'working' ? 'under change, last checked-in version' : (i.rev ? 'Rev ' + i.rev + ', ' : '') + 'released') + '. ' +
+    'Opens view only: ' + (i.change ? 'it is under change' : (i.rev ? 'Rev ' + i.rev + ', ' : '') + 'released') + '. ' +
     (i.held_by ? i.held_by + ' has it checked out. ' : '') + 'To change it, ' +
     (i.held_by ? 'wait until it is checked in, check it out in sparkCAD' : i.change ? 'check it out in sparkCAD first' :
       'start a change in sparkCAD first') + ', then open it here.' +
@@ -2156,7 +2155,7 @@ function openFromVault() {
   if (!i || $('open-vault-go').disabled || (what !== 'model' && !leaveUnsaved())) return;
   ovSay('Opening ' + i.number + '\u2026');
   ovBusy(true);
-  run('open_from_vault', {part_number: i.number, what: what, which: i.which === 'working' ? i.which : ''}, function (r) {
+  run('open_from_vault', {part_number: i.number, what: what}, function (r) {
     var v = r.vault;
     say(esc(v.message));
     if (mine !== ov.ask) return;

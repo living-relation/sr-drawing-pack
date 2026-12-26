@@ -24,7 +24,7 @@ Updated: 2026-12-25 -- Claude Code: for release 2: no guesses (301), view only (
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-338 (From vault opens the last checked-in version, for release 3), ADR-329 (flat pattern leaders and radii), ADR-328 (an angled-face view stays whole after a change)
+- Latest_ADR: ADR-338 (sparkCAD says which version an engineer sees, for release 3), ADR-329 (flat pattern leaders and radii), ADR-328 (an angled-face view stays whole after a change)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use for release 2).
 - Question_Counter: Y8
