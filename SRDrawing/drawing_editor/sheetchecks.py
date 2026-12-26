@@ -4,7 +4,7 @@ an item; what prints on a block or the border stops Save to vault (ADR-289). The
 import math
 import re
 
-from sheet2d.layoutcheck import _touches, bom_rect, layout_bom
+from sheet2d.layoutcheck import _touches
 from sheet2d.model import FRAME_MARGIN, DrawingDocument, _sheet_wh, item_of, note_number
 
 SLACK = 1.5          # mm: frames this close to each other share only empty paper
@@ -20,16 +20,15 @@ def _touching(doc, sheet):
             if math.hypot(x - x2, y - y2) < r + r2 - SLACK]
 
 
-def _leaders(doc, sheet, tables):
-    """[(balloon, what its line runs over)] on one sheet (ADR-292): the BOM table, another balloon, another balloon's line.
+def _leaders(doc, sheet):
+    """[(balloon, what its line runs over)] on one sheet (ADR-292): another balloon, another balloon's line. A table: `on_blocks`.
     Read from where the balloons are now, so it follows a drag. Two balloons that touch are `_touching`'s."""
     from sheet2d.callouts import _through, crosses
     from sheet2d.canvas import balloon_radius
-    from sheet2d.layoutcheck import _crosses
     found = [(el, (float(el['x']), float(el['y']), float(el['ax']), float(el['ay'])),
               balloon_radius(item_of(doc, el.get('bom_key')) or ''))
              for el in sheet.get('elements') or [] if el.get('type') == 'balloon']
-    out = [(el, 'the BOM table') for el, p, _r in found if any(_crosses(p[:2], p[2:], t) for t in tables)]
+    out = []
     for i, (el, p, r) in enumerate(found):
         for j, (other, q, r2) in enumerate(found):
             if i == j or math.hypot(p[0] - q[0], p[1] - q[1]) < r + r2:
@@ -106,8 +105,8 @@ def listed_parts(doc, records):
 
 
 def on_blocks(doc, rendered=None):
-    """[(sheet, element or None, line)]: what prints on the title block, tolerance block, revision table or border, in
-    the engineer's words (ADR-289)."""
+    """[(sheet, element or None, line)]: what prints on the title block, tolerance block, revision table, border or
+    another item's table, in the engineer's words (ADR-289, ADR-336)."""
     from sheet2d.layoutcheck import printed_on_blocks
     out = []
     for sheet, el, words, names in printed_on_blocks(doc, rendered):
@@ -336,7 +335,6 @@ def sheet_checks(ses, printed=()):
     block = next(((sh, el) for sh in doc.sheets for el in sh.get('elements') or [] if el.get('type') == 'notes'), None)
     out += [{'text': line, 'sheet': (block[0] if block else doc.sheets[0]).get('id'), 'id': block[1]['id'] if block else None,
              'kind': 'notes'} for sh, _el, line in naming if sh is None]
-    parts = layout_bom(doc)['segments']
     for index, sheet in enumerate(doc.sheets):
         by_id = {el.get('id'): el for el in sheet.get('elements') or []}
         wide, high = _sheet_wh(doc, sheet)
@@ -363,7 +361,7 @@ def sheet_checks(ses, printed=()):
                 add(el, '%s crosses lines of its view or another dimension line on either side: give this size in another view' % _name(doc, sheet, el))
         for a, b in _touching(doc, sheet):
             add(a, '%s touches %s' % (_name(doc, sheet, a), _name(doc, sheet, b).lower()))
-        for el, what in _leaders(doc, sheet, [bom_rect(seg) for seg in parts if seg.get('sheet') == sheet.get('id') and seg.get('rows')]):
+        for el, what in _leaders(doc, sheet):
             add(el, 'The line of %s runs over %s' % (_name(doc, sheet, el).lower(), what))
         views = []
         for ident, boxes in items.items():

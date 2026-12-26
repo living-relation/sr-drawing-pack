@@ -5895,3 +5895,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - A drawing saved before this keeps its printed block until Rebuild or Update views (ADR-330).
 - Tests: `tests/test_process_blocks.py`, `tests/test_details_tables_tiers.py`, `tests/test_cut_only_block.py`.
 - Reopen if: handbuilt-cad changes a value; it changes there first.
+
+## ADR-336: Nothing is drawn over a table (2026-12-25, coordinator; handbuilt-cad's rule 13a, template fdb725f308ed, PR 253; adds to ADR-289, ADR-292)
+- Context: another project's sheet had views over the last row of a BOM, and handbuilt-cad's check said nothing. Tried here with a view over the parts list: Checks named it only when a line went through
+  the table's words, and said nothing when it went through an empty cell.
+- Decision:
+  - A BOM, cut list, hole, bend or weld table is solid, empty cells too. A view, line, word or arrowhead of another item on it is named in Checks and stops Save to vault, as on the title block (ADR-289).
+    It goes by the printed lines and letters, so the empty corner of a view over a table is no hit, nor is a line along the table's edge (0.3 mm).
+  - A balloon's line over the BOM table was a line in Checks only (ADR-292). It is named by this check now, once.
+- Nothing SR Drawing places by itself was on a table in any drawing of the tests, so no placement changed.
+- Tests: `tests/test_sheet_checks.py`.
+- Reopen if: a good drawing is stopped.
