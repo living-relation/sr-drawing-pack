@@ -242,7 +242,7 @@
   "336": {"tests": ["test_sheet_checks.py"]},
   "335": {"tests": ["test_lifecycle_package.py", "test_shop_files.py"]},
   "337": {"tests": ["test_copy_becomes_new_part.py", "test_rebuild_fusion.py", "test_vault_lock.py"]},
-  "338": {"tests": ["test_same_model_keeps_letter.py", "test_vault_client.py", "test_view_only.py"]},
+  "338": {"tests": ["test_open_from_vault.py", "test_same_model_keeps_letter.py", "test_vault_client.py", "test_view_only.py"]},
   "340": {"tests": ["test_angled_face_changes.py", "test_balloons_follow_parts.py", "test_drafting_practice.py"]}
  },
  "replaced": {

@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: a6a8d42
+Last_Verified_SHA: 6d25908
 Updated: 2026-12-26 -- Claude Code: release 2 is out; the owner's vault rules (334); a copy is a new part, or the item of whoever has it checked out (337); HB's newest rules (331 to 333, 336); a drawing follows its split (317); every save confirms number and description (339)
 
 ## Current Goal
@@ -24,7 +24,7 @@ Updated: 2026-12-26 -- Claude Code: release 2 is out; the owner's vault rules (3
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-339 (every save confirms number and description), ADR-336 (nothing is drawn over a table), ADR-330 (a saved drawing keeps its words after an update)
+- Latest_ADR: ADR-339 (every save confirms number and description), ADR-341 (letters of a text get no sizes), ADR-336 (nothing is drawn over a table)
 - Last_Cleanup: 2026-12-26 @ 0074822 (AGENTS, rules, SPEC, BACKLOG, DECISIONS); workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG); claude/project-thread-suylj3 (in use).
 - Question_Counter: Y8
