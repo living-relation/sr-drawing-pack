@@ -1118,6 +1118,20 @@ ADR-311; ADR-211 by ADR-213.
 - Tests: `tests/test_same_shape.py`.
 - Reopen if: a new OpenCascade gives other values for the same file (saved values then no longer match), or real twins turn up that were moved in their file.
 
+## ADR-344: A part number typed on a part inside the assembly that another Fusion file has is taken off again (2026-12-26, Claude Code; found on the second 60-part assembly; adds to ADR-322, ADR-325)
+- Context: work Fusion, made-up files: a number typed on a part inside the assembly, one that another file has. Fusion says nothing, the part shows the other file's description from then on, and SR Drawing listed it like
+  any other row. The check of ADR-322 looks only when something is written, so it was named after the click on Rename, in Checks, and not at all when the name needed no change.
+- Decision:
+  - At an SR Drawing click Fusion's cloud is asked whose record each part inside the file uses, when the part has a number of ours. One question covers 60 parts (63 took 5 s).
+  - A number that is another file's counts as none, as in ADR-325. The part gets its own number, and the other file's description goes too: the window suggests one from the part's name, and with Not now it is blank, which
+    stops Save to vault until there is one. The part gets a record of its own first, so the other file does not change.
+  - The window and Checks name the number, the other file and the new number, and say what to do when it is meant to be that very part: delete it here and insert that file.
+  - Parts of one file that share a number are not meant here (ADR-310 stops those), nor a maker's number, which many files may have.
+- With no answer from the cloud nothing is taken off; the check before every write still holds (ADR-322).
+- Rejected: only a warning. The wrong description would stay on the part, and a split would carry the shared record into the new file.
+- Tests: `tests/test_typed_number_of_another_file.py`.
+- Reopen if: Fusion refuses a number that another file has.
+
 ## ADR-345: A balloon makes room for another one (2026-12-26, look 20 in work Fusion; changes ADR-182, ADR-292)
 - Context: on an exploded view with 42 balloons the lines of three ran over two other balloons. One line came from the
   first layout of the view. The other two ran over balloon 41, which stood 14 mm from its part because no spot was free for it. In a layout a balloon with no clean place stayed where it was. On 40 made-up views of 42 items 16 had a line over another balloon or line.
