@@ -801,6 +801,14 @@ def _room_below_views(doc, sheet_id, anchor):
     return max(min(floors) - FRAME_MARGIN - BOM_GAP, 1.0)
 
 
+def take_new_words(doc):
+    """This version's words from here on (`savedwords`). A parts list that takes more room by it goes on on another sheet."""
+    fitted = not bom_layout(doc)['overflow']
+    doc.words = {}
+    if fitted:
+        _continue_bom_sheets(doc)
+
+
 def _continue_bom_sheets(doc):
     """While rows do not fit, add a sheet holding two BOM columns from the top (left and right; one when the sheet
     is too narrow for two). Returns the ids of the sheets added. Stops when a new sheet takes no row."""

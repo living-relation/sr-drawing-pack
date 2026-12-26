@@ -329,6 +329,9 @@ _SETTLE_OFFSETS = sorted(((2.0 * dx, 2.0 * dy) for dx in range(-30, 31) for dy i
                          key=lambda d: (d[0] * d[0] + d[1] * d[1], d))
 
 
+LOOKS = 100     # how often a balloon of one view is looked at to make room for another, at most: a few seconds
+
+
 def hull(points):
     """The convex outline round the points, corners in order."""
     pts = sorted(set((round(float(x), 3), round(float(y), 3)) for x, y in points))
@@ -367,24 +370,61 @@ def _cuts(a, b, box):
 
 def settle(placed, text, blockers, sheet, clear, frame=None, outline=None):
     """placed (x, y, ax, ay) with each balloon whose leader runs through the box `text` (the view's caption), another
-    balloon or another leader moved the shortest way to a place where it does none of that; one with no such place
-    stays.
+    balloon or another leader moved the shortest way to a place where it does none of that. With no such place it takes
+    one where a single neighbor is in the way, and that neighbor moves on, two of them at most (ADR-345); else it stays.
     frame, outline: the balloons' own view, its rectangle and the outline round its lines. With them a leader that runs
     over anything else on the sheet (another view, a dimension, a table) gets the place nearest its tip instead, which
     may be a free corner of its own view's rectangle (ADR-188)."""
     others = [b for b in blockers if frame and tuple(b) != tuple(frame) and b != text]
     loose = others + ([text] if text else [])
 
+    def clash(p, o):
+        return _through(p, o, clear) or _through(o, p, clear) or crosses(p[:2], p[2:], o[:2], o[2:])
+
     def bad(p, rest):
-        a, b = (p[0], p[1]), (p[2], p[3])
-        if text and _cuts(a, b, text):
-            return True
-        return any(_through(p, o, clear) or _through(o, p, clear) or crosses(a, b, o[:2], o[2:]) for o in rest)
+        return bool(text and _cuts(p[:2], p[2:], text)) or any(clash(p, o) for o in rest)
 
     def over(p):
         return any(_cuts(p[:2], p[2:], box) for box in others)
-    placed = list(placed)
-    for i, p in enumerate(placed):
+
+    rooms, looks = {}, [LOOKS]
+
+    def spots_of(p):
+        """The spots round a balloon that are clear of all but the other balloons, nearest first."""
+        if p not in rooms:
+            spots = ((p[0] + dx, p[1] + dy, p[2], p[3]) for dx, dy in _SETTLE_OFFSETS)
+            rooms[p] = [q for q in spots if _free(q[0], q[1], blockers, (), sheet[0], sheet[1], clear) and not bad(q, ()) and not over(q)]
+        return rooms[p]
+
+    def aside(placed, i, turns, held=()):
+        """The balloons with number i at a clean place, a neighbor moved out of its way; None when that does not work out."""
+        tries = {}
+        looks[0] -= 1
+        ax, ay = placed[i][2:]
+        rest = [(k, o, min(o[0], o[2]) - 2 * clear, max(o[0], o[2]) + 2 * clear, min(o[1], o[3]) - 2 * clear, max(o[1], o[3]) + 2 * clear)
+                for k, o in enumerate(placed) if k != i]
+        for q in spots_of(placed[i]):
+            x, y = q[:2]
+            near = []
+            for k, o, x0, x1, y0, y1 in rest:
+                if x < x0 and ax < x0 or x > x1 and ax > x1 or y < y0 and ay < y0 or y > y1 and ay > y1:
+                    continue            # nowhere near each other
+                if (x - o[0]) ** 2 + (y - o[1]) ** 2 < 4 * clear * clear or clash(q, o):
+                    near.append(k)
+                    if len(near) > 1:
+                        break
+            if not near:
+                return placed[:i] + [q] + placed[i + 1:]
+            k = near[0]
+            if len(near) == 1 and turns and k not in held and tries.get(k, 0) < 3 and looks[0] > 0:
+                tries[k] = tries.get(k, 0) + 1
+                new = aside(placed[:i] + [q] + placed[i + 1:], k, turns - 1, held + (i,))
+                if new:
+                    return new
+        return None
+    placed = [tuple(p) for p in placed]
+    for i in range(len(placed)):
+        p = placed[i]
         rest = placed[:i] + placed[i + 1:]
         astray = over(p)
         if not astray and not bad(p, rest):
@@ -399,6 +439,8 @@ def settle(placed, text, blockers, sheet, clear, frame=None, outline=None):
             if _free(q[0], q[1], room, centers, sheet[0], sheet[1], clear) and not bad(q, rest) and not over(q):
                 placed[i] = q
                 break
+        else:
+            placed = aside(placed, i, 1) or aside(placed, i, 2) or placed
     return placed
 
 

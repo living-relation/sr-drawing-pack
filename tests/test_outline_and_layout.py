@@ -42,6 +42,46 @@ def test_a_leader_moves_off_the_scale_text_and_other_balloons():
     assert sorted(p[:2] for p in line) == [(50.0, 50.0), (70.0, 50.0)]
 
 
+def _crowd(seed, n=42):
+    """An exploded view of `n` items on a size B sheet, most of them along its diagonal: (view, leader tips)."""
+    import random
+    r = random.Random(seed)
+    w, h = r.uniform(120, 355), r.uniform(90, 175)
+    x, y = (431.8 - w) / 2, 30 + (230 - h) / 2
+    tips = []
+    for _ in range(n):
+        t = r.random()
+        px, py = x + w * t + r.gauss(0, 8), y + h * t + r.gauss(0, h * .12)
+        tips.append({'x': min(max(px, x), x + w), 'y': min(max(py, y), y + h)})
+    return (x, y, w, h), tips
+
+
+@pytest.mark.parametrize('seed', [3, 9, 30])
+def test_forty_balloons_on_a_view_and_no_line_runs_over_another_one(seed):
+    """ADR-345, look 20: with 42 balloons the lines of three ran over two others. A neighbor makes room; the engineer's own never does."""
+    from sheet2d.callouts import _through
+    from sheet2d.commands import execute
+    (x, y, w, h), tips = _crowd(seed)
+    doc = execute(execute(None, 'add_sheet', {'id': 's0'})['document'], 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v', 'x': x, 'y': y, 'w': w, 'h': h, 'label': ''})['document']
+    doc = execute(doc, 'bom_from_components', {'components': [{'description': 'PART %d' % i} for i in range(43)]})['document']
+    keys = [row['key'] for row in doc['bom']]
+    ask = {'sheet': 's1', 'view': 'v', 'tips': dict(zip(keys, tips)), 'skip_untargeted': True}
+
+    def look(doc):
+        found = {e['bom_key']: (e['x'], e['y'], e['ax'], e['ay']) for e in doc['sheets'][1]['elements'] if e['type'] == 'balloon'}
+        return found, [(a, b) for a in found for b in found if a != b and (
+            _through(found[a], found[b], 5.2) or crosses(found[a][:2], found[a][2:], found[b][:2], found[b][2:]))]
+    placed, over = look(execute(doc, 'auto_balloons', ask)['document'])
+    assert len(placed) == 42 and over == []
+    # the engineer's own balloon, right where the program would put one of its own
+    at = placed[keys[0]]
+    doc = execute(doc, 'place_balloon', {'sheet': 's1', 'view': 'v', 'bom_key': keys[42], 'x': at[0], 'y': at[1], 'ax': at[2], 'ay': at[3]})['document']
+    again, _over = look(execute(doc, 'auto_balloons', ask)['document'])
+    assert again[keys[42]] == at and len(again) == 43
+    assert all((a[0] - at[0]) ** 2 + (a[1] - at[1]) ** 2 > 10.4 ** 2 for k, a in again.items() if k != keys[42])
+
+
 def test_the_edge_on_flat_of_a_rounded_box_is_outline(tmp_path):
     pytest.importorskip('vtk')
     BRepPrimAPI = pytest.importorskip('OCP.BRepPrimAPI')

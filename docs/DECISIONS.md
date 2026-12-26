@@ -148,7 +148,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-180: Numbered notes belong to a sheet; a flag and its note are on the same one.
 - ADR-181: A tangent edge on the outline is drawn as outline.
 - ADR-182: The first views share out the free width; every part gets a balloon where it shows. Changed in part by ADR-218,
-  ADR-221, ADR-227.
+  ADR-221, ADR-227, ADR-345.
 - ADR-183: The automatic overall sizes follow a changed model.
 - ADR-185: The editor: pick from the vault, short prompts, one look.
 - ADR-186: Views of a big model are drawn only as many at once as the free memory holds.
@@ -191,7 +191,7 @@ The decisions below this list are in full because no test holds them yet, or bec
 - ADR-220: The sparkCAD strip starts a change or checks out, by sparkCAD's own rules.
 - ADR-221: More of handbuilt-cad's template: inches to 2 places, the parts list on top of the title block, overall sizes as
   ordinates, SIZE in hole tables, asking how a part is made, the weld table, a sheet size list. Changed in part by ADR-222,
-  ADR-229, ADR-279, ADR-281, ADR-282, ADR-295, ADR-301, ADR-314.
+  ADR-229, ADR-279, ADR-281, ADR-282, ADR-295, ADR-301, ADR-314, ADR-346.
 - ADR-222: handbuilt-cad 0104 to 0108 and the next editor items: tolerance block values from ISO tables, no caption under an
   exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again
   after a sheet size change. Changed in part by ADR-228, ADR-333.
@@ -271,7 +271,7 @@ The decisions below this list are in full because no test holds them yet, or bec
   ADR-336.
 - ADR-290: Update views leaves no second callout and no lost centre mark.
 - ADR-291: Bought parts are read as they come: a file named by its maker's number, stand-ins, and parts of many pieces.
-- ADR-292: A big assembly's first sheet stays readable, and a part goes by its number. Changed in part by ADR-336.
+- ADR-292: A big assembly's first sheet stays readable, and a part goes by its number. Changed in part by ADR-336, ADR-345.
 - ADR-293: The BOM's CSV holds text in every column but ITEM and QTY.
 - ADR-295: A size prints as it was modeled, with the decimals typed in Fusion. Changed in part by ADR-326, ADR-331.
 - ADR-296: File name, part number and description are three separate properties; a blank Description stops Save to vault.
@@ -1097,3 +1097,25 @@ ADR-311; ADR-211 by ADR-213.
 - Rejected: only a line in Checks for such a place (the model gives the number, so it prints).
 - Tests: `tests/test_balloons_follow_parts.py`, `tests/test_angled_face_changes.py`.
 - Reopen if: engineers want a bubble to stay on its spot of the sheet when the exploded view changes.
+
+## ADR-345: A balloon makes room for another one (2026-12-26, look 20 in work Fusion; changes ADR-182, ADR-292)
+- Context: on an exploded view with 42 balloons the lines of three ran over two other balloons. A balloon with a line in its way was moved to the nearest clean place, and with no such place it stayed. On
+  40 made-up views of 42 items 16 had a line over another balloon or line.
+- Decision: a balloon with no clean place takes one where a single neighbor is in the way, and that neighbor moves to a clean place; at most two of them move for one balloon. Only balloons the
+  program is placing at that moment move. One the engineer placed or dragged is an obstacle, as before.
+- Result: 2 of the 40 views have one line left. Those stay lines in Checks. The search ends after a fixed number of tries, 3 seconds on the slowest view.
+- Rejected: smaller balloons (an 11x17 print must stay readable); fewer items on a view (one view more for a few lines).
+- Tests: `tests/test_outline_and_layout.py`.
+- Reopen if: Checks still lists such lines on real machines.
+
+## ADR-346: The parts list reads down on every sheet (2026-12-26, handbuilt-cad DRAWING-RULES 102a, template e921ecd1da68, PR 254; changes ADR-221)
+- Context: on the first sheet the header stood at the bottom and the items went up; on the next sheet the same list went down. One list read two ways.
+- Decision:
+  - Every table has its header row on top, item 1 under it and later items below, and the next sheet carries on in order. A weldment's cut list too, since it is the same table.
+  - `BOM CONTINUED ON SHEET 2` prints under the last row when the list goes on on another sheet (`CUT LIST CONTINUED ON SHEET 2` on a weldment). The row that has no room beside it goes to the next sheet.
+  - The table stays on top of the title block, takes room upward and ends 25 mm under the rev log. Columns, widths and typed cells stay.
+  - A drawing saved before this keeps its order, and has no such line, until Rebuild or Update views (ADR-330). A file of an earlier version is known by saying nothing about the order.
+- Kept for that: the code that draws a list upward, for saved drawings only.
+- Not taken over: the title of a later table stays `BILL OF MATERIALS (CONT.)`; handbuilt-cad names the sheet it comes from.
+- Tests: `tests/test_parts_list_up.py`.
+- Reopen if: no saved drawing with the old order is left; then that code goes.
