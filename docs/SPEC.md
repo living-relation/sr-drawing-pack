@@ -62,6 +62,7 @@ The editor is our own (ADR-024), in its own window (ADR-037, ADR-276). Views are
 - Add balloons (ADR-131): click a part in any standard, exploded, section or detail view; the balloon takes that part's BOM item and
   its leader tip stays on the part when the view moves, rescales or re-explodes. Drag the tip onto another part and the
   number follows (ADR-180). In a section only what the cut shows can be picked (ADR-188).
+  In an exploded view the whole balloon goes along with its part when the parts stand elsewhere after a Rebuild (ADR-343).
 - Arranging (ADR-177): views snap and line up, several can be picked at once, and a view moves to another sheet with what is
   tied to it.
 - Numbered notes belong to a sheet, and a flag's note is on the flag's sheet (ADR-098, ADR-180).
