@@ -402,8 +402,10 @@ function onDown(e) {
             ax: parseFloat(balloon.getAttribute('data-ax')), ay: parseFloat(balloon.getAttribute('data-ay')),
             start: start, last: start, moved: false};
   } else if (row) {
-    drag = {mode: 'row', key: row.getAttribute('data-key'), start: start};
-    return;
+    // a view on the BOM is under its rows: press and drag moves the view, a click picks the row (ADR-336)
+    var key = row.getAttribute('data-key'), under = viewUnder(sheetPt(svg, e));
+    if (!under) { drag = {mode: 'row', key: key, start: start}; return; }
+    drag = {mode: 'view', frame: under, ids: followers(under.id), key: key, start: start, last: start, moved: false};
   } else if (weldHit) {
     drag = {mode: 'weld', id: weldHit.getAttribute('data-weld-id'), el: weldHit, start: start, last: start, moved: false};
   } else if (noteHit) {
@@ -440,7 +442,7 @@ function onMove(e) {
   if (noteTool) { noteMove(e.currentTarget, e); return; }
   if (!drag || !drag.last) return;
   var p = point(e.currentTarget, e);
-  if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 0.5) drag.moved = true;
+  if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > (drag.key ? 3 : 0.5)) drag.moved = true;      // a row takes a click up to 3 mm
   drag.last = p;
   arrangeMove(e.currentTarget, e);
   notesMove(e.currentTarget, e);
@@ -475,7 +477,7 @@ function onUp(e) {
     ordMenu(scene.ordinates[done.i], e.clientX, e.clientY);
     return;
   }
-  if (done.mode === 'row') {
+  if (done.mode === 'row' || (done.key && !done.moved)) {
     if (Math.hypot(p.x - done.start.x, p.y - done.start.y) < 3) { showTab('bom', true); run('select_bom_row', {key: done.key}); }
     return;
   }

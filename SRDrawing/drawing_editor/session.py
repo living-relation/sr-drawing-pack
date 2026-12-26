@@ -493,6 +493,11 @@ class Session(object):
         if studs is not None and as_saved(props.get('studs')) != as_saved(studs):      # no view shows them (ADR-319)
             props['studs'] = studs
             self.dirty = True
+        text = read.get('letters')
+        if text is not None and as_saved(props.get('letters') or []) != as_saved(text):      # which faces are letters (ADR-341)
+            props['letters'] = text
+            self.source.pop('model_sha256', None)
+            self.dirty = True
         from srdp_lifecycle.shopfiles import own_sketch
         cut = own_sketch((self.read_work or {}).get('shop'))
         if cut is not None and cut != (props.get('cut_sketch') or ''):     # not in the STEP either (ADR-319)
@@ -1316,6 +1321,8 @@ class Session(object):
                 return failed
             got = self.explode.set_plan(a.get('plan'))
             added = first_explode.add(self) if self.explode.planned() else None
+            if not (self.views.updating or self.model_changed() or self.view_only()) and any(row.get(grown.NEW) for row in self.doc['bom']):
+                self.doc, self.dirty = grown.new_balloons(self, copy.deepcopy(self.doc)), True      # only names changed: no view is drawn again
             return dict(got, added=added) if added else got
         if name == 'place_exploded_view':
             made = self._edit(lambda d: self.explode.place(d, a))
