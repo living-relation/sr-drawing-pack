@@ -1079,7 +1079,7 @@ ADR-311; ADR-211 by ADR-213.
   - A new description on a released part gives a new STEP and F3D too. The shape is the same, so it stays a change of words (A.01): only the part's own words inside the STEP differ. With no new words the
     released STEP goes again, as before (ADR-191).
   - The Drawing PDF tick is gone (it left the PDF out of the vault). Drawing and PDF always go, and an assembly's parts list too.
-- Needs the vault to compare the shape (`model_sha256`), not the file's bytes, before it asks for a new letter; until then sparkCAD asks for one at Submit after a new description on a released part.
+- Needs the vault (step 0324) to compare the shape, not the file's bytes, before it asks for a new letter; until then a new description on a released part takes one. sparkCAD's answer counts: it is asked about the new STEP itself.
 - An assembly's save sends no part along, so the window has one row.
 - Tests: `tests/test_confirm_before_save.py`.
 - Reopen if: Fusion writes something else than the file's name as the product name of a part's STEP.
