@@ -24,7 +24,7 @@ class MaterialSide(RenameSide):
 
 
 def _side(tmp_path, told):
-    vault = FakeVault(str(tmp_path / 'vault'))
+    vault = FakeVault(str(tmp_path / 'vault'), ('ASY-0001', 'PRT-0001'))
     os.makedirs(vault.folder)
     with open(vault._state_path(), 'w', encoding='utf-8') as f:
         json.dump({'counters': {}, 'issued': {}, 'uploads': [], 'materials': told}, f)
@@ -156,5 +156,5 @@ def test_the_save_tells_sparkcad_the_parts_chosen_material(tmp_path):
     step.write_text("ISO-10303-21;\nHEADER;\nFILE_SCHEMA (('AP214'));\nENDSEC;\n")
     part = dict(id='b', name='PRT-0001 BRACKET', part_number='PRT-0001', description='BRACKET', material='Brass', is_root=True)
     assert handover.build(part, str(step))['material'] == 'Brass'
-    assert 'material' not in handover.build(dict(part, material_soft=True), str(step))       # Fusion's default: not chosen
+    assert handover.build(dict(part, material_soft=True), str(step))['material'] == ''      # Fusion's default: not chosen (ADR-318)
     assert 'material' not in handover.build(dict(part, part_number='ASY-0001', has_children=True), str(step))

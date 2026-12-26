@@ -12,6 +12,9 @@ owner's template of 2026-12-21). Every number here is handbuilt-cad's; where eac
   SendCutSend, Protocase, Xometry); the inside radius as a share of the die (The Fabricator; the 6061-T6 share is a
   placeholder, so every bent 6061 part is flagged); die V about 8t, only to
   look up that radius; minimum flange 4t. No limit tied to one shop's tooling (the owner, 2026-12-21).
+- What MATERIAL says (ADR-313, handbuilt-cad rules 75, 76, 78 and 83 of 2026-12-24): the model's own words. A standard only
+  when the words name its grade; a stock tolerance only when every table of that metal agrees; the
+  usual radius serves the checks and is never printed; the usual K prints as assumed.
 - Bend allowance = pi/180 A (R + K t); bend deduction = 2 tan(A/2)(R + t) - allowance.
 
 - Copper C110: UNS C11000 is listed by ASTM B187/B187M (bar) and ASTM B152/B152M (sheet). handbuilt-cad read no size,
@@ -21,7 +24,9 @@ owner's template of 2026-12-21). Every number here is handbuilt-cad's; where eac
 Plain Python; lengths are model millimetres unless a name ends in _in.
 """
 import math
+import re
 
+from .font import text_width_mm
 from .units import places_text, units_of
 
 IN = 25.4
@@ -40,24 +45,40 @@ ALUMINUM = [('.025', .025, .002), ('.032', .032, .0025), ('.040', .040, .0035), 
             ('.063', .063, .0035), ('.080', .080, .0045), ('.090', .090, .0045), ('.100', .100, .006),
             ('.125', .125, .006), ('.160', .160, .009), ('.190', .190, .009)]
 V_DIES_MM = (4, 6, 8, 10, 12, 16, 20, 25, 32, 40)
+# plain 'Steel': the hot rolled gauges, and the cold rolled ones where hot rolled sheet is not made that thin
+PLAIN_STEEL = [r for r in CR if r[1] < HR[0][1]] + HR
 MATERIALS = {
-    'steel_hr': dict(name='STEEL', spec='HR, ASTM A1011 CS TYPE B', k=0.40, ri_v=0.15, table=HR,
-                     label='Mild steel, hot rolled (16 GA and thicker)'),
-    'steel_cr': dict(name='STEEL', spec='CR, ASTM A1008 CS TYPE B', k=0.40, ri_v=0.16, table=CR,
-                     label='Mild steel, cold rolled'),
-    'galv': dict(name='GALV STEEL', spec='ASTM A653 CS TYPE B, G90', k=0.40, ri_v=0.16, table=GALV,
-                 label='Galvanized steel, G90'),
-    'ss304': dict(name='SS 304', spec='ASTM A240 TYPE 304, 2B', k=0.45, ri_v=0.21, table=STAINLESS,
-                  label='Stainless steel 304'),
-    'aluminum': dict(name='AL 5052-H32', spec='ASTM B209', k=0.42, ri_v=0.12, table=ALUMINUM,
-                     label='Aluminum 5052-H32 (bends well)'),
-    'al6061': dict(name='AL 6061-T6', spec='ASTM B209', k=0.42, ri_v=0.20, table=ALUMINUM,
-                   label='Aluminum 6061-T6 (flat parts; bends may crack)',
+    'steel': dict(name='STEEL', k=0.40, ri_v=0.15, table=PLAIN_STEEL, stock_tol=False),
+    'steel_hr': dict(name='HOT ROLLED STEEL', k=0.40, ri_v=0.15, table=HR),
+    'steel_cr': dict(name='COLD ROLLED STEEL', k=0.40, ri_v=0.16, table=CR),
+    'galv': dict(name='GALVANIZED STEEL', k=0.40, ri_v=0.16, table=GALV),
+    'stainless': dict(name='STAINLESS STEEL', k=0.45, ri_v=0.21, table=STAINLESS),
+    'aluminum': dict(name='ALUMINUM', k=0.42, ri_v=0.12, table=ALUMINUM),
+    'al6061': dict(name='AL 6061', k=0.42, ri_v=0.20, table=ALUMINUM,
                    bend_warning='6061-T6 cracks on tight bends: confirm the inside radius with the supplier, or use '
                                 '5052-H32'),
-    'copper': dict(name='COPPER C110', spec='UNS C11000, ASTM B152', bar_spec='UNS C11000, ASTM B187', k=None, ri_v=None,
-                   table=[], label='Copper C110, bar or sheet'),
+    'copper': dict(name='COPPER', k=None, ri_v=None, table=[]),
 }
+# The standard of a grade: what names it, the metal, the sheet standard, the bar standard. A grade not here prints alone.
+GRADES = ((r'\bA1011\b', 'steel_hr', 'ASTM A1011', ''), (r'\bA1008\b', 'steel_cr', 'ASTM A1008', ''),
+          (r'\bA653M?\b', 'galv', 'ASTM A653', ''), (r'\b(SS|AISI|TYPE)?304L?\b', 'stainless', 'ASTM A240', ''),
+          (r'\b5052\b', 'aluminum', 'ASTM B209', ''), (r'\b6061\b', 'al6061', 'ASTM B209', ''),
+          (r'\bC110(00)?\b', 'copper', 'UNS C11000, ASTM B152', 'UNS C11000, ASTM B187'))
+# The metal a model's words name, first match first, after the grades above.
+METALS = ((r'STAINLESS|INOX|\b(SS)?316L?\b|\bSS\b', 'stainless'), (r'ALUMINI?UM|\bAL\b', 'aluminum'),
+          (r'GALV|\bG90\b', 'galv'), (r'HOT.?(OR|AND|/).*COLD.?ROLLED|COLD.?(OR|AND|/).*HOT.?ROLLED', 'steel'),
+          (r'COLD.?ROLLED|\bCRS\b', 'steel_cr'), (r'HOT.?ROLLED|\bHRS\b|\bHRPO\b', 'steel_hr'), (r'STEEL\b', 'steel'),
+          (r'COPPER', 'copper'))
+FAMILY = {'steel_hr': 'steel', 'steel_cr': 'steel', 'al6061': 'aluminum'}   # else the metal itself
+OTHER_TOL = r'\b[27]\d{3}\b'          # 2xxx and 7xxx aluminum have a table of their own that was not read: no tolerance
+# A bare abbreviation, spelled out. Nothing else is ever added to the model's words.
+SHORT = {'HR': 'HOT ROLLED STEEL', 'HRS': 'HOT ROLLED STEEL', 'HR STEEL': 'HOT ROLLED STEEL', 'HOT ROLLED': 'HOT ROLLED STEEL',
+         'HRPO': 'HRPO STEEL', 'CR': 'COLD ROLLED STEEL', 'CRS': 'COLD ROLLED STEEL', 'CR STEEL': 'COLD ROLLED STEEL',
+         'COLD ROLLED': 'COLD ROLLED STEEL', 'GALVANIZED': 'GALVANIZED STEEL', 'G90': 'GALVANIZED STEEL G90',
+         'STAINLESS': 'STAINLESS STEEL', 'SS': 'STAINLESS STEEL', '304': 'SS 304', 'AL': 'ALUMINUM', '5052': 'AL 5052',
+         '5052-H32': 'AL 5052-H32', '6061': 'AL 6061', '6061-T6': 'AL 6061-T6', 'CU': 'COPPER', 'C110': 'COPPER C110',
+         'C11000': 'COPPER C11000', 'A1011': 'HOT ROLLED STEEL A1011', 'A1008': 'COLD ROLLED STEEL A1008',
+         'A653': 'GALVANIZED STEEL A653'}
 # How the blank is cut (rule 77); the tolerance rows each takes are processes.TOL_CLASS. A sawn blank is bar unless the
 # engineer says sheet.
 CUT_PROCESSES = ('laser', 'punch', 'waterjet', 'plasma', 'co2_laser', 'router', 'saw', 'machined')
@@ -70,69 +91,63 @@ ROUNDING_IN = .00002            # number noise only, handbuilt-cad's: the size p
 NO_TOL_TEXT = 'NO TOLERANCES OR STANDARDS APPLY.\nDRAWN AS MODELED (OVERRIDE).'
 
 
-def _material_of(raw):
-    """The material key one name means, None for a blank name, or '?' for a named material with no table here."""
-    t = ' %s ' % str(raw or '').lower().replace('-', ' ').replace(',', ' ').replace('(', ' ').replace(')', ' ')
-    words = t.split()
-    if not words:
+def read_material(m):
+    """What a material says (handbuilt-cad rule 76), or None when it names no metal with a table here: {'key': its metal in
+    MATERIALS, 'words': what MATERIAL prints, 'spec', 'bar_spec': the standard of the grade it names ('' for none),
+    'stock_tol': whether its stock tolerance is known}. m: the model's own words."""
+    raw = ' '.join(str(m or '').split()).upper()
+    words = SHORT.get(raw, raw)
+    grade = next((g for g in GRADES if re.search(g[0], words)), None)
+    key = grade[1] if grade else next((k for rx, k in METALS if re.search(rx, words)), None)
+    if key is None:
         return None
-    if 'stainless' in t or 'ss' in words or '304' in words:
-        grades = [w.rstrip('l') for w in words if w.rstrip('l').isdigit() and len(w.rstrip('l')) == 3]
-        return 'ss304' if not grades or '304' in grades else '?'
-    if 'galv' in t or 'g90' in words or 'a653' in words:
-        return 'galv'
-    if 'alum' in t or 'al' in words:
-        grades = [w[:4] for w in words if w[:4].isdigit()]
-        return 'al6061' if '6061' in grades else 'aluminum' if not grades or '5052' in grades else '?'
-    if 'copper' in words or 'cu' in words or 'c110' in words or 'c11000' in words:
-        grades = [w for w in words if len(w) in (4, 6) and w[0] == 'c' and w[1:].isdigit()]
-        return 'copper' if 'alloy' not in words and all(g in ('c110', 'c11000') for g in grades) else '?'
-    if 'cold rolled' in t or 'crs' in words or 'cr' in words or 'a1008' in words:
-        return 'steel_cr'
-    if 'hot rolled' in t or 'hrpo' in words or 'hr' in words or 'hrs' in words or 'a1011' in words:
-        return 'steel_hr'
-    if 'steel' in words and not any(w in t for w in ('alloy', 'tool', 'spring', 'high strength', 'aisi', 'cast')):
-        return 'steel_hr'
-    return '?'
+
+    def said(spec):         # not what the words already say
+        return ', '.join(x for x in spec.split(', ') if x and x.split()[-1] not in words.split())
+    return {'key': key, 'words': words, 'spec': said(grade[2]) if grade else '', 'bar_spec': said(grade[3]) if grade else '',
+            'stock_tol': MATERIALS[key].get('stock_tol', True) and not (key == 'aluminum' and re.search(OTHER_TOL, words))}
 
 
-def material_from_name(material, rule=None):
-    """The material key a Fusion model means: its body's material and its sheet metal rule's name. None when neither
-    says enough, or when they name different metals: the engineer then picks. 'Steel' alone is mild steel, hot rolled
-    (the owner's shop standard); 'Aluminum' alone is 5052-H32."""
-    body, by_rule = _material_of(material), _material_of(rule)
-    if body == '?' or (body is None and by_rule == '?'):
-        return None
-    if body is None:
-        return by_rule
-    if body != 'steel_hr' and str(rule or '').lower().startswith('steel ('):
-        return body         # Fusion's own default rule ("Steel (mm)") is on every part until somebody changes it (ADR-243)
-    if by_rule in (None, '?') or MATERIALS[by_rule]['name'].split()[0] == MATERIALS[body]['name'].split()[0]:
+def material_from_model(material, rule=None):
+    """`read_material` of a Fusion model: its body's material, else its sheet metal rule's metal. None when neither says
+    enough, or when they name different metals: Fusion then has to say it (ADR-319)."""
+    body, by_rule = read_material(material), read_material(rule)
+    if not str(material or '').strip():     # a rule's name is not a material's: only the metal it names prints
+        return by_rule and dict(by_rule, words=MATERIALS[by_rule['key']]['name'], spec='', bar_spec='')
+    if body is None or by_rule is None:
         return body
-    return None
+    a, b = (FAMILY.get(q['key'], q['key']) for q in (body, by_rule))
+    # Fusion's own default rule ("Steel (mm)") is on every part until somebody changes it (ADR-243)
+    return body if a == b or str(rule).lower().startswith('steel (') else None
 
 
-def _row(mk, name, t, tol):
-    m = MATERIALS[mk]
+def _row(q, name, t, tol):
+    m = MATERIALS[q['key']]
     v_mm = min(V_DIES_MM, key=lambda v: abs(v - 8 * t * IN))
     v = v_mm / IN
-    ri = None if m['ri_v'] is None else round(m['ri_v'] * v, 3)      # None: only the model says (copper)
+    ri = None if m['ri_v'] is None else round(m['ri_v'] * v, 3)      # for the checks only, never printed
     flange = round(4 * t, 3)
-    return dict(material=mk, name=name, t=t, tol=tol, t_mm=t * IN, v_die=round(v, 3), v_die_mm=v_mm,
-                ri=ri, ri_mm=None if ri is None else ri * IN, min_flange=flange, min_flange_mm=flange * IN, k=m['k'])
+    return dict(material=q['key'], words=q['words'], spec=q['spec'], stock_tol=q['stock_tol'], name=name, t=t, tol=tol, t_mm=t * IN,
+                v_die=round(v, 3), v_die_mm=v_mm, ri=ri, ri_mm=None if ri is None else ri * IN, min_flange=flange,
+                min_flange_mm=flange * IN, k=m['k'])
+
+
+def _read(material):
+    q = material if isinstance(material, dict) else read_material(material)
+    if q is None:
+        raise ValueError('%r names no sheet metal with a size table here' % material)
+    return q
 
 
 def gauges(material):
-    return [_row(material, *r) for r in MATERIALS[material]['table']]
+    """The standard sizes of a material: what `read_material` gave, or its words."""
+    q = _read(material)
+    return [_row(q, *r) for r in MATERIALS[q['key']]['table']]
 
 
-def gauge(material, name):
-    """One standard size by name, or ValueError naming the sizes there are."""
-    for r in gauges(material):
-        if r['name'] == name:
-            return r
-    raise ValueError('%s is not a standard %s size; use one of: %s'
-                     % (name, MATERIALS[material]['name'], ', '.join(r['name'] for r in gauges(material))))
+def as_modeled(r, t_mm):
+    """With no stock tolerance to print, the row prints the model's own thickness and not the gauge's nominal (rule 76)."""
+    return r if r['stock_tol'] else dict(r, t_printed_mm=t_mm)
 
 
 def match_gauge(material, t_mm):
@@ -145,18 +160,15 @@ def match_gauge(material, t_mm):
 def nonstandard_row(material, t_mm):
     """A row for a thickness the engineer confirmed as not standard. It has no tolerance: none is known, so none is
     printed."""
-    r = _row(material, 'NONSTD', t_mm / IN, 0.0)
-    r['nonstandard'] = True
-    return r
+    return dict(_row(_read(material), 'NONSTD', t_mm / IN, None), nonstandard=True)
 
 
-def bar_row(material, t_mm, width_mm, along='x'):
-    """A row for flat bar: its size from the model, no gauge, no die and no stock tolerance. along: the axis of the
-    placed blank the bar's length runs. spec: the metal's bar spec, or '' when none is known, never its sheet spec."""
-    r = _row(material, 'BAR', t_mm / IN, None)
-    r.update(bar=True, width_mm=float(width_mm), along=along, v_die=None, v_die_mm=None, ri=None, ri_mm=None,
-             spec=MATERIALS[material].get('bar_spec') or '')
-    return r
+def bar_row(material, t_mm, width_mm):
+    """A row for flat bar: its size from the model, no gauge, no die and no stock tolerance. spec: the named grade's bar
+    standard, or '' when none is known, never its sheet standard."""
+    q = _read(material)
+    return dict(_row(q, 'BAR', t_mm / IN, None), bar=True, width_mm=float(width_mm), v_die=None, v_die_mm=None, ri=None,
+                ri_mm=None, spec=q['bar_spec'])
 
 
 def bar_size(t_mm, width_mm, units):
@@ -176,32 +188,37 @@ def tol_text(v_in, units):
     return s[1:] if s.startswith('0.') else s
 
 
-def _thickness(r, units):
-    if units_of(units) == 'mm':
-        return places_text(r['t_mm'], 2)
-    return tol_text(float(places_text(r['t'], 3)), 'in')
+MATERIAL_W, MATERIAL_H = 68.0, 2.2      # mm: the MATERIAL cell's width, and the text height of two lines in it
+
+
+def _size_text(r, units, tol):
+    """'.060 \u00b1.0045': the thickness, and its stock tolerance when one is known."""
+    t_mm = r.get('t_printed_mm', r['t_mm'])
+    t = places_text(t_mm, 2) if units_of(units) == 'mm' else \
+        tol_text(float(places_text(t_mm / IN, 4 if r.get('nonstandard') else 3)), 'in')
+    return t + (' \u00b1' + tol_text(r['tol'], units) if tol and r['stock_tol'] and r['tol'] is not None else '')
 
 
 def material_line(r, units, override=False):
-    """The MATERIAL box, two lines: gauge, thickness with its tolerance as stock, metal; then the spec. Flat bar: its
-    size and metal, then FLAT BAR and the bar's own spec (rule 76). override: drawn as modeled, so no tolerance and no
-    standard."""
-    m = MATERIALS[r['material']]
+    """The MATERIAL box (rule 76): the gauge, the stock thickness with its tolerance when one is known, and the metal in the
+    model's own words; then the standard, only of a named grade. Aluminum goes by its decimal size, flat bar by its size and
+    the bar's own standard. override: drawn as modeled, so no tolerance and no standard."""
+    words, spec = r['words'], '' if override else r['spec']
     if r.get('bar'):
-        head = '%s %s' % (bar_size(r['t_mm'], r['width_mm'], units), m['name'])
-        return head + ' FLAT BAR' if override else head + '\nFLAT BAR' + (', ' + r['spec'] if r['spec'] else '')
+        return '%s %s%sFLAT BAR%s' % (bar_size(r['t_mm'], r['width_mm'], units), words, ' ' if override else '\n',
+                                      ', ' + spec if spec else '')
+    size = _size_text(r, units, not override)
+    table = MATERIALS[r['material']]['table']
     if r.get('nonstandard'):
-        t = places_text(r['t_mm'], 2) if units_of(units) == 'mm' else tol_text(float(places_text(r['t'], 4)), 'in')
-        if override:
-            return '(%s) %s, AS MODELED' % (t, m['name'])
-        return '(%s) %s%s\n%s' % (t, m['name'], ', NONSTANDARD' if m['table'] else '', m['spec'])
-    if m['table'] is ALUMINUM:
-        t = places_text(r['t_mm'], 2) if units_of(units) == 'mm' else r['name']
-        return '%s %s' % (m['name'], t) if override else \
-            '%s %s \u00b1%s\n%s' % (m['name'], t, tol_text(r['tol'], units), m['spec'])
-    if override:
-        return '%s (%s) %s' % (r['name'], _thickness(r, units), m['name'])
-    return '%s (%s \u00b1%s) %s\n%s' % (r['name'], _thickness(r, units), tol_text(r['tol'], units), m['name'], m['spec'])
+        parts = ['(%s)' % size, words + (', AS MODELED' if override else ', NONSTANDARD' if table else '')]
+    elif table is ALUMINUM:
+        parts = [words, size]
+    else:
+        parts = ['%s (%s)' % (r['name'], size), words]
+    one = ' '.join(parts)
+    if text_width_mm(one, MATERIAL_H) <= MATERIAL_W:
+        return one + ('\n' + spec if spec else '')
+    return parts[0] + '\n' + ', '.join(x for x in (parts[1], spec) if x)     # long words get a line of their own
 
 
 def bend_allowance(angle_deg, r, t, k):

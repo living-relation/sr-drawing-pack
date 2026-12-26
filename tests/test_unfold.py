@@ -199,7 +199,7 @@ def test_a_side_nobody_can_tell_is_never_printed_as_known(tmp_path):
         said = _say(doc, side)
         text = _flat_sheet(said)
         assert title in text and 'B1 UP 90\u00b0' in text and 'NOT CONFIRMED' not in text
-        assert not SM.warnings(said['properties'])
+        assert [w for w in SM.warnings(said['properties']) if 'says only STEEL' not in w] == []
 
 
 def test_the_side_is_asked_only_when_it_cannot_be_told_and_again_for_a_changed_model(tmp_path):
@@ -306,8 +306,14 @@ def test_a_moved_hole_is_laid_flat_again_when_the_drawing_is_opened(tmp_path):
 
 
 def test_two_flat_pattern_locations_that_print_alike_are_one_line():
-    from sheet2d.flatsheet import _printed
+    from sheet2d.flatsheet import ordinate_rows
     from sheet2d.units import shown_units
-    st = {'units': shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}}), 'named': True}
-    assert _printed(st, [0.0, 25.4, 25.50001, 50.8]) == [0.0, 25.4, 50.8]
-    assert _printed(st, [0.0, 25.4, 25.5016]) == [0.0, 25.4, 25.5016]         # 1.004 in the model: two places that print apart
+
+    def places(x):
+        line = lambda a, b: {'kind': 'line', 'a': a, 'b': b}
+        pts = [(0.0, 0.0), (50.8, 0.0), (50.8, 9.0), (x, 9.0), (x, 20.0), (25.4, 20.0), (25.4, 30.0), (0.0, 30.0)]
+        blank = {'w': 50.8, 'h': 30.0, 'outer': [line(p, q) for p, q in zip(pts, pts[1:] + pts[:1])], 'poly': pts, 'cuts': [], 'cutouts': [], 'openings': [], 'slots': [], 'holes': []}
+        st = {'units': shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}}), 'named': True, 'cuts': True, 'bends': [], 'blank': blank}
+        return [r['v'] for r in ordinate_rows(st, 1.0)[0]]
+    assert places(25.50001) == [0.0, 25.4, 50.8]
+    assert places(25.5016) == [0.0, 25.4, 25.5016, 50.8]        # 1.004 in the model: two places that print apart

@@ -8,6 +8,8 @@ import sys
 
 from . import bom_core as core
 
+AGAIN = 'Fusion is still working on this file in its cloud. In a minute, open SR BOM again and type it again.'
+NOT_SHOWN = 'Fusion took the number but does not show it yet, so this list has the old one. In a minute, open SR BOM and export again.'
 _DRAWING = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRDrawing')
 
 
@@ -58,7 +60,11 @@ def _write(design, cid, comp, key, val):
     field = 'description' if key == 'description' else 'partNumber'
     try:
         setattr(comp, field, val)
-        return '' if getattr(comp, field) == val else 'Fusion did not keep "%s"' % val
+        if getattr(comp, field) != val:
+            return 'Fusion did not keep "%s"' % val
+        if field == 'partNumber':
+            drawing()[0].note_numbered(design, comp, val)      # in a copy: not the first model's number (ADR-322)
+        return ''
     except Exception as e:
         return (str(e).splitlines() or ['Fusion refused it'])[0]
 
@@ -79,8 +85,19 @@ def apply_rows(design, rows, linked=()):
             elif cid in linked:
                 blocked.append((r['name'], 'all', 'linked (external) component - edit it in its own design'))
             else:
+                # a file that shares its number takes the new one first, or nothing at all is written (ADR-322)
+                number, got = changed.get('part_number') or changed.get('mfr_pn'), []
+                shared = drawing()[0].shared_by(design, comp, number or comp.partNumber, given=lambda: got.append(True))
+                if shared:
+                    for key in changed:
+                        if not (got and key in ('part_number', 'mfr_pn')):
+                            blocked.append((r['name'], key, shared))
+                        elif comp.partNumber != number:
+                            blocked.append((r['name'], key, NOT_SHOWN))
+                    continue
                 for key, val in changed.items():
                     why = _write(design, cid, comp, key, val)
                     if why:
                         blocked.append((r['name'], key, why))
-    return blocked
+    from srdp_lifecycle.own_record import WAIT      # drawing() put its folder on the path
+    return [(name, key, why.replace(WAIT, AGAIN)) for name, key, why in blocked]

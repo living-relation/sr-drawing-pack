@@ -136,7 +136,8 @@ def test_a_design_never_saved_is_known_by_its_window_also_after_its_first_save(s
 def test_a_drawing_from_sparkcad_is_known_by_its_part_number(sr):
     module, app = sr
     app.front(Doc('PRT-1 Plate v3', 'urn:plate')).design.number = 'PRT-1'
-    module._lock = types.SimpleNamespace(is_item=lambda design, number: design.number == number)
+    module._lock = types.SimpleNamespace(is_item=lambda design, number: design.number == number, seen=lambda doc: None,
+                                         looked_at=lambda number: False)
     ask = dict(ASK, design_id='')
     assert module._asked('rebuild', ask)[0] == {'started': True}
     assert 'not open' in module._asked('rebuild', dict(ask, number='PRT-9'))[0]['problem']
@@ -162,11 +163,37 @@ def test_a_model_without_bodies_is_said(sr):
 def test_the_stamp_of_a_design_behind_another_one_is_given(sr, monkeypatch):
     import model_stamp
     module, app = sr
+    _words(monkeypatch, {'a': 'PLATE'})
     monkeypatch.setattr(model_stamp, 'stamp', lambda design: 'of ' + design.parentDocument.name)
     app.front(Doc('PRT-1 Plate v3', 'urn:plate'))
     app.front(Doc('PRT-2 Cover v1', 'urn:cover'))
-    assert module._asked('stamp', dict(ASK))[0] == {'stamp': 'of PRT-1 Plate v3'}
+    assert module._asked('stamp', dict(ASK))[0] == {'stamp': model_stamp.with_words('of PRT-1 Plate v3', [['a', '', 'PLATE']])}
     assert module._asked('stamp', dict(ASK, design_id='urn:gone'))[0] == {'stamp': ''}
+
+
+def _words(monkeypatch, parts):
+    """The parts' descriptions, which Fusion gives one in each slice."""
+    import lifecycle_fusion
+
+    def read_some(_design, known, _seconds):
+        known.update([next((k, v) for k, v in parts.items() if k not in known)])
+        return len(known), len(parts)
+    monkeypatch.setattr(lifecycle_fusion, 'read_some', read_some)
+    monkeypatch.setattr(lifecycle_fusion, 'said', lambda _design, known: [[k, '', v] for k, v in known.items()])
+
+
+def test_two_editors_look_at_a_big_assembly_in_turns(sr, monkeypatch):
+    import model_stamp
+    module, app = sr
+    _words(monkeypatch, {'a': 'PLATE', 'b': 'COVER', 'c': 'PIN'})
+    app.front(Doc('PRT-1 Plate v3', 'urn:plate'))
+    told = [module._asked('stamp', dict(ASK, look=look))[0] for look in ('one', 'two') * 3]
+    assert told[:4] == [{'reading': True}] * 4 and told[4] == told[5] and '|' in told[4]['stamp'] and not module._looks
+    for n in range(9):                          # editors that never ask again
+        module._asked('stamp', dict(ASK, look=str(n)))
+    assert len(module._looks) == 3
+    doc = app.activeDocument
+    assert model_stamp.differs(told[4]['stamp'], module._stamp_now(doc.design, None).get('stamp') or '') == ''       # a save has one slice
 
 
 class Steady(object):
@@ -180,7 +207,8 @@ class Steady(object):
 
 
 def _side(doc):
-    return types.SimpleNamespace(design=doc.design, steady=Steady(), file=lambda: 'PRT-1 Plate', material_names=[])
+    return types.SimpleNamespace(design=doc.design, steady=Steady(), file=lambda: 'PRT-1 Plate', material_names=[],
+                                 whole_stamp=lambda shape: shape)
 
 
 def _steps(module, monkeypatch, side, states, tmp_path):
@@ -287,3 +315,114 @@ def test_a_click_in_fusion_ends_a_rebuild_that_runs(sr, monkeypatch):
     monkeypatch.setattr(module, '_message', lambda text: None)
     module.begin()
     assert module._door.told[-1][0] == 'failed' and module._rebuilding is None
+
+
+def _at_the_shop_files(module, app, tmp_path, monkeypatch):
+    """A read whose next step is the shop files. Returns (what it did, a look at its shop files)."""
+    from srdp_lifecycle import flow
+    step = tmp_path / 'vault-inputs' / 'PRT-1 Plate.step'
+    step.parent.mkdir()
+    step.write_text('STEP')
+    flow.write_work(str(tmp_path), {'records': [{'id': 'r'}], 'step': str(step)})
+    told = []
+    side = types.SimpleNamespace(
+        export_shop=lambda folder, name: told.append((os.path.basename(folder), name)) or {'dxf': {'why': 'no plate'}},
+        steady=types.SimpleNamespace(before=lambda phase, renaming=False: told.append('before'),
+                                     after=lambda phase: told.append('after'), end=lambda: ('s1', False)), whole_stamp=lambda shape: shape,
+        design=app.front(Doc('PRT-1 Plate', 'urn:plate')).design)
+    monkeypatch.setattr(module, '_seen', lambda doc, stamp: None)
+    module._rebuilding = side
+    module._queue({'phase': 'shop', 'start': 0}, str(tmp_path), side)
+    return told, lambda: flow.load_work(str(tmp_path))['shop']
+
+
+class Event(list):
+    add = list.append
+
+
+class Command(object):
+    """SR Drawing's one command: execute() only asks for it, and run() is Fusion getting to it."""
+
+    def __init__(self, module, starts=True):
+        self.module, self.starts, self.asked = module, starts, 0
+
+    def itemById(self, name):
+        assert name == self.module.CMD_ID               # never a command of its own (ADR-072)
+        return self
+
+    def execute(self):
+        self.asked += 1
+        return self.starts
+
+    def run(self, closed_early=False):
+        command = types.SimpleNamespace(execute=Event(), destroy=Event(),
+                                        commandInputs=types.SimpleNamespace(itemById=lambda name: None))
+        args = types.SimpleNamespace(executeFailed=False, executeFailedMessage='x', command=command)
+        self.module._Created().notify(args)
+        for event in ([] if closed_early else [command.execute]) + [command.destroy]:
+            for handler in event:
+                handler.notify(args)
+        return args
+
+
+def test_the_shop_files_are_made_in_our_one_command_which_fusion_drops(sr, tmp_path, monkeypatch):
+    """Seen in work Fusion 2026-12-25: a click on SR Drawing marked a just saved plate as changed. Only a command that says it
+    failed takes that mark back too."""
+    module, app = sr
+    told, shop = _at_the_shop_files(module, app, tmp_path, monkeypatch)
+    command = app.userInterface.commandDefinitions = Command(module)
+    module._Step().notify(None)
+    assert told == ['before'] and command.asked == 1 and module._pending is None       # Fusion has not come to it yet
+    args = command.run()
+    assert args.executeFailed and args.executeFailedMessage == ''
+    module._Step().notify(None)
+    # what the command did is SR Drawing's own doing, so the design is looked at anew before it is compared again
+    assert told == ['before', ('vault-inputs', 'PRT-1 Plate'), 'after', 'after']
+    assert shop() == {'dxf': {'why': 'no plate'}} and module._door.told[-1] == ('done', str(tmp_path))
+
+
+def test_the_engineers_next_click_is_a_click_again(sr, tmp_path, monkeypatch):
+    module, app = sr
+    told, _shop = _at_the_shop_files(module, app, tmp_path, monkeypatch)
+    command = app.userInterface.commandDefinitions = Command(module)
+    module._Step().notify(None)
+    command.run()
+    begun = []
+    monkeypatch.setattr(module, '_settings', lambda: None)
+    monkeypatch.setattr(module, '_vault_config', lambda: ({}, None))
+    monkeypatch.setattr(module, '_needs_login', lambda client: False)
+    monkeypatch.setattr(module, 'begin', lambda note, info: begun.append('drawing'))
+    from srdp_lifecycle import vault_client
+    monkeypatch.setattr(vault_client, 'setup_problem', lambda folder: '')
+    args = command.run()
+    assert begun == ['drawing'] and not args.executeFailed and len([t for t in told if isinstance(t, tuple)]) == 1
+
+
+@pytest.mark.parametrize('starts', [True, False])
+def test_the_read_goes_on_when_the_command_never_ran(sr, tmp_path, monkeypatch, starts):
+    module, app = sr
+    _told, shop = _at_the_shop_files(module, app, tmp_path, monkeypatch)
+    command = app.userInterface.commandDefinitions = Command(module, starts)
+    module._Step().notify(None)
+    if starts:
+        command.run(closed_early=True)
+    assert module._shop_run is None
+    module._Step().notify(None)
+    assert 'click Rebuild' in shop()['dxf']['why'] and module._door.told[-1] == ('done', str(tmp_path))
+
+
+def test_the_shop_files_never_end_a_command_of_the_engineer(sr, tmp_path, monkeypatch):
+    module, app = sr
+    told, shop = _at_the_shop_files(module, app, tmp_path, monkeypatch)
+    command = app.userInterface.commandDefinitions = Command(module)
+    now = [100.0]
+    monkeypatch.setattr(module.time, 'monotonic', lambda: now[0])
+    app.userInterface.activeCommand = 'Extrude'
+    for _ in range(3):
+        module._Step().notify(None)
+        assert module._pending is not None and 'after' not in told             # it waits
+    now[0] += module.SHOP_WAIT_S
+    module._Step().notify(None)                                                 # and goes on without them
+    module._Step().notify(None)
+    assert command.asked == 0
+    assert 'command was open in Fusion' in shop()['dxf']['why'] and module._door.told[-1] == ('done', str(tmp_path))

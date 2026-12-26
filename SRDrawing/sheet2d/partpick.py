@@ -212,11 +212,13 @@ def picture(step, doc, el, geom):
 
 
 def parts_shown(step, doc, el, geom):
-    """[{'index', 'name', 'px', 'u', 'v', 'edge'}] for every part that shows in the view as it is drawn (an exploded view's
+    """[{'index', 'name', 'px', 'u', 'v', 'edge', 'clear'}] for every part that shows in the view as it is drawn (an exploded view's
     parts where they were moved to), the one that shows most first: what leader_tips needs."""
     from vieweng.owners import MIN_PX, _tips
     ids, extent, names = picture(step, doc, el, geom)
-    return tell_apart(step, doc, _tips(ids, extent, names, MIN_PX))
+    keys = [bom_key_of(doc, name) or i for i, name in enumerate(names_apart(step, doc, names))]
+    rows = {key: i for i, key in enumerate(dict.fromkeys(keys))}
+    return tell_apart(step, doc, _tips(ids, extent, names, MIN_PX, [rows[key] for key in keys]))
 
 
 def leader_tips(doc, el, geom, parts, only=None, outer=False):
@@ -225,7 +227,8 @@ def leader_tips(doc, el, geom, parts, only=None, outer=False):
     spread at least 4 mm from the other tips where the part allows (`autodraft.choose_anchors`); a part with no such line
     keeps a point well inside its colour. A part placed more than once takes the copy that shows most. only: just these
     names. outer: the point of each part nearest the view's frame instead, so in an exploded view a leader comes in from
-    outside and does not cross the part next to it (never from below, where the caption is)."""
+    outside and does not cross the part next to it (never from below, where the caption is); the parts and copies with an
+    outline clear of every other part come first."""
     from .annotate import scale_value
     from .autodraft import BAL_MIN_PTS, PointGrid, choose_anchors, line_points, on_line_candidates, view_transform
     from .model import find_element, resolved_view, sheet_scale
@@ -238,7 +241,7 @@ def leader_tips(doc, el, geom, parts, only=None, outer=False):
         pts = line_points(geom, s)
         grid = PointGrid([to_sheet(u, v) for u, v in pts], 1.0) if len(pts) else None
     tips, cands = {}, {}
-    for part in parts or []:
+    for part in sorted(parts or [], key=lambda p: outer and not p.get('clear')):
         name = (part.get('name') or '').strip()
         if not name or name in tips or (only is not None and name not in only):
             continue
@@ -325,11 +328,11 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
     BOM, rev table, captions), inside `bounds` (x0, y0, x1, y1); its leader crosses no blocked rectangle, balloon or
     leader. Straight out is turned, up to half a circle, when that gives a clearly shorter leader or the way is blocked;
     14 mm straight out when nothing is free within 60 mm."""
+    from vieweng.owners import on_a_part
     from .callouts import _cuts, _through, crosses
     geom = _geom(el)
     to_view, _to_sheet = _frame(doc, el, geom)
     ids, (u0, u1, v0, v1), _n = picture(step, doc, el, geom)
-    h, w = ids.shape
     mx = float(el['x']) + float(el['w']) / 2.0
     my = float(el['y']) + float(el['h']) / 2.0
     dx, dy = x - mx, y - my
@@ -344,17 +347,10 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
     clip = geom.get('clip') if el.get('kind') == 'detail' else None
 
     def covers_part(bx, by):
-        for ox, oy in ring:
-            u, v = to_view(bx + ox, by + oy)
-            if clip:                            # a detail's bubbles stay outside its circle
-                if _inside_boundary(clip, u, v):
-                    return True
-                continue
-            c = int((u - u0) / (u1 - u0) * w)
-            r = int((v1 - v) / (v1 - v0) * h)
-            if 0 <= r < h and 0 <= c < w and ids[r, c] >= 0:
-                return True
-        return False
+        if clip:                                # a detail's bubbles stay outside its circle
+            return any(_inside_boundary(clip, *to_view(bx + ox, by + oy)) for ox, oy in ring)
+        (u, v), (edge, _v) = to_view(bx, by), to_view(bx + clear, by)
+        return on_a_part(ids, (u0, u1, v0, v1), u, v, edge - u)
 
     from .model import find_element
     sheet, _el = find_element(doc, el['id'])
@@ -471,17 +467,15 @@ def balloon_tip(doc, el):
     return tip if tip is not None else (float(el['ax']), float(el['ay']))
 
 
-ROUND = [(0.0, 0.0)] + [(math.cos(math.pi * k / 4), math.sin(math.pi * k / 4)) for k in range(8)]     # a bubble's middle and rim
-
-
 def rejoin(step, doc, vid, reach_px=6):
     """Balloons on view `vid` whose leader does not end on their own part in the lines drawn now: the model changed, so the
     part moved, or its place in the file did. {balloon id: {'link': the new one}, or {'off': True} when the part does not
-    show in this view}, and as '' the automatic ones whose bubble needs another spot: a part covers it, or its leader now goes to
-    another place. One whose BOM row is no part of the
-    model is left alone."""
+    show in this view}, and as '' those whose bubble needs another spot: one the program placed that a part covers or whose leader
+    now goes to another place. One the engineer placed keeps its distance from its arrow ('by': how far both go), and needs another
+    spot only when a part or the edge of the paper is there. One whose BOM row is no part of the model is left alone."""
+    from vieweng.owners import on_a_part
     from .canvas import balloon_radius
-    from .model import find_element, item_of
+    from .model import find_element, item_of, size_of
     sheet, el = find_element(doc, vid)
     mine = [b for b in sheet.get('elements') or [] if b.get('type') == 'balloon' and b.get('view') == vid]
     if not mine or el.get('type') != 'view':
@@ -492,8 +486,18 @@ def rejoin(step, doc, vid, reach_px=6):
     except ValueError:                  # no lines, or a view with no model behind it
         return {}
     keys = [bom_key_of(doc, name) if name else None for name in names_apart(step, doc, names)]
-    to_view, _to_sheet = _frame(doc, el, geom)
+    to_view, to_sheet = _frame(doc, el, geom)
     h, w = ids.shape
+
+    paper = size_of(doc, sheet.get('size') or 'B')
+
+    def covered(b, dx=0.0, dy=0.0):
+        size = balloon_radius(item_of(doc, b['bom_key']) or '')
+        if (dx or dy) and not (10 + size < b['x'] + dx < float(paper['width']) - 10 - size
+                               and 10 + size < b['y'] + dy < float(paper['height']) - 10 - size):
+            return True                     # off the paper
+        (mu, mv), (edge, _v) = to_view(b['x'] + dx, b['y'] + dy), to_view(b['x'] + dx + size, b['y'])
+        return on_a_part(ids, (u0, u1, v0, v1), mu, mv, edge - mu)
 
     def under(u, v, key=None, reach=reach_px):
         """The solid nearest (u, v), of BOM row `key` when given; None when there is none that close."""
@@ -506,9 +510,10 @@ def rejoin(step, doc, vid, reach_px=6):
         key, link = b.get('bom_key'), b.get('link') or None
         if key not in keys:
             continue
-        size = balloon_radius(item_of(doc, key) or '')
-        if b.get('auto') and any(under(*to_view(b['x'] + size * i, b['y'] + size * j), reach=0) is not None for i, j in ROUND):
+        ours = b.get('auto') and not b.get('by_hand')
+        if ours and covered(b):
             bubbles.append(b['id'])
+        by = None
         if link and link.get('view') == vid:
             mu, mv = _move_uv(doc, el, geom, link['solid'])
             u, v = float(link['u']) + mu, float(link['v']) + mv
@@ -526,11 +531,12 @@ def rejoin(step, doc, vid, reach_px=6):
                 out[b['id']] = {'off': True}
                 continue
             solid, (u, v) = tip['solid'], to_view(tip['x'], tip['y'])
-            if b.get('auto') and b['id'] not in bubbles:
+            by = [round(tip['x'] - float(b['ax']), 4), round(tip['y'] - float(b['ay']), 4)]
+            if b['id'] not in bubbles and (ours or covered(b, *by)):
                 bubbles.append(b['id'])
         elif not b.get('off') and (link['solid'] == solid if link else not any(a.get('lost') for a in (b.get('anchors') or {}).values())):
             continue
-        out[b['id']] = {'link': link_for(doc, el, geom, solid, u, v)}
+        out[b['id']] = {'link': link_for(doc, el, geom, solid, u, v), 'by': by}
     if bubbles:
         out[''] = bubbles
     return out
@@ -538,6 +544,7 @@ def rejoin(step, doc, vid, reach_px=6):
 
 def put_back(doc, vid, found):
     """What rejoin found, on the balloons of view `vid` of `doc`. Returns the ids whose part does not show."""
+    from .anchors import _snapshot, view_place
     from .model import find_element
     off = []
     for b in find_element(doc, vid)[0].get('elements') or []:
@@ -550,9 +557,14 @@ def put_back(doc, vid, found):
             off.append(b['id'])
             continue
         b['link'] = got['link']
-        for key in ('bind', 'anchors'):         # tied to the part from now on, no more to a line of the view
-            b.pop(key, None)
+        if got['by']:
+            b['x'], b['y'] = round(float(b['x']) + got['by'][0], 4), round(float(b['y']) + got['by'][1], 4)
+        b.pop('anchors', None)                  # tied to the part from now on, no more to a line of the view
         tip = tip_of(doc, b['link'])
         if tip is not None:
             b['ax'], b['ay'] = (round(c, 4) for c in tip)
+        b.pop('bind', None)
+        place = view_place(doc, *find_element(doc, vid))
+        if place is not None:
+            b['bind'] = _snapshot(place)        # and its bubble goes along when the engineer moves the view
     return off

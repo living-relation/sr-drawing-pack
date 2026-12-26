@@ -85,15 +85,18 @@ function esc(text) {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function load(next) {
+function load(next, quiet) {      // quiet: views came in by themselves, so a refusal on the status line stays
   if (scene && next.selected_view && next.selected_view !== scene.selected_view) pickOnly('view');
   var moved = scene && scene.sheet && next.sheet && scene.sheet.id !== next.sheet.id;
   scene = next;
   if (signin()) return;
   toolsLetGo(moved);
+  quietly = !!quiet;
   draw();
+  quietly = false;
   rebuildState();
   if (vw.report) { var report = vw.report; vw.report = null; viewsUpdated(report); }
+  ovStart();
 }
 
 // A tool ends when the sheet its clicks were made on is no longer shown, or its view is gone (undo, delete).
@@ -337,7 +340,7 @@ function vwAsk() {
     if (got.version === vw.version && scene.drawing && !scene.drawing.updating && got.now !== scene.drawing.now) nowDrawing(got.now);
     if (got.version === vw.version || drag || exDraw) { vw.timer = setTimeout(vwAsk, 700); return; }
     queue = queue.then(function () {
-      return fetch('/api/scene').then(function (r) { return r.json(); }).then(load);
+      return fetch('/api/scene').then(function (r) { return r.json(); }).then(function (next) { load(next, true); });
     }).catch(function () { vw.timer = setTimeout(vwAsk, 2000); });
   }).catch(function () { vw.timer = setTimeout(vwAsk, 2000); });
 }
@@ -615,7 +618,9 @@ function header() {
   f.className = scene.file.dirty && scene.file.name ? 'dirty' : '';
   $('undo').disabled = !scene.can_undo;
   $('redo').disabled = !scene.can_redo;
-  document.title = (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
+  $('look-only').hidden = !scene.view_only;
+  $('look-only-text').textContent = scene.view_only ? scene.view_only.text : '';
+  document.title = (scene.view_only ? 'VIEW ONLY ' : '') + (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
 }
 
 function tabs() {
@@ -816,7 +821,7 @@ function explodedViews() {
   if (box.state === 'building') {
     ex.timer = setTimeout(function () {
       fetch('/api/scene').then(function (r) { return r.json(); }).then(function (next) {
-        if (!drag && !exDraw) load(next);
+        if (!drag && !exDraw) load(next, true);
       }).catch(function () {});
     }, 2000);
   }
@@ -1684,59 +1689,11 @@ function browse(what, picked) {
       if (got.path) picked(got.path);
     });
   }).catch(function (err) {
-    if ($('vault-dialog').open) $('vault-attach-msg').textContent = err.message;
-    else showError(err);
+    showError(err);
   });
 }
 
-var attached = [];   // full paths of the shop files added in Save to vault
-
-function vaultAttach() {
-  $('vault-attach').innerHTML = attached.map(function (path, i) {
-    return '<div class="attach-row"><span class="attach-name" title="' + esc(path) + '">' +
-      esc(path.split(/[\\/]/).pop()) + '</span><button type="button" data-drop="' + i + '">Remove</button></div>';
-  }).join('');
-  $('vault-attach-msg').textContent = '';
-}
-
-// The vault keeps one file of a kind (ADR-261): a second one takes the first one's place, and the line under the list says so.
-function attachOne(path) {
-  var one = scene.vault.shop_files.one_each, name = path.split(/[\\/]/).pop();
-  function ext(p) { return (/\.[^.\\/]*$/.exec(p) || [''])[0].toLowerCase(); }
-  function kind(p) { return one.kinds[ext(p)] || ext(p); }
-  if (one.sent.indexOf(ext(path)) >= 0) {
-    return {added: false, text: name + ' was not added: Save to vault sends the drawing and the model by itself.'};
-  }
-  var old = attached.filter(function (p) { return p !== path && kind(p) === kind(path); })[0];
-  attached = attached.filter(function (p) { return p !== path && p !== old; }).concat([path]);
-  return {added: true, text: old ? name + ' replaces ' + old.split(/[\\/]/).pop() + '. The vault keeps one file of a kind.' : ''};
-}
-
-$('vault-add-file').addEventListener('click', function () {
-  browse('shop_file', function (path) {
-    var said = attachOne(path);
-    vaultAttach();
-    $('vault-attach-msg').textContent = said.text;
-    if (!said.added) return;
-    if (scene.vault.shop_files.answer === 'attached') vaultShop(); else shopAnswer('attached');
-  });
-});
-$('vault-attach').addEventListener('click', function (e) {
-  var i = e.target.getAttribute('data-drop');
-  if (i === null) return;
-  attached.splice(+i, 1);
-  vaultAttach();
-  vaultShop();
-});
-
-// The one question before Submit (E8a, ADR-166): sparkCAD keeps Submit locked until it is answered.
-var SHOP_NOTES = {
-  '': 'Pick one before you submit in sparkCAD.',
-  attached: 'No file added here. That is fine when it is already in the vault.',
-  later: 'sparkCAD marks the part not production-ready until the files are in.',
-  none: ''
-};
-
+// The one file a machine reads, made by Fusion with the STEP (ADR-311). Nobody attaches one.
 function vaultShop() {
   var s = scene.vault.shop_files;
   $('vault-shop').hidden = !s;
@@ -1745,7 +1702,11 @@ function vaultShop() {
     return '<label><input type="radio" name="shop-files" value="' + esc(c[0]) + '"' + (c[0] === s.answer ? ' checked' : '') +
       '> ' + esc(c[1]) + '</label>';
   }).join('');
-  $('vault-shop-note').textContent = s.answer === 'attached' && attached.length ? '' : SHOP_NOTES[s.answer];
+  $('vault-shop-bad').textContent = s.problem || s.skipped;
+  $('vault-shop-note').textContent = s.problem || s.skipped ? '' :
+    s.kept ? 'The model is the one in the vault, so its shop file there stays.' :
+    s.file ? s.label.replace(/ \(.*/, '') + ' ' + s.file + ', from ' + s.from + '.' :
+    s.choices.length ? '' : 'None: this part is made from the STEP.';
 }
 
 // Parts that count as bought only because of their number: a part Spark makes can hide among them (ADR-202).
@@ -1758,16 +1719,13 @@ function vaultBought() {
   }).join('');
 }
 
-function shopAnswer(value) {
-  run('set_shop_files', {answer: value}, vaultShop);
-}
-
-$('vault-shop-choices').addEventListener('change', function (e) { shopAnswer(e.target.value); });
+$('vault-shop-choices').addEventListener('change', function (e) { run('set_shop_files', {answer: e.target.value}, vaultShop); });
 
 // How the part is made is a note on the drawing: its steps are ticked, or it is typed freely. Shown on the Sheet tab and in Save to vault.
 function processRows() {
   var p = scene.process;
   $('vault-material').textContent = scene.vault ? scene.vault.material_warning : '';
+  if (scene.vault) vaultShop();        // the note decides which file
   Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function (row) {
     row.hidden = !p;
     if (!p) return;
@@ -1780,7 +1738,7 @@ function processRows() {
     row.querySelector('[data-why]').textContent = p.own ? 'This is a note on the sheet. Double-click it there to change it.' :
       p.suggested ? 'Suggested from the model: ' + p.why + '.' : '';
   });
-  if (p && p.ask && !procAsked[scene.file.path] && !document.querySelector('dialog[open]')) {
+  if (p && p.ask && !scene.view_only && !procAsked[scene.file.path] && !document.querySelector('dialog[open]')) {
     procAsked[scene.file.path] = true;
     // asked before the engineer sees the first drawing (handbuilt-cad DRAWING-RULES 58a): the sheet shows once answered
     document.body.classList.add('proc-first');
@@ -1799,22 +1757,42 @@ function procAsk() {
   var p = scene.process, choices = p.choices.slice();
   procPicked = p.steps.slice();
   procPicked.forEach(function (s) {
-    if (!choices.some(function (c) { return c[0] === s; })) choices.unshift([s, s + (p.text ? '' : ' (from the model)')]);
+    if (!choices.some(function (c) { return c[0] === s; })) choices.unshift([s, s]);
   });
   $('sm-title').textContent = 'How is this part made?';
   $('sm-text').textContent = (p.also ? 'Its cut and bends are set under Sheet metal. Tick what else is done to it.' : 'Tick every step.') +
+    (p.suggested ? ' The suggestion is only a guess from the model: nothing prints until you press Use these.' : '') +
     ' The tolerance block takes the looser value on each row.';
   $('sm-list').innerHTML = '';
   $('sm-choices').innerHTML = choices.map(function (c) {
     var on = procPicked.indexOf(c[0]) >= 0;
     return '<label><input type="checkbox" name="sm-step" value="' + esc(c[0]) + '"' + (on ? ' checked' : '') + '> ' +
-      (on && !p.text ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
+      (on && !p.text ? '\u2b50 ' : '') + esc(c[1]) + (on && !p.text ? ' (suggested)' : '') + '</label>';
   }).join('') + '<label class="step-other">Other <input id="sm-step-other" type="text" autocomplete="off" placeholder="type a step"></label>';
   $('sm-ok').setAttribute('data-key', PROC_KEY);
   $('sm-accept').hidden = true;
   $('sm-ok').textContent = 'Use these';
   $('sm-dialog').returnValue = '';
   if (!$('sm-dialog').open) $('sm-dialog').showModal();
+  clearTimeout(procTimer);
+  if (p.reading) procTimer = setTimeout(procRead, 700);
+}
+
+// The question opens while the model's shape is still being read: the suggestion gets its star once it is there, unless
+// the engineer has already ticked or typed something (ADR-314).
+var procTimer = null;
+
+function procRead() {
+  queue = queue.then(function () {
+    return fetch('/api/scene').then(function (r) { return r.json(); }).then(function (next) {
+      if (!next.process || !scene.process || scene.process.text) return;
+      scene.process = next.process;
+      processRows();
+      if (next.process.reading) { procTimer = setTimeout(procRead, 1500); return; }
+      if (next.process.suggested && $('sm-dialog').open && $('sm-ok').getAttribute('data-key') === PROC_KEY && !procPicked.length &&
+          !$('sm-step-other').value) procAsk();
+    });
+  }).catch(function () { procTimer = setTimeout(procRead, 2000); });
 }
 
 $('sm-choices').addEventListener('change', function (e) {
@@ -1850,14 +1828,12 @@ function openVault() {
     $('vault-part-type').value = v.part_type;
     $('vault-type-row').hidden = v.part_types.length < 2;
     vaultRoles();
-    attached = [];
-    vaultAttach();
     vaultShop();
     vaultBought();
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
       v.fix_in_fusion ? 'Fix it in Fusion, save the design, then click Rebuild.' : '') + '\n' + v.blocked.slice(0, 5).join('\n') +
       (v.blocked.length > 5 ? '\nThe rest is in the Checks tab' : '') : '', true);
-    vaultBusy(false);
+    vaultBusy(false, !!scene.view_only);
     vaultOpen(v.checkout.url);
     if (!$('vault-dialog').open) $('vault-dialog').showModal();
   });
@@ -1882,6 +1858,16 @@ function vaultOpen(url) {
   $('vault-open').hidden = !url;
 }
 
+function vaultWords(vault) {              // the save waits for what the changed words mean (ADR-319)
+  vaultBusy(false);
+  vaultMessage(vault.message, true);
+  askWords(vault.ask_words, function (meaning) {
+    if (meaning === 'clerical') { saveToVault(); return; }
+    $('vault-dialog').close();
+    newRevStart();
+  });
+}
+
 function saveToVault() {
   var wanted = [];
   Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
@@ -1889,7 +1875,8 @@ function saveToVault() {
   });
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
-  run('save_to_vault', {wanted: wanted, shop_files: attached}, function (r) {
+  run('save_to_vault', {wanted: wanted}, function (r) {
+    if (r.vault.ask_words) { vaultWords(r.vault); return; }
     say(esc(r.vault.message));
     var sent = r.vault.uploaded;
     vaultMessage((sent ? '' : 'Not saved to the vault: ') +
@@ -1919,11 +1906,16 @@ function sheetMetal() {
   $('sheet-metal').hidden = !s;
   if (!s) return;
   $('sm-answers').innerHTML = s.questions.map(function (q) {
+    if (!q.choices.length) return '<p class="lost">' + esc(q.text) + '</p>';      // only Fusion can answer it
     return '<label>' + esc(SM_NAMES[q.key]) + ' <select data-sm="' + esc(q.key) + '">' +
       (q.answer ? '' : '<option value="" selected>Not answered</option>') +
       q.choices.map(function (c) {
         return '<option value="' + esc(c[0]) + '"' + (c[0] === q.answer ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
       }).join('') + '</select></label>';
+  }).join('');
+  $('sm-grain-row').hidden = !s.grains.length;
+  $('sm-grain').innerHTML = [['', 'None']].concat(s.grains).map(function (g) {
+    return '<option value="' + esc(g[0]) + '"' + (g[0] === s.grain ? ' selected' : '') + '>' + esc(g[1]) + '</option>';
   }).join('');
   $('sm-accepted').innerHTML = s.accepted.map(function (a, i) {
     return '<li' + (a.lost ? ' class="lost"' : '') + ' title="' + esc(a.reason) + '">' + (a.lost ? 'No longer matches the model: ' : '') +
@@ -1935,7 +1927,7 @@ function sheetMetal() {
   $('sm-ask').hidden = !s.open;
   if (!$('sm-notes').contains(document.activeElement)) smNotes(s.notes);
   var mark = scene.file.path + '|' + s.open + '|' + s.problems.join('|');
-  if (s.open && !smAsked[mark] && !document.querySelector('dialog[open]')) {
+  if (s.open && !scene.view_only && !smAsked[mark] && !document.querySelector('dialog[open]')) {
     smAsked[mark] = true;
     smAsk();
   }
@@ -2005,7 +1997,7 @@ function smAsk() {
   $('sm-text').textContent = q.text;
   $('sm-list').innerHTML = q.list ? smProblems(q.list) : '';
   $('sm-accept').hidden = true;
-  $('sm-ok').textContent = 'Use this';
+  $('sm-ok').textContent = q.choices.length ? 'Use this' : 'OK';
   $('sm-choices').innerHTML = q.choices.map(function (c) {
     var pick = c[0] === q.suggest;
     return '<label><input type="radio" name="sm-choice" value="' + esc(c[0]) + '"' + (pick ? ' checked' : '') + '> ' +
@@ -2021,6 +2013,7 @@ function smAsk() {
 var vaultNext = false;
 
 function smAskOrSave() {
+  if (scene.view_only) { vaultNext = false; openVault(); return; }      // it cannot be saved: nothing to ask
   var open = scene.sheet_metal && scene.sheet_metal.open;
   if (scene.process && scene.process.ask) { procAsk(); return; }
   if (open && open !== 'mode') { smAsk(); return; }
@@ -2040,6 +2033,7 @@ function smAnswer(key, value) {
 }
 
 $('sm-ask').addEventListener('click', smAsk);
+$('sm-grain').addEventListener('change', function (e) { run('sheet_metal', {key: 'grain', value: e.target.value || null}); });
 $('sm-answers').addEventListener('change', function (e) {
   var key = e.target.getAttribute('data-sm');
   if (key) smAnswer(key, e.target.value);
@@ -2059,27 +2053,31 @@ $('sm-ok').addEventListener('click', function () {
     smAnswer(PROC_KEY, steps);
     return;
   }
+  if (!$('sm-choices').children.length) { $('sm-dialog').close(''); return; }      // only Fusion can answer it
   var picked = document.querySelector('input[name="sm-choice"]:checked');
   if (!picked) return;
   $('sm-dialog').close('ok');
   smAnswer($('sm-ok').getAttribute('data-key'), picked.value);
 });
 
-// ---- Open from vault (T4a, ADR-112): download an item checked out to you, open it here ----
-var ov = {items: [], pick: '', ask: 0};
+// ---- Open from vault (T4a, ADR-112): the drawing here, the model in Fusion, or both. Checked out to you: to change it.
+// Anything else opens view only (ADR-303). ----
+var ov = {items: [], pick: '', ask: 0, started: false, timer: null};
 
 function leaveUnsaved() {        // asked once another drawing is picked, not before the engineer has looked
   return !scene.file.dirty || window.confirm('This drawing has changes that are not saved. Open another anyway?');
 }
 
-function openFromVaultDialog() {
+function openFromVaultDialog(number) {
   var mine = ++ov.ask;
+  clearTimeout(ov.timer);
   ov.items = [];
   ov.pick = '';
-  $('open-vault-number').value = '';
+  $('open-vault-number').value = typeof number === 'string' ? number : '';
+  ovBusy(false);
   ovList();
-  $('open-vault-info').textContent = 'Looking in the vault\u2026';
-  $('open-vault-dialog').showModal();
+  ovSay('Looking in the vault\u2026');
+  if (!$('open-vault-dialog').open) $('open-vault-dialog').showModal();
   $('open-vault-number').focus();
   post('vault_items').then(function (next) {
     if (mine !== ov.ask) return;                      // the window was opened again meanwhile
@@ -2088,9 +2086,25 @@ function openFromVaultDialog() {
   }).catch(function (err) {
     if (mine !== ov.ask) return;
     if (err.scene) { $('open-vault-dialog').close(); load(err.scene); showError(err); return; }
-    $('open-vault-info').textContent = err.message || String(err);
+    ovSay(err.message || String(err), true);
   });
 }
+
+// SR Drawing was clicked in Fusion with no model of the engineer's own open: the editor starts on this window.
+function ovStart() {
+  if (scene.from_vault === null || scene.from_vault === undefined || ov.started) return;
+  ov.started = true;
+  openFromVaultDialog(scene.from_vault);
+}
+
+function ovSay(text, bad) {
+  $('open-vault-info').textContent = text;
+  $('open-vault-info').className = bad ? 'muted bad' : 'muted';
+}
+
+function ovPicked() { return ov.items.filter(function (i) { return i.number === ov.pick; })[0] || null; }
+
+function ovRadio(name) { return document.querySelector('input[name="' + name + '"]:checked').value; }
 
 function ovList() {
   var words = $('open-vault-number').value.trim().toLowerCase().split(/\s+/);
@@ -2102,19 +2116,83 @@ function ovList() {
   $('open-vault-list').innerHTML = shown.map(function (i) {
     return '<li role="presentation"><button type="button" role="option" data-number="' + esc(i.number) + '" aria-selected="' + (i.number === ov.pick) +
       '"><b>' + esc(i.number) + '</b><span title="' + esc(i.description) + '">' + esc(i.description) + '</span><span class="soft">' +
-      (i.rev ? 'Rev ' + esc(i.rev) : '') + '</span><span class="soft">' +
-      (i.held_by ? 'Out: ' + esc(i.held_by) : !i.mine ? 'Not checked out' : i.drawing ? 'Yours' : 'Yours, no drawing yet') + '</span></button></li>';
+      (i.rev ? 'Rev ' + esc(i.rev) : '') + '</span><span class="soft"' + (i.held_by ? ' title="Checked out to ' + esc(i.held_by) + '"' : '') + '>' +
+      (i.held_by ? 'Out: ' + esc(i.held_by) : !i.mine ? 'View only' : 'Yours') + '</span></button></li>';
   }).join('');
-  $('open-vault-info').textContent = shown.length ? '' : 'Nothing found';
-  $('open-vault-go').disabled = !ov.pick;
+  ovShow(shown.length ? '' : 'Nothing found');
 }
 
+function ovBare() {              // to look at, an item with no drawing opens as its model only
+  var i = ovPicked(), bare = !!i && !i.mine && !i.drawing;
+  ['drawing', 'both'].forEach(function (v) { document.querySelector('input[name="ov-what"][value="' + v + '"]').disabled = bare; });
+  return bare;
+}
+
+// What the picked part can open as, said before it is opened.
+function ovShow(none) {
+  var i = ovPicked(), look = !!i && !i.mine, bare = ovBare();
+  if (bare && !ov.wanted) ov.wanted = ovRadio('ov-what');      // only the model can open; the next part gets the choice back
+  if (bare || ov.wanted) document.querySelector('input[name="ov-what"][value="' + (bare ? 'model' : ov.wanted) + '"]').checked = true;
+  if (!bare) ov.wanted = '';
+  $('open-vault-which').classList.toggle('none', !(look && i.both));
+  $('open-vault-rev').textContent = i && i.rev ? 'Rev ' + i.rev + ', released' : 'Released';
+  document.querySelector('input[name="ov-which"][value="released"]').checked = true;
+  $('open-vault-go').disabled = !i;
+  ovSay(!i ? none || '' : i.mine ? 'Checked out to you: opens so you can change it.' + (i.drawing ? '' : ' It has no drawing yet.') :
+    'Opens view only' + (i.held_by ? ', ' + i.held_by + ' has it checked out' : '') + '. To change it, ' +
+    (i.held_by ? 'wait until it is checked in, check it out in sparkCAD' : i.both || !i.rev ? 'check it out in sparkCAD first' :
+      'start a change in sparkCAD first, or check it out if one is open') + ', then open it here.' +
+    (bare ? ' It has no drawing yet.' : ''));
+}
+
+function ovBusy(busy, done) {       // done: something opened, and the window can open the next one
+  ['open-vault-number', 'open-vault-go'].forEach(function (id) { $(id).disabled = busy; });
+  document.querySelectorAll('#open-vault-dialog input[type="radio"], #open-vault-list button').forEach(function (el) { el.disabled = busy; });
+  if (!busy) ovBare();
+  $('open-vault-close').textContent = done ? 'Close' : 'Cancel';
+}
+
+// The answer stays in the window until Fusion has the model, so a model that did not open is never missed.
 function openFromVault() {
-  var number = ov.pick;
-  if (!number || !leaveUnsaved()) return;
-  $('open-vault-dialog').close();
-  say('Opening ' + esc(number) + ' from the vault&hellip;');
-  run('open_from_vault', {part_number: number}, function (r) { say(esc(r.vault.message)); });
+  var i = ovPicked(), what = ovRadio('ov-what'), mine = ov.ask;
+  if (!i || $('open-vault-go').disabled || (what !== 'model' && !leaveUnsaved())) return;
+  ovSay('Opening ' + i.number + '\u2026');
+  ovBusy(true);
+  run('open_from_vault', {part_number: i.number, what: what, which: !i.mine && i.both ? ovRadio('ov-which') : ''}, function (r) {
+    var v = r.vault;
+    say(esc(v.message));
+    if (mine !== ov.ask) return;
+    if (v.model) { ovSay('Fusion is opening the model of ' + i.number + '\u2026'); ovModel(v.model, 0); return; }
+    if (v.model_problem || (what === 'drawing' && !v.opened)) { ovBusy(false, v.opened); ovSay(v.model_problem || v.message, true); return; }
+    $('open-vault-dialog').close();
+  }, function (err) {
+    if (mine !== ov.ask) return;
+    if (scene.locked) { $('open-vault-dialog').close(); return; }       // the sign-in card is under this window
+    ovBusy(false);
+    ovSay(err.message || String(err), true);
+  });
+}
+
+function ovModel(id, missed) {
+  var mine = ov.ask;
+  ov.timer = setTimeout(function () {
+    post('model_opening', {id: id}).then(function (next) {
+      if (mine !== ov.ask) return;
+      var r = next.result;
+      if (r.state === 'done' || r.state === 'failed') {
+        ovBusy(false, true);
+        ovSay(r.text, r.state === 'failed');
+        return;
+      }
+      if (!r.state && missed >= 6) {
+        ovBusy(false, true);
+        ovSay('Fusion no longer answers. Look there: the model may be open.', true);
+        return;
+      }
+      if (r.state) ovSay(r.state === 'held' ? r.text + '.' : 'Fusion is opening the model of ' + ov.pick + '\u2026');
+      ovModel(id, r.state ? 0 : missed + 1);
+    }).catch(function (err) { if (mine === ov.ask) { ovBusy(false, true); ovSay(err.message || String(err), true); } });
+  }, 700);
 }
 
 $('open-vault-list').addEventListener('click', function (e) {
@@ -2122,17 +2200,20 @@ $('open-vault-list').addEventListener('click', function (e) {
   if (!b) return;
   ov.pick = b.getAttribute('data-number');
   Array.prototype.forEach.call(this.querySelectorAll('[data-number]'), function (o) { o.setAttribute('aria-selected', String(o === b)); });
-  $('open-vault-go').disabled = false;
+  ovShow();
 });
 $('open-vault-list').addEventListener('dblclick', openFromVault);
 $('open-vault-number').addEventListener('input', ovList);
+$('open-vault-dialog').addEventListener('close', function () { ov.ask += 1; clearTimeout(ov.timer); });
 
+var quietly = false;
 function status() {
   var bar = scene.status_bar || {open: 0, indicator: null};
   $('bang').hidden = !bar.indicator;
   vaultPanel();
   if (sd || bc || sec || det || noteTool || exDraw || balMode || revTool || rtState) return;   // keep the tool's prompt
   if (scene.result && (scene.result.path || scene.result.paths || scene.result.vault)) return;   // keep the message
+  if (quietly && $('status').classList.contains('bad')) return;
   if (rb.keep) { rebuildTells(rb.keep.html, rb.keep.bad); return; }
   say(bar.indicator ? bar.open + (bar.open === 1 ? ' suggestion open' : ' suggestions open') : 'Ready.');
 }
@@ -2167,7 +2248,7 @@ $('sm-dialog').addEventListener('close', function () {
   document.body.classList.remove('proc-first');
   if ($('sm-dialog').returnValue !== 'ok') vaultNext = false;
 });
-$('open-vault').addEventListener('click', openFromVaultDialog);
+$('open-vault').addEventListener('click', function () { openFromVaultDialog(''); });
 $('open-vault-go').addEventListener('click', openFromVault);
 $('open-vault-number').addEventListener('keydown', function (e) {
   if (e.key === 'Enter') { e.preventDefault(); openFromVault(); }
@@ -2451,9 +2532,7 @@ function dimPanel() {
   var size = (scene.sizes || []).filter(function (d) { return d.id === selDim; })[0];
   if (!dim && !hole && !size) { selDim = null; $('dim-tools').hidden = true; return; }
   $('dim-delete').hidden = !!size;      // it comes from the model
-  // a hole callout's decimals follow the drawing; an angle has no second unit
-  ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).parentNode.hidden = !dim || (dim.measure === 'angle' && id !== 'dim-dec'); });
-  $('s-dim').hidden = !dim;
+  $('s-dim').hidden = !dim || dim.measure === 'angle';      // an angle has no second unit
   $('dim-tools').hidden = false;
   var item = dim || hole || size;
   $('dim-text').textContent = item.text + (item.lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
@@ -2464,7 +2543,6 @@ function dimPanel() {
   });
   if (dim) {
     $('dim-alt').value = dim.alt_units || '';
-    $('dim-dec').value = dim.decimals == null ? '' : dim.decimals;
     $('dim-alt-dec').disabled = !dim.alt_units;
     $('dim-alt-dec').value = dim.alt_decimals == null ? '' : dim.alt_decimals;
   }
@@ -2481,7 +2559,8 @@ function dimDelete() {
 function dimUnits(field, value) {
   var args = {id: selDim};
   args[field] = value === '' ? null : value;
-  run('set_dimension_units', args);
+  if (field === 'decimals') args.part = dimPart.part;
+  run('set_dimension_units', args, null, dimPanel);     // refused: the box shows what is set
 }
 
 function sheetPt(svg, e) {
@@ -2759,8 +2838,10 @@ function rebuildState() {
   var r = scene.rebuild;
   if (!r) return;
   var drawing = !!(scene.drawing && scene.drawing.updating), b = $('rebuild');
-  b.disabled = !!r.now || drawing;
-  b.classList.toggle('busy', b.disabled);
+  b.disabled = !!r.now || drawing || !!scene.view_only;     // view only shows what the vault holds (ADR-303)
+  if (!b.hasAttribute('data-title')) b.setAttribute('data-title', b.title);
+  b.title = scene.view_only ? 'Off while the drawing is open view only: it shows what the vault holds' : b.getAttribute('data-title');
+  b.classList.toggle('busy', !!r.now || drawing);
   b.classList.toggle('due', !b.disabled && toUpdate());
   if (rb.count !== null && r.count !== rb.count) rebuildEnded(r.report || {}, drawing);
   rb.count = r.count;
@@ -2803,7 +2884,11 @@ function viewsUpdated(r) {
   var said = rb.said;
   rb.said = '';
   if (r.error) { rebuildTells('The views were not updated: ' + esc(r.error), true); return; }
-  var lost = r.lost || [];
+  var lost = r.lost || [], sizes = r.sizes || [];
+  if (sizes.length) {
+    said += 'New sizes: ' + sizes.slice(0, 6).map(function (s) { return esc(s[0]) + ' is now ' + esc(s[1]); }).join(', ') +
+      (sizes.length > 6 ? ' and ' + (sizes.length - 6) + ' more' : '') + '. ';
+  }
   rebuildTells(said + 'Views drawn again: ' + (r.redrawn || []).length + '. ' +
       (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note ' + ((r.waiting || []).length ? 'on the other views ' : '') + 'found its edge again.') +
       ((r.waiting || []).length ? ' Exploded views are planned again from the model.' : ''));
@@ -3619,9 +3704,7 @@ function weldmentPanel() {
   $('wm-why').hidden = w.on || !w.suggested;
   $('wm-why').textContent = w.suggested ? 'Looks welded: ' + w.suggested + '. Tick the box if it is.' : '';
   if (!w.on) return;
-  $('wm-material').innerHTML = w.materials.map(function (m) {
-    return '<option value="' + esc(m[0]) + '"' + (m[0] === w.material ? ' selected' : '') + '>' + esc(m[1]) + '</option>';
-  }).join('');
+  ['process', 'quality'].forEach(function (k) { if ($('wm-' + k) !== document.activeElement) $('wm-' + k).value = w[k]; });
   if ($('wm-notes').contains(document.activeElement)) return;
   $('wm-notes').innerHTML = w.notes.map(function (n) {
     var id = ' data-wmn="' + esc(n.key) + '"';
@@ -3635,7 +3718,8 @@ $('wm-on').addEventListener('change', function (e) {
   var on = e.target.checked;
   run('weldment', {on: on}, function () { say(on ? 'Weldment on. The BOM is now a cut list.' : 'Weldment off. Undo brings its weld symbols back.'); });
 });
-$('wm-material').addEventListener('change', function (e) { run('weldment', {material: e.target.value}); });
+$('wm-process').addEventListener('change', function (e) { run('weldment', {process: e.target.value}); });
+$('wm-quality').addEventListener('change', function (e) { run('weldment', {quality: e.target.value}); });
 $('wm-table').addEventListener('change', function (e) { run('weldment', {weld_table: e.target.checked}); });
 $('wm-notes').addEventListener('change', function (e) {
   var key = e.target.getAttribute('data-wmn'), text = e.target.value.trim();
@@ -3937,7 +4021,7 @@ function dimTolFields(kind) {
   $('dim-tol-b-t').textContent = fit ? 'Lower' : '−';
 }
 
-// A callout has more than one number (a hole and its depth): the engineer picks which one the tolerance is for (ADR-295).
+// A callout has more than one number (a hole and its depth): the engineer picks which one the decimals and the tolerance are for (ADR-295, ADR-326).
 var dimPart = {id: null, part: null};
 
 function dimTolShow(dim, noBox) {
@@ -3951,6 +4035,8 @@ function dimTolShow(dim, noBox) {
     return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>';
   }).join('');
   $('dim-tol-part').value = part.id;
+  $('dim-dec').parentNode.hidden = !part.zeros;
+  $('dim-dec').value = part.decimals == null ? '' : part.decimals;
   var angle = part.angle;
   Array.prototype.forEach.call($('dim-tol-kind').options, function (o) {
     o.hidden = o.disabled = (o.value === 'basic' && (noBox || angle)) || (angle && /^(fit|fit_tol|tol_only)$/.test(o.value));
@@ -4128,20 +4214,44 @@ function revClick(svg, e) {
 
 $('rev-mark-tool').addEventListener('click', function () { if (revTool) { revStop(); say(''); } else revStart(); });
 $('rev-mark-delete').addEventListener('click', function () { if (selRev) { var id = selRev; selRev = null; run('delete_rev_mark', {id: id}); } });
-$('new-rev').addEventListener('click', function () {
+var newRev = {};                      // what sparkCAD said about the rev New rev would start
+$('new-rev').addEventListener('click', newRevStart);
+function newRevStart() {
   post('new_rev_info', {}).then(function (answer) {
-    var info = answer.result || answer;
-    if (info.blocked) { say(esc(info.reason)); return; }
-    $('new-rev-letter').textContent = info.next;
-    $('new-rev-by').value = info.by || '';
-    $('new-rev-desc').value = info.next === 'A' ? 'Initial' : '';
-    $('new-rev-desc').disabled = info.next === 'A';      // rev A is always "Initial"
-    $('new-rev-form').hidden = false;
-    showTab('sheet', true);
-    $('s-revs').open = true;
-    (!$('new-rev-by').value ? $('new-rev-by') : info.next === 'A' ? $('new-rev-ok') : $('new-rev-desc')).focus();
+    newRev = answer.result || answer;
+    $('new-rev-form').hidden = true;
+    say('');
+    if ((newRev.ask_words || []).length) { askWords(newRev.ask_words, newRevStart); return; }
+    if (newRev.blocked) { say(esc(newRev.reason)); return; }
+    newRevForm();
   }).catch(showError);
+}
+// Words on the drawing changed since the released rev, and nobody but the engineer knows what they mean (ADR-319).
+var wordsThen = null;
+function askWords(words, then) {
+  wordsThen = then;
+  $('words-list').innerHTML = words.map(function (w) {
+    return '<li>' + (!w.was ? 'New: ' + esc(w.now) : !w.now ? 'Taken off: ' + esc(w.was) : esc(w.was) + ' \u2192 ' + esc(w.now)) + '</li>';
+  }).join('');
+  $('words-dialog').showModal();
+}
+Array.prototype.forEach.call(document.querySelectorAll('[data-words]'), function (b) {
+  b.addEventListener('click', function () {
+    $('words-dialog').close();
+    run('words_mean', {meaning: b.getAttribute('data-words')}, function () { wordsThen(b.getAttribute('data-words')); });
+  });
 });
+function newRevForm() {
+  var info = newRev;
+  $('new-rev-letter').textContent = info.next;
+  $('new-rev-by').value = info.by || '';
+  $('new-rev-desc').value = info.next === 'A' ? 'Initial' : '';
+  $('new-rev-desc').disabled = info.next === 'A';      // rev A is always "Initial"
+  $('new-rev-form').hidden = false;
+  showTab('sheet', true);
+  $('s-revs').open = true;
+  (!$('new-rev-by').value ? $('new-rev-by') : info.next === 'A' ? $('new-rev-ok') : $('new-rev-desc')).focus();
+}
 $('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; tabBack(); });
 $('new-rev-ok').addEventListener('click', function () {
   if (!$('new-rev-by').value.trim()) {

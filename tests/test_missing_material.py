@@ -58,7 +58,7 @@ class MaterialSide(Side):
 
 @pytest.mark.parametrize('picked, kept', [('Nylon 6', []), (None, ['PRT-0001 BRACKET: no material'])])
 def test_the_pick_is_in_the_model_before_the_step_is_written(tmp_path, picked, kept):
-    side = MaterialSide(tmp_path, client=FakeVault(str(tmp_path / 'vault')))
+    side = MaterialSide(tmp_path, client=FakeVault(str(tmp_path / 'vault'), ('ASY-0001', 'PRT-0001')))
     side.pn = {'r': 'ASY-0001', 'b': 'PRT-0001'}
     work = str(tmp_path / 'work')
     state = drawing_job.step(drawing_job.fresh_state(), work, side)

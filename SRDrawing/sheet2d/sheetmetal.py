@@ -5,12 +5,14 @@ The drawing keeps this in properties['sheet_metal']:
 
     facts    read from the Fusion model (fusion_read.sheet_metal_facts), model mm: material and rule names, thickness,
              K, inside radii, and the flat pattern's outline, cutouts and bend lines
-    answers  the engineer's: material, stock ('sheet' or 'bar'), gauge ('16 GA' or 'nonstandard'), cut (laser, punch,
+    answers  the engineer's: stock ('sheet' or 'bar'), gauge ('16 GA' or 'nonstandard'), cut (laser, punch,
              waterjet, plasma, saw, machined ...), mode ('draft' or 'override', for a model that fails the checks), flat_side
              ('same', 'opposite' or 'unknown': against the top view, asked when the drawing cannot tell; ADR-274)
     notes    what the engineer typed over or added to the generated notes
     bend_ends a slanted bend line has both its ends placed; absent: a drawing from before ADR-266, as it was issued
     bend_names the flat pattern sheet as handbuilt-cad 8fd1bf9a4fb3 draws it (ADR-273, ADR-274); absent: a drawing from before, as it was issued
+    cut_words  slots and cut-outs are called out and placed as handbuilt-cad's rule 81a says (ADR-308); absent: a drawing from before
+    bend_places a size that depends on a bend prints the normal decimals (ADR-326); absent: a drawing from before
     unfolded the blank worked out from the bent model itself (vieweng.unfold, ADR-268): {'flat', 'radii', 'warnings'} or
              {'error'}; it is drawn when Fusion has no flat pattern, and compared with Fusion's when it has one
     accepted the shape limits the engineer accepted by name (rule 99): [{'check', 'where', 'by', 'date', 'reason'}]
@@ -27,14 +29,17 @@ import hashlib
 import json
 import math
 
+from . import bendplaces, cutouts
 from . import gauges as G
 from .features import num
+from .modelrule import same_numbers
 from .units import bent, degrees_text, shown_units, tight
 
 KEY = 'sheet_metal'
 NONSTANDARD = 'nonstandard'
 STOCK = (('sheet', 'Sheet'), ('bar', 'Flat bar'))
 MODES = ('draft', 'override')
+GRAIN = {'x': 'Across the sheet', 'y': 'Up the sheet'}     # only the engineer knows it (rule 85, ADR-313)
 FLAT_SIDES = {'same': 1, 'opposite': -1}
 DRAFT_STAMP = 'DRAFT - NOT FOR FABRICATION'
 DRAFT_NOTE = ('DRAFT: THE MODEL FAILS SHEET METAL CHECKS. FIX THE NUMBERED PROBLEMS ON THE FLAT PATTERN SHEET, '
@@ -62,32 +67,37 @@ def state(props):
     if d is None:
         return None
     units = shown_units(props)
-    key = hashlib.sha1(json.dumps([d, units], sort_keys=True).encode('utf-8')).hexdigest()
+    taps = props.get('tapped')
+    key = hashlib.sha1(json.dumps([d, units, taps], sort_keys=True).encode('utf-8')).hexdigest()
     if key not in _CACHE:
         if len(_CACHE) > 16:
             _CACHE.clear()
-        _CACHE[key] = dict(_resolve(d, units), key=key, bend_ends=bool(d.get('bend_ends')), named=bool(d.get('bend_names')))
+        _CACHE[key] = dict(_resolve(d, units, taps), key=key, bend_ends=bool(d.get('bend_ends')), named=bool(d.get('bend_names')), cuts=bool(d.get('cut_words')),
+                           bend_places=bool(d.get('bend_places')))
     return _CACHE[key]
 
 
-def _resolve(d, units):
+def _resolve(d, units, taps=None):
     facts, answers, own = d['facts'], d.get('answers') or {}, d.get('unfolded') or {}
     accepted = d.get('accepted') or []
     t_mm = float(facts['thickness'])
-    guess = G.material_from_name(facts.get('material'), facts.get('rule'))
-    material = answers.get('material') if answers.get('material') in G.MATERIALS else guess
-    questions = [_material_question(facts, answers, guess)] if guess is None or answers.get('material') else []
+    material = G.material_from_model(facts.get('material'), facts.get('rule'))       # the model's own, never picked here (ADR-319)
+    questions = [_material_question(facts)] if material is None else []
     cut = answers.get('cut') if answers.get('cut') in G.CUT_PROCESSES else None
     flat = facts.get('flat') or own.get('flat')
     bends, blank = placed_flat(flat) if flat else ([], None)
+    if len(facts.get('radii') or []) > 1 and facts.get('flat') and own.get('flat'):
+        from .flatface import bend_radii_of
+        for b, r in zip(bends, bend_radii_of(facts['flat'], own['flat'])):
+            b['r'] = r
     row, hits = None, []
     stock = _stock(answers, material, cut)
-    if answers.get('stock') or cut in ('saw', 'machined') or (material and not G.MATERIALS[material]['table']):
+    if answers.get('stock') or cut in ('saw', 'machined') or (material and not G.MATERIALS[material['key']]['table']):
         questions.append({'key': 'stock', 'text': 'What is the blank cut from? Flat bar prints its thickness x width.',
                           'answer': stock, 'suggest': 'bar', 'choices': [list(c) for c in STOCK]})
     if material and stock == 'bar':
         row = _bar_row(material, t_mm, bends, blank)
-    elif material and not G.MATERIALS[material]['table']:       # no size list to match: the model's own thickness
+    elif material and not G.MATERIALS[material['key']]['table']:       # no size list to match: the model's own thickness
         row = G.nonstandard_row(material, t_mm) if stock else None
     elif material:
         hits = G.match_gauge(material, t_mm)
@@ -98,6 +108,8 @@ def _resolve(d, units):
             row = next(r for r in hits if r['name'] == pick)
         elif len(hits) == 1:
             row = hits[0]
+        if row and not row.get('nonstandard'):
+            row = G.as_modeled(row, t_mm)
         if len(hits) != 1:
             questions.append(_gauge_question(material, t_mm, hits, row, units, _bar_width(bends, blank)))
     questions.append({
@@ -105,10 +117,12 @@ def _resolve(d, units):
         'answer': cut, 'suggest': 'laser',
         'choices': [[k, G.CUT_LABELS[k]] for k in G.CUT_PROCESSES]})
     radii = [float(r) for r in facts.get('radii') or [] if r]
-    radius = float(facts['radius']) if facts.get('radius') else (radii[0] if radii else None)
-    k = float(facts['k']) if facts.get('k') else (row and row['k'] or 0.4)
+    own_radii = own.get('radii') or []
+    radius = float(facts['radius']) if facts.get('radius') else radii[0] if radii else own_radii[0] if len(own_radii) == 1 else None
+    usual = G.MATERIALS[material['key']]['k'] if material else None
+    k = float(facts['k']) if facts.get('k') else usual or 0.4
     st = {'facts': facts, 'answers': answers, 'material': material, 'row': row, 't_mm': t_mm, 'cut': cut, 'k': k,
-          'radius': radius if radius is not None else (row and row['ri_mm'] or 0.0), 'bends': bends, 'blank': blank,
+          'k_from': 'model' if facts.get('k') else 'usual' if usual else None, 'radius': radius, 'bends': bends, 'blank': blank,
           'questions': questions, 'mode': None, 'units': units, 'flat': flat, 'unfolded': own,
           'from_model': bool(own.get('flat')) and not facts.get('flat')}
     st['problems'], st['accepted'], st['lost'] = _split_accepted(
@@ -118,6 +132,9 @@ def _resolve(d, units):
         side = _side_question(st, answers.get('flat_side'))
         questions.append(side)
         st['face'] = FLAT_SIDES.get(side['answer'])
+    # what the sheet says of the model's holes; None for a drawing from before they were kept (ADR-304)
+    from . import flatface
+    st['holes'] = flatface.hole_calls(st, taps) if blank and own.get('holes') is not None else None
     if st['problems']:
         mode = answers.get('mode') if answers.get('mode') in MODES else None
         questions.append({
@@ -140,40 +157,31 @@ def _stock(answers, material, cut):
         return answers['stock']
     if cut == 'saw':
         return 'bar'
-    return 'sheet' if material and G.MATERIALS[material]['table'] else None
+    return 'sheet' if material and G.MATERIALS[material['key']]['table'] else None
 
 
 def _bar_width(bends, blank):
-    """(width, axis its length runs) of the bar the blank is cut from: bends run across a bar, so its width is the
-    blank's size along the bend lines; else the short side. None with no flat pattern."""
+    """The width of the bar the blank is cut from: bends run across a bar, so it is the blank's size along the bend lines;
+    else the short side. None with no flat pattern."""
     if blank is None:
         return None
     across = {b['upright'] for b in bends if not b['skew']}
     upright = across.pop() if len(across) == 1 else blank['w'] >= blank['h']
-    return (blank['h'], 'x') if upright else (blank['w'], 'y')
+    return blank['h'] if upright else blank['w']
 
 
 def _bar_row(material, t_mm, bends, blank):
-    size = _bar_width(bends, blank)
-    return G.bar_row(material, t_mm, *size) if size else None
+    width = _bar_width(bends, blank)
+    return G.bar_row(material, t_mm, width) if width else None
 
 
-def _material_question(facts, answers, guess):
+def _material_question(facts):
+    """Not one to answer on the drawing: only Fusion says what the part is made of (ADR-319)."""
     named = ' / '.join(x for x in (facts.get('material'), facts.get('rule')) if x)
-    return {'key': 'material', 'answer': answers.get('material') if answers.get('material') in G.MATERIALS else guess,
-            'suggest': guess or _nearest_material(facts),
-            'text': 'Which sheet material is this? %s' % (
-                'The model says "%s", which does not match one stock material.' % named if named
-                else 'The model has no material set.'),
-            'choices': [[k, m['label']] for k, m in G.MATERIALS.items()]}
-
-
-def _nearest_material(facts):
-    for text in (str(facts.get(k) or '').lower() for k in ('material', 'rule')):    # what the part is made of comes first
-        for word, key in (('stainless', 'ss304'), ('alum', 'aluminum'), ('copper', 'copper'), ('steel', 'steel_hr')):
-            if word in text:
-                return key
-    return 'steel_hr'
+    return {'key': 'material', 'answer': None, 'suggest': None, 'choices': [],
+            'text': '%s Set the material and the sheet metal rule in Fusion to the same one of these, then click Rebuild: %s.' % (
+                'The model says "%s", which is not one sheet material SR Drawing knows.' % named if named
+                else 'The model has no material set.', ', '.join(m['name'] for m in G.MATERIALS.values()))}
 
 
 def _gauge_question(material, t_mm, hits, row, units, bar=None):
@@ -187,9 +195,9 @@ def _gauge_question(material, t_mm, hits, row, units, bar=None):
     return {'key': 'gauge', 'answer': NONSTANDARD if row else None, 'suggest': None,
             'text': 'The model is %s thick, which is not a standard %s size. The nearest are %s. Change the '
                     'thickness in Fusion, or confirm this one is right.' % (
-                        t, G.MATERIALS[material]['name'], ' and '.join('%s (%s)' % (r['name'], num(r['t_mm'], units)) for r in near)),
+                        t, material['words'], ' and '.join('%s (%s)' % (r['name'], num(r['t_mm'], units)) for r in near)),
             'choices': [[NONSTANDARD, 'Keep %s: it is a nonstandard thickness' % t]] + (
-                [['bar', 'It is flat bar, %s' % G.bar_size(t_mm, bar[0], units)]] if bar else [])}
+                [['bar', 'It is flat bar, %s' % G.bar_size(t_mm, bar, units)]] if bar else [])}
 
 
 def _side_question(st, said):
@@ -208,14 +216,16 @@ def answer(doc, key, value):
         raise ValueError('this drawing is not a sheet metal part')
     if (key, value) == ('gauge', 'bar'):        # the odd thickness is a bar's, not a sheet's
         key = 'stock'
-    allowed = {'material': set(G.MATERIALS), 'stock': set(dict(STOCK)), 'cut': set(G.CUT_PROCESSES),
+    if key == 'material':
+        raise ValueError('the material comes from the model: set it in Fusion, then click Rebuild')
+    allowed = {'grain': set(GRAIN), 'stock': set(dict(STOCK)), 'cut': set(G.CUT_PROCESSES),
                'mode': set(MODES) | {'fix'}, 'flat_side': set(FLAT_SIDES) | {'unknown'}}
     if key == 'gauge':
-        ok = value in (None, '', NONSTANDARD) or any(value == r['name'] for m in G.MATERIALS for r in G.gauges(m))
+        ok = value in (None, '', NONSTANDARD) or any(value == r[0] for m in G.MATERIALS.values() for r in m['table'])
     elif key in allowed:
         ok = value in (None, '') or value in allowed[key]
     else:
-        raise ValueError('answer one of: material, stock, gauge, cut, mode, flat_side')
+        raise ValueError('answer one of: stock, gauge, cut, mode, flat_side, grain')
     if not ok:
         raise ValueError('%r is not a choice for %s' % (value, key))
     answers = dict(d.get('answers') or {})
@@ -223,7 +233,7 @@ def answer(doc, key, value):
         answers.pop(key, None)
     else:
         answers[key] = value
-    if key in ('material', 'stock'):
+    if key == 'stock':
         answers.pop('gauge', None)          # the sizes differ per metal
     doc.properties[KEY] = dict(d, answers=answers)
     return state(doc.properties)
@@ -262,7 +272,8 @@ def set_unfolded(doc, got):
     from .drawingfile import as_saved
     d = data_of(doc.properties)
     if d is not None and got:
-        if d.get('unfolded') and as_saved(d['unfolded']) != as_saved(got):
+        shape = lambda u: as_saved({k: v for k, v in u.items() if k not in ('holes', 'bores', 'sizes', 'angled')})        # kept for the words
+        if d.get('unfolded') and shape(d['unfolded']) != shape(got):
             d = dict(d, answers=_kept(d.get('answers')))
         doc.properties[KEY] = dict(d, unfolded=got)
 
@@ -339,6 +350,8 @@ def release_problems(props):
     st = state(props)
     if st is None:
         return []
+    if st['open'] == 'material':
+        return [st['questions'][0]['text'].rstrip('.')]
     if st['open'] and st['open'] != 'mode':
         return ['answer the sheet metal questions first (%s): on the Sheet tab, click Answer the open question' % ', '.join(
             ASKED[q['key']] for q in st['questions'] if not q['answer'] and q['key'] != 'mode')]
@@ -358,7 +371,8 @@ def summary(props, doc=None):
     st = state(props)
     if st is None:
         return None
-    return {'questions': st['questions'], 'open': st['open'], 'mode': st['mode'],
+    return {'grain': st['answers'].get('grain') or '', 'grains': [list(g) for g in GRAIN.items()] if st['blank'] else [],
+            'questions': st['questions'], 'open': st['open'], 'mode': st['mode'],
             'problems': [problem_text(p, st['units']) for p in st['problems']],
             'can_accept': [{'check': _check(p), 'where': list(p['where'])} if _acceptable(p) else None for p in st['problems']],
             'accepted': [{'text': accepted_text(p, st['units']), 'reason': p['reason'], 'check': _check(p),
@@ -381,16 +395,33 @@ def warnings(props, doc=None):
         out.append('sheet metal: ' + G.MATERIALS[row['material']]['bend_warning'])
     if row and row.get('bar') and not row['spec']:
         out.append('sheet metal: no standard is on file for %s flat bar, so MATERIAL names none' %
-                   G.MATERIALS[row['material']]['name'])
+                   row['words'])
+    if row and row['material'] == 'steel' and not row.get('bar') and not row.get('nonstandard'):
+        out.append('sheet metal: the material says only %s, so no stock tolerance prints; name the grade in the model (A1011, A1008 or A653)' % row['words'])
+    unread = [b['id'] for b in st['bends'] if bend_radius(st, b) is None]
+    if unread and not mixed_radii(st):
+        out.append('sheet metal: no inside radius was read for %s, so the drawing says NOT READ' % ', '.join(unread))
+    if st['bends'] and st['k_from'] is None:
+        out.append('sheet metal: no K was read from the model, so the bend table prints none')
     if mixed_radii(st):
         out.append('sheet metal: the bends use more than one inside radius; the bend table says SEE MODEL')
     out += ['sheet metal: the model changed under a note you reworded: "%s"' % r['text'] for w in ('part', 'flat')
             for r in note_rows(props, w, doc) if r['stale'] and r['text']]
+    out += ['sheet metal: the model gives other numbers than your words, so the drawing prints its own note instead of "%s"' % r['dropped']
+            for w in ('part', 'flat') for r in note_rows(props, w, doc) if r.get('dropped')]
     if any(b['skew'] for b in st['bends']) and not st['bend_ends']:
         out.append('sheet metal: a bend line is not square to the blank; dimension it by hand')
     if side_unknown(st):
         out.append('sheet metal: which side the flat pattern shows is not known, so its sheet names no side and no bend directions; '
                    'compare it with the top view and answer it on the Sheet tab')
+    if st['holes']:
+        unclear = {num(h['d'], st['units'], kind='dia') for h, c in zip(st['blank']['holes'], st['holes']['calls']) if c and c['see']}
+        out += ['sheet metal: nobody can tell which \u2300%s hole is which on the flat pattern, or which side it shows, so the formed part\'s sheet sizes '
+                'them; delete the flat pattern in Fusion to use the one from the model, or answer which side it shows' % d for d in sorted(unclear)]
+    for q in st['blank']['cuts'] if st.get('cuts') and st['blank'] else []:
+        if q['odd']:
+            out.append('sheet metal: the cutout at X %s, Y %s on the flat pattern has a curved side that is no arc, so its sizes do not fully give its shape; '
+                       'its note points to the 3D model' % tuple(num((min(p[k] for p in q['poly']) + max(p[k] for p in q['poly'])) / 2, st['units']) for k in (0, 1)))
     no_dir = [b['id'] for b in st['bends'] if not b['dir']]
     if st['named'] and no_dir:
         out.append('sheet metal: the flat pattern gives no direction for %s, so the bend table prints none' % ', '.join(no_dir))
@@ -428,9 +459,9 @@ def stamp(props):
 
 
 def mixed_radii(st):
-    """The inside radii when the bends use more than one: the flat pattern does not say which bend has which."""
+    """The inside radii when the bends use more than one and nobody can tell which bend has which."""
     if st['bends'] and all(b.get('r') is not None for b in st['bends']):
-        return []           # unfolded from the model: each bend has its own
+        return []           # from the bent model, on Fusion's flat pattern too when the two are one blank (ADR-329)
     radii = st['facts'].get('radii') or []
     return radii if len(radii) > 1 else []
 
@@ -449,18 +480,34 @@ def bend_radii(props):
     return [v for r in inside if r for v in (float(r), float(r) + st['t_mm'])]
 
 
+def own_callouts(props):
+    """The inside radii that get a callout on the formed views: none when the bend note gives every bend the one radius, else each
+    of them. The outside one follows from the thickness, so it never gets one (handbuilt-cad DRAWING-RULES 78, ADR-327)."""
+    inside = sorted(set(bend_radii(props)[::2]))
+    u = bent(state(props)['units']) if inside else None
+    return inside if len({num(r, u, kind='rad') for r in inside}) > 1 else []
+
+
 def bend_note(st):
     u = bent(st['units'])     # the radius as modeled (rule 83, ADR-295)
     angs = sorted({degrees_text(b['angle']) for b in st['bends']})
+    said = {bend_radius(st, b) for b in st['bends']}
     if mixed_radii(st):
         r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, u, kind='rad') for x in mixed_radii(st))
-    elif len({num(bend_radius(st, b), u, kind='rad') for b in st['bends']}) > 1:
-        r = 'INSIDE RADII PER BEND TABLE.'
+    elif None in said:          # never a made-up radius (rule 78)
+        return ('ALL BENDS %s\u00b0. ' % angs[0] if len(angs) == 1 else 'BEND ANGLES PER BEND TABLE. ') + 'INSIDE RADIUS NOT READ FROM THE MODEL.'
+    elif len({num(r, u, kind='rad') for r in said}) > 1:
+        return ('ALL BENDS %s\u00b0. ' % angs[0] if len(angs) == 1 else 'BEND ANGLES PER BEND TABLE. ') + 'INSIDE RADII PER BEND TABLE.'
     else:
-        r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]) if st['bends'] else st['radius'], u, kind='rad')
+        r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]), u, kind='rad')
     if len(angs) == 1:
         return 'ALL BENDS %s\u00b0, %s' % (angs[0], r)
     return 'BEND ANGLES PER BEND TABLE. ALL BENDS %s' % r
+
+
+def k_text(st):
+    """'K = .44'; the usual K, when the model gave none, says so (rule 83)."""
+    return 'K = ' + ('%.2f' % st['k']).lstrip('0') + ('' if st['k_from'] == 'model' else ', ASSUMED, NOT FROM THE MODEL')
 
 
 def side_unknown(st):
@@ -518,10 +565,16 @@ def origin_off(st):
 def _generated(st, where, doc=None):
     """[(key, text)]: the notes the drawing starts with, on sheet 1 ('part') or the flat pattern sheet ('flat')."""
     out = []
+    holes = bool(st['holes'] and st['holes']['told'])           # an older drawing keeps its words (ADR-304, ADR-308)
+    cuts = st['blank']['cuts'] if st.get('cuts') and st['blank'] else []
+    said = lambda many: ' AND '.join(w + many for w, have in (('HOLE', holes), ('CUTOUT', cuts)) if have)
     if where == 'flat':
         # a drawing issued before ADR-273 or ADR-271 keeps its words
         out.append(('cutting', 'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON %s GOVERN.' % (
-            _sheets_text(formed_sheets(doc)) if st['named'] and doc else 'THE OTHER SHEETS' if st['named'] or 'top' in st['unfolded'] or 'error' in st['unfolded'] else 'SHEET 1')))
+            _sheets_text(formed_sheets(doc)) if st['named'] and doc else 'THE OTHER SHEETS' if st['named'] or 'top' in st['unfolded'] or 'error' in st['unfolded'] else 'SHEET 1') + (
+            ' %s ARE SIZED AND PLACED HERE%s.' % (said('S'), ', BEFORE BENDING' if st['bends'] else '') if holes or cuts else '') + (
+            ' SLOTS ARE LOCATED BY THEIR CENTERS.' if any(q['c'] for q in cuts) else '') + (
+            ' ROUNDED CORNERS ARE LOCATED AS IF SHARP.' if any(q['sharp'] for q in cuts) else '')))
         if st['bends']:
             out.append(('lines', 'BEND LINES ARE BEND CENTER LINES (%s).' % (
                 'THIN CONTINUOUS, ISO 128' if st['units'] == 'mm' else 'THIN PHANTOM')))
@@ -530,11 +583,13 @@ def _generated(st, where, doc=None):
         off = origin_off(st) if st['named'] and st['blank'] else None
         if off:
             out.append(('origin', '0,0 IS OFF THE PART, WHERE ITS LEFTMOST AND BOTTOM EDGES WOULD MEET.' + (
-                ' TO ZERO ON METAL USE THE CORNER AT X %s, Y %s.' % tuple(num(v, st['units']) for v in off['corner']) if off['corner'] else '')))
+                ' TO ZERO ON METAL USE THE CORNER AT X %s, Y %s.' % tuple(num(v, bendplaces.units_at(st, off['corner'], k)) for k, v in enumerate(off['corner'])) if off['corner'] else '')))
     elif st['bends']:
         out.append(('bends', bend_note(st) + ' FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.'))
-        out.append(('k', 'FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = %s; SHOP MAY USE ITS OWN BEND DEDUCTION.' %
-                    ('%.2f' % st['k']).lstrip('0')))
+        out.append(('k', '%sFLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET.%s' % (
+            said('') + ' SIZES AND LOCATIONS, ' if holes or cuts else '', ' %s.' % k_text(st) if st['k_from'] else '')))
+    if where == 'part' and (holes or cuts) and not st['bends']:
+        out.append(('holes', said('') + ' SIZES AND LOCATIONS ON THE FLAT PATTERN SHEET.'))
     return out
 
 
@@ -549,8 +604,10 @@ def note_rows(props, where, doc=None):
     out = []
     for key, text in _generated(st, where, doc):
         edit = typed.get(key)
+        old = edit['text'] if edit and not same_numbers(edit['text'], text) else None
+        edit = None if old else edit            # the model's number, whatever was typed (ADR-319)
         out.append({'key': key, 'text': edit['text'] if edit else text, 'generated': text,
-                    'stale': bool(edit) and edit.get('from') != text})
+                    'stale': bool(edit) and edit.get('from') != text, 'dropped': old})
     return out + [{'key': k, 'text': v['text'], 'generated': None, 'stale': False}
                   for k, v in typed.items() if k.startswith('added')]
 
@@ -575,6 +632,8 @@ def set_note(doc, where, key, text):
     elif key in own:
         if text is None or text == own[key]:
             mine.pop(key, None)
+        elif not same_numbers(text, own[key]):
+            raise ValueError('the numbers in this note come from the model: change the words only, or change the model in Fusion')
         else:
             mine[key] = {'text': text, 'from': own[key]}
     elif key in mine and key.startswith('added'):
@@ -651,9 +710,8 @@ def _turn(e, f):
     return {'kind': 'curve', 'pts': [f(p) for p in e['pts']]}
 
 
-def placed_flat(flat):
-    """(bends, blank): the flat pattern with its bottom-left at 0,0 and its long side across the sheet.
-    blank = {'w', 'h', 'outer': [edges], 'cutouts': [[edges]], 'poly', 'holes': [{'c', 'd'}], 'slots', 'openings'}."""
+def flat_placer(flat):
+    """(f, w, h, outer edges): f lays a point of the flat pattern on the sheet, its bottom-left at 0,0 and its long side across."""
     outer = next((lp['edges'] for lp in flat['loops'] if lp.get('outer')), flat['loops'][0]['edges'])
     pts = loop_points(outer)
     w = max(p[0] for p in pts) - min(p[0] for p in pts)
@@ -669,15 +727,23 @@ def placed_flat(flat):
         q = rot(p)
         return (round(q[0] - x0, 5), round(q[1] - y0, 5))
     f.turn = math.pi / 2 if turned else 0.0
-    if turned:
-        w, h = h, w
+    return (f, h, w, outer) if turned else (f, w, h, outer)
+
+
+def placed_flat(flat):
+    """(bends, blank): the flat pattern with its bottom-left at 0,0 and its long side across the sheet.
+    blank = {'w', 'h', 'outer': [edges], 'cutouts': [[edges]], 'poly', 'holes': [{'c', 'd'}], 'slots', 'openings',
+    'cuts': `cutouts.read` of each slot and opening}."""
+    f, w, h, outer = flat_placer(flat)
     loops = [[_turn(e, f) for e in lp['edges']] for lp in flat['loops'] if lp['edges'] is not outer]
     outer = [_turn(e, f) for e in outer]
-    holes, slots, openings = [], [], []
+    holes, slots, openings, cuts = [], [], [], []
     for lp in loops:
         c = _circle_of(lp)
         s = None if c else _slot_of(lp)
         (holes if c else slots if s else openings).append(c or s or lp)
+        if not c:
+            cuts.append(cutouts.read(lp))
     bends = []
     raw = [dict(b, p0=f(b['p0']), p1=f(b['p1'])) for b in flat.get('bends') or []]
     for i, b in enumerate(sorted(raw, key=lambda b: (_skew(b), not _upright(b), min(b['p0'][0], b['p1'][0]),
@@ -687,7 +753,7 @@ def placed_flat(flat):
                       'angle': float(b['angle']), 'length': math.hypot(q[0] - p[0], q[1] - p[1]), 'skew': _skew(b),
                       'upright': _upright(b), 'r': b.get('r')})
     return bends, {'w': w, 'h': h, 'outer': outer, 'cutouts': loops, 'poly': loop_points(outer), 'holes': holes,
-                   'slots': slots, 'openings': openings}
+                   'slots': slots, 'openings': openings, 'cuts': cuts}
 
 
 def _skew(b):
@@ -711,10 +777,17 @@ def _circle_of(edges):
 
 def _slot_of(edges):
     """{'c', 'w', 'l', 'ends'} when a cutout is a full-round slot: two half circles joined by two lines."""
-    arcs = [e for e in edges if e['kind'] == 'arc']
-    if len(arcs) != 2 or len(edges) != 4 or abs(arcs[0]['r'] - arcs[1]['r']) > 0.01 or \
-            any(e['kind'] not in ('arc', 'line') for e in edges) or \
-            any(abs(abs(a['a1'] - a['a0']) - math.pi) > 0.02 for a in arcs):
+    arcs = []
+    for e in edges:                     # a half circle may come in pieces
+        if e['kind'] == 'arc':
+            turn = abs(e['a1'] - e['a0'])
+            old = next((a for a in arcs if math.dist(a['c'], e['c']) < 0.01 and abs(a['r'] - e['r']) < 0.01), None)
+            if old:
+                old['turn'] += turn
+            else:
+                arcs.append({'c': e['c'], 'r': e['r'], 'turn': turn})
+    if len(arcs) != 2 or sum(e['kind'] == 'line' for e in edges) != 2 or abs(arcs[0]['r'] - arcs[1]['r']) > 0.01 or \
+            any(e['kind'] not in ('arc', 'line') for e in edges) or any(abs(a['turn'] - math.pi) > 0.02 for a in arcs):
         return None
     (x0, y0), (x1, y1) = arcs[0]['c'], arcs[1]['c']
     w = 2.0 * arcs[0]['r']
@@ -778,6 +851,7 @@ def model_problems(st, units):
                 'inside corner of a slit or notch' if _inside_corner(poly, h['c']) else 'edge'), where=h['c'], value=e, min=edge_min))
     for b in bends:
         r = bend_radius(st, b)
+        r = r if r is not None else row['ri_mm'] or 0.0        # not read: the usual one, for the checks only
         ba = G.bend_allowance(b['angle'], r, t, st['k'])
         p0, p1 = b['p0'], b['p1']
         L = max(b['length'], 1e-9)

@@ -90,6 +90,14 @@ def typed_mfr(doc):
             if row.get('mfr_edited') and (row.get('mfr_linked') or '').strip() and (row.get('mfr') or '').strip()}
 
 
+def typed_beside(doc):
+    """{the part's own number: the maker's number an engineer typed beside it}, for a part whose model has no maker's
+    number, a screw for example (ADR-318)."""
+    return {row['pn'].strip(): row['mfr'].strip() for row in doc.bom
+            if row.get('mfr_edited') and not (row.get('mfr_linked') or '').strip()
+            and (row.get('pn') or '').strip() and (row.get('mfr') or '').strip()}
+
+
 def reset_mfr(row):
     """Reset to linked: the part's own MFR P/N comes back."""
     row['mfr'] = linked_mfr(row)
@@ -237,6 +245,8 @@ def refresh(doc, model_rows):
         new['key'] = key
         new['item'] = int(top)
         new['review'] = {'state': 'added', 'fields': []}
+        if any(el.get('type') == 'balloon' for sheet in doc.sheets for el in sheet.get('elements') or []):
+            new['balloon_new'] = True           # the editor gives it one (drawing_editor.grown)
         rows.append(new)
         added.append({'key': key, 'item': new['item'], 'pn': new.get('pn') or '', 'desc': new.get('desc') or ''})
     removed = []

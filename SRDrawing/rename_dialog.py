@@ -32,7 +32,7 @@ def ask(ui, rows, materials, done):
     lists = materials() if any(row.get('needs_material') for row in rows) else {'short': [], 'all': []}
     _on(cd.commandCreated, adsk.core.CommandCreatedEventHandler, lambda args: _build(args.command, rows, lists, done))
     if not cd.execute():
-        raise RuntimeError('Fusion did not open the window for names and materials')
+        raise RuntimeError('Fusion did not open the window for file names and materials')
 
 
 def _on(event, base, run):
@@ -94,13 +94,13 @@ def _picked(inputs, key):
 
 
 def _one(inputs, row, lists):
-    inputs.addTextBoxCommandInput('old', 'Name now' if row.get('rename', True) else 'Part', html.escape(row['old']), 1, True)
+    inputs.addTextBoxCommandInput('old', 'File name now' if row.get('rename', True) else 'Part', html.escape(row['old']), 1, True)
     if row.get('rename', True):
         inputs.addTextBoxCommandInput('number', 'Part number', '<b>%s</b>' % html.escape(row['number']), 1, True)
         box = inputs.addStringValueInput('d0', 'Description', row['description'])
         box.tooltip = 'What the part is, generic to specific, like BRACKET, MOTOR. It also goes in the title block, ' \
                       'the BOM and the vault.'
-        inputs.addTextBoxCommandInput('new', 'New name', '', 2, True)
+        inputs.addTextBoxCommandInput('new', 'New file name', '', 2, True)
     if row.get('needs_material'):
         _drop_down(inputs, 'm0', 'Material', lists)
     if row.get('vault_material'):
@@ -118,8 +118,8 @@ def _many(inputs, rows, lists):
     if len(bare) > 1:
         _drop_down(inputs, 'all', 'Material for all', lists)
     column = bool(bare) or any(row.get('vault_material') for row in rows)
-    titles = ('Name now', 'Part number', 'Description') + (('Material',) if column else ())
-    table = inputs.addTableCommandInput('names', 'Names', len(titles), '3:2:4:4' if column else '3:2:4')
+    titles = ('File name now', 'Part number', 'Description') + (('Material',) if column else ())
+    table = inputs.addTableCommandInput('names', 'File names', len(titles), '3:2:4:4' if column else '3:2:4')
     table.minimumVisibleRows = min(len(rows) + 1, 4)
     table.maximumVisibleRows = 12
     for col, title in enumerate(titles):

@@ -16,9 +16,12 @@ import urllib.request
 POLL_S = 0.5
 WATCH_S = 4.0
 ANSWER_S = 15.0         # the add-in answers within 12 s, also when Fusion is busy
+STATUS_S = 4.0          # SR Tools says at once where a Rebuild stands, unless Fusion holds it up
+HELD_S = 3600.0         # then one question waits for the answer; many short ones fill the line, and Windows refuses the next
 LOST = 6                # answers missed in a row before the Rebuild is given up
 CLOSED = 'Fusion is not open, or SR Tools is not running in it. Open %s in Fusion, then click Rebuild.'
 BUSY = 'Fusion is busy or shows a window. Finish it there, then click Rebuild.'
+HELD = 'Fusion does not answer yet. Look there: it may wait for your answer'
 STILL = 'Rebuild is running already.'
 
 
@@ -26,8 +29,13 @@ class Closed(Exception):
     """No SR Tools add-in answers on this PC."""
 
 
+class Held(Exception):
+    """SR Tools is there but cannot answer: a question in Fusion, or a long step of Fusion's own, stops everything in it."""
+
+
 def ask(what, body, timeout=ANSWER_S, folder=None, opener=None):
-    """One question to the add-in in Fusion; its answer as a dict. Raises Closed when nobody listens."""
+    """One question to the add-in in Fusion; its answer as a dict. Raises Closed when nobody listens, Held when
+    somebody does and no answer comes."""
     from sr_fusion_common import settings
     found = settings.load('fusion', {'port': 0, 'token': ''}, folder)
     if not found['port']:
@@ -40,6 +48,8 @@ def ask(what, body, timeout=ANSWER_S, folder=None, opener=None):
         with opener(req, timeout=timeout) as answer:
             return json.loads(answer.read().decode('utf-8'))
     except (OSError, ValueError) as e:
+        if isinstance(e, TimeoutError) or isinstance(getattr(e, 'reason', None), TimeoutError):
+            raise Held() from e
         raise Closed() from e
 
 
@@ -65,34 +75,40 @@ class Rebuild(object):
         return {'started': True}
 
     def summary(self):
-        return {'now': self.now, 'count': self.count, 'report': self.report, 'changed': self.behind()}
+        return {'now': self.now, 'count': self.count, 'report': self.report, 'changed': bool(self.behind())}
 
     def behind(self):
-        """True when the model in Fusion is newer than the read the drawing has, as far as anyone told."""
-        return self.session.read_moved() or self._newer(self.saved)
+        """What in Fusion is newer than the read the drawing has, as far as anyone told: 'model', 'words' (only a part number or a
+        description, model_stamp.differs) or ''."""
+        return 'model' if self.session.read_moved() else self._newer(self.saved)
 
     def _newer(self, stamp):
-        mine = self.session.read_stamp()
-        return bool(stamp and mine and stamp != mine)
+        from model_stamp import differs
+        return differs(self.session.read_stamp(), stamp)
 
     def changed_since(self):
-        """Before a save to the vault: did the design change since it was read, saved or not? Asks Fusion now. When Fusion is
-        closed, or the design is, what it told last counts. Raises ValueError while Fusion is open but cannot answer: the
+        """Before a save to the vault: what in the design changed since it was read, saved or not (`behind`)? Asks Fusion now. When
+        Fusion is closed, or the design is, what it told last counts. Raises ValueError while Fusion is open but cannot answer: the
         drawing and the model always go to the vault as one pair."""
         if self.now:
             raise ValueError('Rebuild is still running. Save again when it is done.')
         design = self.session.fusion_design()
         try:
-            got = self.ask('stamp', design)
+            look = secrets.token_hex(8)
+            got = self.ask('stamp', dict(design, look=look))
+            while got.get('reading'):       # a big assembly is read in slices
+                got = self.ask('stamp', dict(design, look=look))
             if got.get('busy') or got.get('problem'):
-                raise ValueError('Fusion is busy or shows a window, so SR Drawing cannot check that the model still matches. '
-                                 'Finish it there, then save again.')
+                raise Held()
             self.saved = self.ask('saved', design).get('stamp') or self.saved
+        except Held:
+            raise ValueError('Fusion is busy or shows a window, so SR Drawing cannot check that the model still matches. '
+                             'Finish it there, then save again.') from None
         except Closed:
             got = {}
         if not got.get('stamp'):
             return self.behind()
-        return self._newer(got['stamp']) or self.session.read_moved()
+        return 'model' if self.session.read_moved() else self._newer(got['stamp'])
 
     # ---- the background ----
     def _run(self):
@@ -102,6 +118,8 @@ class Rebuild(object):
             report = self._hold(lambda: self.session.rebuilt(folder, asked['drawing']))
         except Closed:
             report = self._without_fusion(CLOSED % (asked['file'] or 'the design'))
+        except Held:
+            report = self._without_fusion(BUSY)
         except ValueError as e:
             report = self._without_fusion(str(e))
         except Exception as e:      # noqa: BLE001 - never leave the page waiting
@@ -131,12 +149,17 @@ class Rebuild(object):
             raise ValueError(BUSY)
         if not answer.get('started'):
             raise ValueError(answer.get('problem') or BUSY)
-        missed = 0
+        missed, wait = 0, STATUS_S
         while not self._stopped.is_set():
             try:
-                stands = self.ask('status', {'id': this})
+                stands = self.ask('status', {'id': this}, timeout=wait)
+            except Held:                # the read goes on once the question in Fusion is answered (ADR-298)
+                missed, wait, self.now = 0, HELD_S, HELD
+                self.sleep(POLL_S)
+                continue
             except Closed:
                 stands = {}
+            wait = STATUS_S
             missed = 0 if stands else missed + 1
             if missed >= LOST:      # Fusion was closed, or SR Tools was started anew in it
                 raise Closed()

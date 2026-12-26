@@ -1,4 +1,4 @@
-"""The way a drawing editor asks SR Tools in Fusion for something: Rebuild (ADR-298).
+"""The way a drawing editor asks SR Tools in Fusion for something: Rebuild (ADR-298), or to open a vault model (ADR-303).
 
 The editor runs outside Fusion. This add-in listens on one address of this PC only (127.0.0.1) and writes the port and a
 secret into fusion.json in the SR Drawing settings folder, where the editors of the same Windows user find them
@@ -16,11 +16,17 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 EVENT = 'srDrawingFusionDoor'
-ASKS = ('rebuild', 'stamp')      # what Fusion's main thread answers (SRDrawing.py `_asked`)
+ASKS = ('rebuild', 'stamp', 'open_model')      # what Fusion's main thread answers (SRDrawing.py `_asked`)
 FILE = 'fusion'                 # <settings>/fusion.json
 WAIT_S = 6.0                    # how long the main thread may take to pick a request up
 SAVES_KEPT = 200
 STANDS_KEPT = 10
+LINE = 200                      # callers that may wait while a question in Fusion stops this add-in; Python's own 5 are soon full
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = LINE
 
 
 class _Ask(object):
@@ -66,7 +72,7 @@ class Door(object):
         self.stands = {k: stands[k] for k in list(stands)[-STANDS_KEPT:]}
 
     def begin(self, rebuild, text):
-        """A Rebuild starts; the editor asks for it by this id."""
+        """A Rebuild, or the opening of a model, starts; the editor asks for it by this id."""
         self.rebuild = str(rebuild or '')
         self.tell('reading', text)
 
@@ -103,8 +109,7 @@ class Door(object):
     # ---- the address ----
     def open(self):
         token = secrets.token_hex(16)
-        self.httpd = ThreadingHTTPServer(('127.0.0.1', 0), _handler(self, token))
-        self.httpd.daemon_threads = True
+        self.httpd = _Server(('127.0.0.1', 0), _handler(self, token))
         threading.Thread(target=self.httpd.serve_forever, name='sr-drawing-door', daemon=True).start()
         os.makedirs(self.folder, exist_ok=True)
         path = os.path.join(self.folder, FILE + '.json')

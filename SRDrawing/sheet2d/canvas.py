@@ -105,6 +105,7 @@ class Sheet:
         self.items = []
         self.rects = []
         self.sizes = []         # the sizes an item wrote by itself, for the editor to pick (ownsize.hit, ADR-295)
+        self.ordinates = []     # indexes of the ordinates' lines in items (ordlines)
         self.tables = []        # (x0, y0, x1, y1) of each ruled table: solid for a rev triangle, empty cells too
         self.drawn = []         # (index of its first item, sheet element) in drawing order; None: what comes after them
         self.page_size = (PW, PH)
@@ -504,6 +505,12 @@ def draw_note_flag(sh, x, y, ax, ay, number):
 
 VIEW_CAPTION_H = 3.4
 VIEW_SUB_H = 2.6
+CAPTION_WIDE = 110.0    # a view title wider than this goes on: half an A sheet inside its border
+
+
+def caption_height(line):
+    """The letter height of a caption line: the title's, or the smaller scale line's."""
+    return VIEW_SUB_H if line.startswith('SCALE ') else VIEW_CAPTION_H
 
 
 def draw_view_box(sh, el, caption=None):
@@ -525,8 +532,8 @@ def draw_view_box(sh, el, caption=None):
         tag = '%s %s' % (el.get('kind'), el.get('letter'))
     sh.txt(x + 1.2, y + h - 1.2, '[%s]' % str(tag).lower(), h=1.8, ha='left', va='top')
     yy = y - 2.0 - float(el.get('caption_drop') or 0.0)
-    for i, line in enumerate(caption or []):
-        hh = VIEW_CAPTION_H if i == 0 and not line.startswith('SCALE ') else VIEW_SUB_H
+    for line in caption or []:
+        hh = caption_height(line)
         sh.txt(x + w / 2, yy, line, h=hh, bold=(hh == VIEW_CAPTION_H), va='top')
         yy -= hh * 1.6
 
@@ -538,8 +545,8 @@ def draw_out_of_date(sh, el, caption, text):
     w, h = float(el['w']), float(el['h'])
     sh.txt(x + w / 2, y + h / 2, text, h=2.5, bold=True)
     yy = y - 2.0
-    for i, line in enumerate(caption or []):
-        hh = VIEW_CAPTION_H if i == 0 and not line.startswith('SCALE ') else VIEW_SUB_H
+    for line in caption or []:
+        hh = caption_height(line)
         sh.txt(x + w / 2, yy, line, h=hh, bold=(hh == VIEW_CAPTION_H), va='top')
         yy -= hh * 1.6
 
@@ -735,11 +742,13 @@ def draw_radial_dimension(sh, el, text, basic=None):
                (base + x0, y0 + DIM_TEXT_H + 0.8)], 'thin', closed=True)
 
 
-def angle_layout(el):
+def angle_layout(el, text=None):
     """Where an angle dimension's arc and text go on the sheet: {c, R, a0, sweep, phi, text: (x, y), rays}.
     el: cx, cy (where the two lines cross), ends (each edge's ends, sheet mm), bis (the side, a direction),
-    tx, ty (the text spot: its distance from the corner is the arc's radius)."""
+    tx, ty (the text spot: its distance from the corner is the arc's radius), clear (the text stands off the arc by its own width too; absent: a
+    drawing from before ADR-305)."""
     from .anchors import angle_sector
+    from .font import text_width_mm
     cx, cy = float(el['cx']), float(el['cy'])
     dirs = []
     for e in el['ends']:
@@ -755,6 +764,8 @@ def angle_layout(el):
     if not a0 <= p <= a0 + sweep:
         p = a0 + sweep / 2.0      # text outside the side it measures: it sits on the arc's middle
     lift = DIM_TEXT_H * 0.9
+    if el.get('clear'):
+        lift = 1.2 + abs(math.cos(p)) * text_width_mm(text or '00.0°', DIM_TEXT_H) / 2 + abs(math.sin(p)) * DIM_TEXT_H / 2
     return {'c': (cx, cy), 'R': R, 'a0': a0, 'sweep': sweep, 'phi': p, 'dirs': dirs,
             'text': (cx + (R + lift) * math.cos(p), cy + (R + lift) * math.sin(p))}
 
@@ -762,7 +773,7 @@ def angle_layout(el):
 def draw_angle_dimension(sh, el, text):
     """An angle between two lines (ADR-137): an arc round the corner across the side the engineer picked,
     arrows on both lines, extension lines where an edge stops short of the arc, the text level at the arc."""
-    lay = angle_layout(el)
+    lay = angle_layout(el, text)
     (cx, cy), R, a0, sweep = lay['c'], lay['R'], lay['a0'], lay['sweep']
     n = max(8, int(math.degrees(sweep) / 3))
     pts = [(cx + R * math.cos(a0 + sweep * i / n), cy + R * math.sin(a0 + sweep * i / n)) for i in range(n + 1)]
