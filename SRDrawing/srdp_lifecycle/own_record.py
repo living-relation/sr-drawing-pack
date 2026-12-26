@@ -123,8 +123,9 @@ def _records(parts, design, send=None):
 
 def words(parts, design, send=None):
     """{part id: [part number, description]} as Fusion shows them, in one question: 63 parts took 1.1 s, field by field 49 s, with no
-    difference (work Fusion 2026-12-26). A part without a number is left out, and so is everything when the cloud does not say (a
-    design just saved for the first time has no entries yet): those are read from Fusion."""
+    difference, also right after one was typed, and for parts without a number, which have a time stamp (work Fusion 2026-12-26). Left out,
+    and so read from Fusion: a part with no entry yet (a linked one for some seconds after opening, all of them after a first save), and
+    everything when the cloud does not say. Names are never taken from here: the cloud keeps the old one until the file is saved."""
     if _file(design.rootComponent) is None or not on_record(design):
         return {}
     try:

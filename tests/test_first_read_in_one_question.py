@@ -61,3 +61,14 @@ def test_a_small_design_costs_no_question(pair):
     cloud.sent[:] = []
     lf.read_some(design, {})
     assert cloud.sent == [] and own.MANY > 3
+
+
+def test_a_linked_part_with_no_entry_yet_is_the_only_one_read_from_fusion(pair, slow):
+    """Seen in work Fusion for some seconds after a design was opened."""
+    cloud = pair[0]
+    design, comps = _assembly(cloud, LEFT='', RIGHT='', REAR='', LINKED='')
+    placed = design.rootComponent.allOccurrencesByComponent
+    design.rootComponent.allOccurrencesByComponent = lambda c: (
+        NS(count=1, item=lambda _i: NS(dataComponent=None)) if c is comps['LINKED'] else placed(c))
+    slow[:], known = [], {}
+    assert lf.read_some(design, known) == (5, 5) and set(slow) == {'LINKED'} and known['LINKED'] == ['PRT-0103', 'LINKED']
