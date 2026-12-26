@@ -192,7 +192,7 @@ def shown(geom, facts, faces=((), ()), join=True):
     for e in snap_index(geom).edges:
         if e['style'] == 'vis' and not e.get('curved'):
             segs.append((tuple(e['a']), tuple(e['b'])))
-    text = facts.get('letters') or []           # what a text made is no edge and no corner (ADR-340)
+    text = facts.get('letters') or []           # what a text made is no edge and no corner (ADR-341)
     segs = [s for s in segs if not letters.inside([min(s[0][0], s[1][0]), min(s[0][1], s[1][1]), max(s[0][0], s[1][0]), max(s[0][1], s[1][1])], text)] if text else segs
     lines = letters.shape_lines(geom.get('lines') or [], text)
     arcs = [ln for ln in lines if ln.get('kind') == 'arc' and _visible(ln)]

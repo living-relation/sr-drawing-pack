@@ -44,7 +44,7 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'view_o
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
-                   'letters',                                            # the boxes of the faces a text made, ADR-340
+                   'letters',                                            # the boxes of the faces a text made, ADR-341
                    'studs',                                              # a part's threads on the outside of a shaft, ADR-319
                    'cut_sketch',                                         # the lines of the engineer's own "Cut file" sketch, ADR-319
                    'design',                                             # the Fusion file the drawing belongs to, ADR-319

@@ -488,7 +488,7 @@ class Session(object):
             props['studs'] = studs
             self.dirty = True
         text = read.get('letters')
-        if text is not None and as_saved(props.get('letters') or []) != as_saved(text):      # which faces are letters (ADR-340)
+        if text is not None and as_saved(props.get('letters') or []) != as_saved(text):      # which faces are letters (ADR-341)
             props['letters'] = text
             self.source.pop('model_sha256', None)
             self.dirty = True

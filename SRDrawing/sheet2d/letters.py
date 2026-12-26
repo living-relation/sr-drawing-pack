@@ -1,4 +1,4 @@
-"""Letters cut into a part or raised on it get no sizes (ADR-340). Fusion says which faces a text made: the read of the design
+"""Letters cut into a part or raised on it get no sizes (ADR-341). Fusion says which faces a text made: the read of the design
 (`fusion_read.letter_boxes`) gives the box of each one, model mm, kept in the drawing's properties under KEY. The outline of a
 letter is then no edge, corner, hole or step to size, in any view. Nothing is told from its shape: a part whose model has no text has
 no boxes, and a shape that only looks like a letter keeps its sizes."""

@@ -516,7 +516,7 @@ def step_faces_of(step, min_area=0.5, letters=()):
     """[[axis 0 | 1 | 2, position mm]]: where a part has a flat face square to X, Y or Z (its ends, a step, a pocket
     floor), each position once: the positions a drawing has to give a size for (handbuilt-cad `feat.steps`,
     DRAWING-RULES 50b). A face bounded only by circles (a hole or counterbore floor, the end ring of a boss) is left
-    out: the hole callout gives it. letters: the boxes of a text's faces, which get no sizes (ADR-340)."""
+    out: the hole callout gives it. letters: the boxes of a text's faces, which get no sizes (ADR-341)."""
     from sheet2d.letters import inside
     from OCP.Bnd import Bnd_Box
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface

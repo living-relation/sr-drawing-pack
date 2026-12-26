@@ -1,4 +1,4 @@
-"""Letters cut into a part get no sizes, and what is no letter keeps its own (ADR-340)."""
+"""Letters cut into a part get no sizes, and what is no letter keeps its own (ADR-341)."""
 import json
 import os
 
