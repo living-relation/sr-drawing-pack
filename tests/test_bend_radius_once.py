@@ -31,7 +31,7 @@ def items(doc):
 
 def test_one_radius_is_in_the_note_and_nowhere_else(tmp_path):
     doc, _step = drawn(tmp_path, B.strip([30, 90, 40, 90, 30]))
-    assert radii(doc) == [] and 'R2.0 INSIDE UNLESS NOTED' in notes(doc)
+    assert radii(doc) == [] and 'R2 INSIDE UNLESS NOTED' in notes(doc)
     assert not any('radius' in w.lower() for w in partdims.warnings(D(doc)))
 
 
@@ -73,7 +73,7 @@ def test_each_bend_of_fusions_flat_pattern_has_its_own_radius(tmp_path, monkeypa
     doc, _step = drawn(tmp_path, part, flat=_fusion(part))
     st = SM.state(doc['properties'])
     rows = FS.bend_rows(st)
-    assert [r[3] for r in rows] == ['R%.1f' % r for r in order] and all('-' not in r[5:] for r in rows)
+    assert [r[3] for r in rows] == ['R%g' % r for r in order] and all('-' not in r[5:] for r in rows)
     assert 'BEND ANGLES PER BEND TABLE. INSIDE RADII PER BEND TABLE.' in notes(doc)
     assert radii(doc) == ['R2.0 INSIDE', 'R5.0 INSIDE']
     assert not [w for w in SM.warnings(doc['properties']) if 'SEE MODEL' in w]

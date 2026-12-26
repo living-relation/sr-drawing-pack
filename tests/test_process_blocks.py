@@ -22,14 +22,14 @@ def test_the_note_names_its_processes(note, keys, kind, plate):
     assert (P.keys(note), P.kind(note), P.is_plate_cut(note)) == (keys, kind, plate)
 
 
-M, C, V, W = (.1, .01, .008), (.2, .03, .020), (.3, .06, .039), (.2, .08, .039)    # ISO 2768-m, -c, -v, ISO 13920-B in inches
+A_, M, C, V, W = (.1, .01, .005), (.1, .01, .008), (.2, .03, .020), (.3, .06, .039), (.2, .08, .039)    # CAD, ISO 2768-m, -c, -v, ISO 13920-B in inches
 
 
 @pytest.mark.parametrize('note, material, t_mm, rows', [
-    (None, None, None, M), ('ASSEMBLY', None, None, M), ('CNC MILLED', '6061-T6', None, M), ('CNC MILLED', 'DELRIN', None, C),
+    (None, None, None, A_), ('ASSEMBLY', None, None, A_), ('CNC MILLED', '6061-T6', None, A_), ('CNC TURNED', None, None, A_), ('SAW CUT', None, None, A_), ('CNC MILLED', 'DELRIN', None, C),
     (None, 'BIRCH PLYWOOD', None, C), ('PCB', None, None, M), ('WATERJET', None, 2.0, C), ('LASER CUT', None, 2.0, M),
     ('LASER CUT', None, 6.0, C), ('CNC ROUTED', None, 12.0, M), ('LASER CUT, CNC MILLED', None, 10.0, C),
-    ('LASER CUT, CNC MILLED', None, 2.0, M), ('CNC MILLED', '6061-T6', 10.0, M), ('LASER CUT, PRESS BRAKE', None, 2.0, C),
+    ('LASER CUT, CNC MILLED', None, 2.0, M), ('CNC MILLED', '6061-T6', 10.0, A_), ('LASER CUT, PRESS BRAKE', None, 2.0, C),
     ('MJF, PA12', None, None, C), ('FDM', None, None, V), ('PLASMA CUT', None, 6.0, V), ('WELDED', None, None, W),
     ('PLASMA CUT, BENT, WELDED', None, None, (.3, .08, .039))])
 def test_each_process_has_its_row_values_and_several_take_the_loosest(note, material, t_mm, rows):
@@ -38,10 +38,10 @@ def test_each_process_has_its_row_values_and_several_take_the_loosest(note, mate
 
 def test_every_block_reads_the_same():
     assert A.block_text({'units': 'in'}).split('\n') == [
-        'DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    \u00b1.1', '  .XX   \u00b1.01', '  .XXX  \u00b1.008',
+        'DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    \u00b1.1', '  .XX   \u00b1.01', '  .XXX  \u00b1.005',
         '  ANGLES \u00b11\u00b0', A.ASME_LINE]
     assert A.block_text({'units': 'mm'}).split('\n') == [
-        'DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', '  X     \u00b12', '  X.X   \u00b10.3', '  X.XX  \u00b10.20',
+        'DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', '  X     \u00b12', '  X.X   \u00b10.3', '  X.XX  \u00b10.13',
         '  ANGLES \u00b11\u00b0', A.ASME_LINE]
     assert A.block_text({'units': 'in', 'process': 'FDM'}).split('\n')[2:5] == [
         '  .X    \u00b1.3', '  .XX   \u00b1.06', '  .XXX  \u00b1.039']
@@ -99,6 +99,6 @@ def test_an_assembly_keeps_the_general_block():
         return A.block_text(props_with_process(DrawingDocument.from_dict(doc)))
     one = {'item': 1, 'pn': 'A', 'qty': 1}
     rows = [one, dict(one, item=2, pn='B')]
-    assert '\u00b1.020' in block('MJF, PA12', [one]) and '\u00b1.008' in block('MJF, PA12', [dict(one, qty=2)])
-    assert '\u00b1.020' in block('MJF, PA12', []) and '\u00b1.008' in block('MJF, PA12', rows)
+    assert '\u00b1.020' in block('MJF, PA12', [one]) and '\u00b1.005' in block('MJF, PA12', [dict(one, qty=2)])
+    assert '\u00b1.020' in block('MJF, PA12', []) and '\u00b1.005' in block('MJF, PA12', rows)
     assert 'HARNESS TOLERANCES' in block('WIRE HARNESS', rows)

@@ -74,7 +74,7 @@ The editor is our own (ADR-024), in its own window (ADR-037, ADR-276). Views are
 - Children move with the parent. The parent can be dragged anywhere.
 - A left or right child, dragged directly, moves only left-right. A top or bottom child only up-down.
 - A child shows its parent's scale, display mode and quality, always; sections do too. A sheet's scale is set per sheet and
-  moves every view on it by the same number of steps (Daniel 2026-12-22, ADR-209).
+  moves every view on it by the same number of steps (Daniel 2026-12-22, ADR-209). The SCALE box always prints it as a ratio, and a view at another scale says so (ADR-332).
 - The link can be broken by the user. A freed child moves freely, has its own scale and display and can make its own projected views.
 - Where views come from (saved model orientations, side panel, never rotating the model in the drawing): ADR-021.
 - Model views panel (ADR-120, editor action): the eight standard views (front, top, right, left, back, bottom,
@@ -104,7 +104,7 @@ The editor is our own (ADR-024), in its own window (ADR-037, ADR-276). Views are
 - A hole prints THRU only when it is open at both ends. Two blind holes drilled toward each other are two holes, each called out from its own side, and a floor of any thickness makes a hole blind (ADR-288).
 - Each hole is called out once, in a view that shows its open end. Two equal blind holes on one line, and equal steps on both faces, are said once with `BOTH SIDES`. A hole that no view can show gets a section along it, on a sheet of its own, with its callout. Checks lists a second leader on a hole (ADR-309).
 - Save to vault also stops while a view prints "Out of date" in place of its lines; Checks names it with a Rebuild button (ADR-114).
-- Save to vault stops while anything prints on the title block, tolerance block, rev log or border, and names it; opening, editing and a draft print stay allowed. DRAWN BY and APPROVED BY print initials only (ADR-289).
+- Save to vault stops while anything prints on the title block, tolerance block, rev log, border, or on a table that is not its own (BOM, hole, cut, bend or weld table, empty cells too, ADR-336), and names it; opening, editing and a draft print stay allowed. DRAWN BY and APPROVED BY print initials only (ADR-289).
 - DATE is the approval date. It and APPROVED BY stay blank until sparkCAD stamps them at approval; there is no drawn date. Save to vault never sends a drawing with no DRAWN BY or no Rev A row, and New rev blanks the last approval (ADR-306).
 
 ### Weldments (ADR-161)
@@ -132,7 +132,7 @@ The editor is our own (ADR-024), in its own window (ADR-037, ADR-276). Views are
   A bend's inside radius prints once, in the note; bends with different radii each have an `R INSIDE` callout on the formed views, and the outside radius never prints (ADR-327).
   Then the bend table gives each bend's own inside radius and allowance, read from the bent model. Hole leaders on the flat pattern keep off bend lines and words (ADR-329).
   MATERIAL prints the model's own words; a radius nobody read prints NOT READ and a K the model did not give is marked assumed (ADR-313).
-  Every size prints with the decimals typed in Fusion, else the model's exact number, else 1 place in mm and 2 in inches (ADR-295). A place on a flat pattern that depends
+  Every size prints with the decimals typed in Fusion, else the model's exact number with no zero added, else 1 place in mm and 2 in inches (ADR-295, ADR-331). A place on a flat pattern that depends
   on a bend always prints those normal places. The engineer can add zeros to any one size for a tighter row of the tolerance block; the number stays the model's (ADR-326).
   When nobody can tell the side, the editor asks; until it is stated, bend directions print a dash (ADR-274).
 

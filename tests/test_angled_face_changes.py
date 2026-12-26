@@ -93,7 +93,7 @@ def test_the_view_stays_whole_when_the_countersinks_cut_the_edge(tmp_path):
     for n in range(2):
         made = _drawn(tmp_path, block(along=6.0), 'fresh')[0] if n else now
         view, = _views(made)            # no second view from below
-        assert sorted(t for v, t in _callouts(made) if v == view['id']) == [SUNK, '⌀5.0 ↧ 12.0'] and not _left(made)
+        assert sorted(t for v, t in _callouts(made) if v == view['id']) == [SUNK, '⌀5 ↧ 12'] and not _left(made)
         assert not [w for w in A.anchor_warnings(DrawingDocument.from_dict(made)) if 'lost' in w] and not _overlaps(made)
         model = DrawingDocument.from_dict(made)
         sheet = next(s for s in model.sheets if s['id'] == 'dims')
@@ -102,7 +102,7 @@ def test_the_view_stays_whole_when_the_countersinks_cut_the_edge(tmp_path):
         bores = {(round(ln['c'][0], 1), round(ln['c'][1], 1)) for ln in lines if ln['kind'] == 'circle' and abs(ln['r'] - 3.3) < .02}
         assert len(bores) == 2, lines
         texts = [str(p) for i in _items(model, 'dims') for p in i]
-        assert not [t for t in ('HOLE 6.0', 'HOLE 15.0', 'HOLE 30.0', 'HOLE 45.0', 'HOLE 24.0') if t not in texts]
+        assert not [t for t in ('HOLE 6', 'HOLE 15', 'HOLE 30', 'HOLE 45', 'HOLE 24') if t not in texts]
         assert A.measure(model, sheet, next(e for e in sheet['elements'] if e['id'] == el['angle'])) == pytest.approx(35, abs=0.05)
     assert _views(now)[0]['id'] == before['id']
 
@@ -121,7 +121,7 @@ def test_a_callout_goes_clear_when_its_face_turns(tmp_path, deg):
 def test_checks_names_a_callout_on_a_turned_size(tmp_path):
     doc, _step = _drawn(tmp_path, block())
     model = DrawingDocument.from_dict(doc)
-    size = next(i for i in _items(model, 'dims') if i[0] == 'tx' and i[3] == 'HOLE 45.0')
+    size = next(i for i in _items(model, 'dims') if i[0] == 'tx' and i[3] == 'HOLE 45')
     assert size[7] not in (0, 90)
     hole = next(e for s in doc['sheets'] for e in s['elements'] if e['type'] == 'hole' and e['count'] == 2)
     hole['x'], hole['y'] = size[1] - 2, size[2] - 1

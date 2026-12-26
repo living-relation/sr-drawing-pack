@@ -623,7 +623,7 @@ def test_a_radius_or_k_nobody_read_is_never_made_up():
     assert any('no inside radius was read for B1, B2, B3' in w for w in SM.warnings(doc['properties']))
     copper = bar_drawing(answers={'cut': 'saw'}, k=None)            # copper has no usual K
     st = SM.state(copper['properties'])
-    assert FS.bend_rows(st)[0][3:] == ['R3.0', '-', '-', '-'] and 'K =' not in ' '.join(SM.part_notes(copper['properties']))
+    assert FS.bend_rows(st)[0][3:] == ['R3', '-', '-', '-'] and 'K =' not in ' '.join(SM.part_notes(copper['properties']))
     assert any('no K was read' in w for w in SM.warnings(copper['properties']))
     told = ' '.join(SM.part_notes(drawing()['properties']))         # the model's own K prints alone
     assert 'K = .40.' in told and 'SHOP MAY' not in told and 'ASSUMED' not in told

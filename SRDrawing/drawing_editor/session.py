@@ -71,6 +71,7 @@ LOOKS = READ_ONLY + ('bom_offer', 'set_sheet', 'select_view', 'select_bom_row', 
 NOTHING_NEW = 'Nothing changed in the model.'
 NOT_SHOWN = 'The model changed, but nothing that this drawing shows.'
 TITLE_WORDS = {'pn': 'part number', 'title': 'description', 'material': 'material'}      # the title block's, from the model
+NEW_WORDS = NOTHING_NEW + ' The words are the ones this SR Tools version writes.'
 SKETCH_NEW = 'The "Cut file" sketch changed.'       # the shape did not (ADR-319)
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
@@ -113,6 +114,7 @@ class Session(object):
         self.was_number = ''            # the number a new part had before the Save to vault window gave it another (ADR-339)
         self.rebuild_from = None        # the drawing the last Rebuild (or new list) started from, as the undo stack holds it
         self.refit = set()              # exploded views planned again that may take another scale when they outgrew their sheet
+        self.rescaled = {}              # view id -> (its scale before the last Rebuild, the one it took), for Checks (ADR-332)
         self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
@@ -313,11 +315,14 @@ class Session(object):
         if not self.new_read(folder, self.path):
             return {'problem': 'The model from Fusion could not be read. Click Rebuild again.'}
         start_step_copy(folder)
+        from sheet2d.savedwords import older
+        if older(self.doc):
+            self.doc = {k: v for k, v in self.doc.items() if k != 'words'}      # Rebuild takes this version's words (ADR-330)
         said = [self._rebuild_step(before, made_from), self._shop_news(shop)] + \
             [text for _name, text in shared_notes((self.read_work or {}).get('records') or [])[:1]]        # a number that is not taken
         self._look_at_rev()
-        if said[0] == NOTHING_NEW and stamp and self.read_stamp() not in ('', stamp):
-            said[0] = NOT_SHOWN
+        if stamp and self.read_stamp() not in ('', stamp):
+            said[0] = said[0].replace(NOTHING_NEW, NOT_SHOWN)
         if words and number != mine and number == words['number']:
             self.was_number = mine      # its file takes the new number at the save
         wrong = vaultwindow.not_taken(self, words) if words else ''
@@ -346,6 +351,7 @@ class Session(object):
         return 'The drawing now matches what SR Drawing read last. ' + self._rebuild_step(before, made_from)
 
     def _rebuild_step(self, before, made_from):
+        self.rescaled = {}
         note = self.bom_note or {}
         parts = ['%d %s' % (note[k], k) for k in ('added', 'changed', 'removed') if note.get(k)]
         said = ['BOM rows: %s.' % ', '.join(parts)] if parts else []
@@ -355,6 +361,8 @@ class Session(object):
             was, now = before['properties'], self.doc['properties']
             said += ['The %s is %s now.' % (word, now.get(field) or 'blank') for field, word in TITLE_WORDS.items()
                      if (was.get(field) or '') != (now.get(field) or '')]
+            if not said and self._same_drawing({**before, 'words': None}, {**self.doc, 'words': None}):
+                said = [NEW_WORDS]
             if not said:
                 said = ['The properties follow the model.' if not self._same_drawing(before, self.doc, 'cut_sketch') else SKETCH_NEW]
         if self.model_changed() or self.model_unknown() or self.views_old() or self.outside():
@@ -682,7 +690,9 @@ class Session(object):
         """Exploded view `vid` shows the changed model now: it fits its sheet again, and what is new has its balloon."""
         if vid in self.refit:
             self.refit.discard(vid)
+            before = copy.deepcopy(doc)
             doc = grown.fit_again(self, doc, vid)
+            self.rescaled.update(links.rescaled(before, doc))
         return grown.new_balloons(self, doc)
 
     def balloons_back(self, doc, vid, found):
@@ -2330,6 +2340,7 @@ class Session(object):
         if self.join:
             del self.undo_stack[-1], self.geom_undo[-2], self.from_undo[-1]
         self.join, self.rebuild_from = False, self.undo_stack[-1]
+        self.rescaled = links.rescaled(self.rebuild_from, self.doc)
         self._drawn_from_model(result)
         if self.explode.planned() and not self.in_batch:        # Rebuild after an undo: the page has planned this model already
             self._replan_exploded()

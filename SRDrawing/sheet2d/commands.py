@@ -42,7 +42,7 @@ from .revs import (
     write_revlog,
 )
 from .settings import check_initials
-from .annotate import VIEW_KINDS, hole_callout_lines, normalize_tol
+from .annotate import VIEW_KINDS, normalize_tol
 from .annotate import view_caption as caption_lines
 from .annotate import block_text, block_tiers, normalize_tiers, scale_value
 from .detail import next_letter, normalize_detail
@@ -54,7 +54,7 @@ from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, proce
 ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'boxes', 'mat_default', 'sub')
 from .formats import owner_of
 from .processes import split as split_steps
-from .render import dimension_text, export_pdf as write_document_pdf
+from .render import dimension_text, export_pdf as write_document_pdf, hole_lines
 
 API_ID = 'srDrawingPdfSheetApi'
 
@@ -254,7 +254,7 @@ def _cmd_add_sheet(doc, args):
         'id': sid,
         'name': args.get('name') or ('Sheet %d' % (len(doc.sheets) + 1)),
         'size': size,
-        'scale': args.get('scale'),
+        'scale': _scale_text(args.get('scale')),
         'elements': [],
     }
     doc.sheets.append(sheet)
@@ -350,6 +350,8 @@ def _cmd_set_title(doc, args):
         value = check_initials(value)
     if field == 'tol' and value == '':
         value = None
+    if field == 'scale':
+        value = _scale_text(value)              # a ratio, never words such as AS SHOWN (ADR-332)
     doc.properties[field] = value
     return {'field': field, 'value': doc.properties[field]}
 
@@ -1177,7 +1179,7 @@ def _cmd_place_view(doc, args):
     if 'label' in args and args['label'] is not None:
         fields['label'] = args['label']
     if 'scale' in args:
-        fields['scale'] = args['scale'] if args['scale'] not in ('',) else None
+        fields['scale'] = _scale_text(args['scale'])
     if 'kind' in args and args['kind'] is not None:
         if args['kind'] not in VIEW_KINDS:
             raise ValueError('view kind must be one of %s' % ', '.join(VIEW_KINDS))
@@ -1576,7 +1578,7 @@ def _cmd_place_hole(doc, args):
     el = _upsert(doc, sheet_id, 'hole', args.get('id'), fields, ('x', 'y', 'ax', 'ay'))
     owner, _el = find_element(doc, el['id'])
     _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
-    return {'id': el['id'], 'lines': hole_callout_lines(el, doc.properties)}
+    return {'id': el['id'], 'lines': hole_lines(doc, el)}
 
 
 def _cmd_move_hole(doc, args):
