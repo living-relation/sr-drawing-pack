@@ -445,17 +445,11 @@ def title_height(doc, sheet):
     return (max(tops) - FRAME_MARGIN) if tops else 0.0
 
 
-BOM_REV_ROOM = 25.0      # an upward parts list stops this far under the rev log, so both tables can grow (ADR-221)
-
-
-def bom_up(el):
-    """True for a parts list that grows upward: header row at the bottom, item 1 just above it (ADR-221,
-    handbuilt-cad DRAWING-RULES 102a). Every table on top of the title block does."""
-    return bom_anchor(el) == 'above_title'
+BOM_REV_ROOM = 25.0      # a parts list on the title block stops this far under the rev log, so both tables can grow (ADR-221)
 
 
 def _rev_floor(doc, sheet):
-    """The lowest y an upward table may reach on this sheet: under the rev log on sheet 1, the border elsewhere."""
+    """The highest y a table on the title block may reach on this sheet: under the rev log on sheet 1, the border elsewhere."""
     _w, height = _sheet_wh(doc, sheet)
     if doc.sheets and doc.sheets[0] is sheet:
         from .canvas import revlog_rect
@@ -505,7 +499,11 @@ def layout_bom(doc):
     A later region is a continuation table with its own header. A region made
     by split_table carries start_key: it starts at that row, and the region
     before it stops there. Rows that do not fit are listed in overflow (not drawn).
+    Every table reads down, header row on top, and says under its last row which sheet the list goes on (ADR-346,
+    handbuilt-cad DRAWING-RULES 102a). A drawing saved before that keeps its order until a Rebuild (`savedwords.ORDER`).
     """
+    from .canvas import BOM_NOTE_ROOM
+    from .savedwords import ORDER, keep
     regions = bom_regions(doc)
     segments = []
     idx = 0
@@ -516,6 +514,7 @@ def layout_bom(doc):
     skipped = []
     from .weldment import table as cut_table
     cut = cut_table(doc.properties)       # a weldment's BOM prints as its cut list (ADR-161)
+    down = not regions or keep(doc, ORDER, 'down') == 'down'
     for n, (sheet, el) in enumerate(regions):
         start = starts[n]
         if start is not None and start > idx:
@@ -532,7 +531,7 @@ def layout_bom(doc):
         h = _bom_text_h(el, first, continued)
         colw = _bom_colw(el, first, continued, cut)
         cap = _capacity(doc, sheet, el)
-        taken = []
+        taken, heights, goes_on = [], [], None
         used = 0.0
         if cap > 0:
             used = bom_header_height(h, continued)
@@ -541,8 +540,18 @@ def layout_bom(doc):
                 if taken and used + hh > cap + 1e-6:
                     break
                 taken.append(rows[idx].get('key'))
+                heights.append(hh)
                 used += hh
                 idx += 1
+            after = next((s for s, e in regions[n + 1:] if _capacity(doc, s, e) > 0), sheet)
+            if down and taken and idx < len(rows) and after is not sheet:
+                while not bounded and len(taken) > 1 and used + BOM_NOTE_ROOM > cap:
+                    taken.pop()
+                    used -= heights.pop()
+                    idx -= 1
+                if used + BOM_NOTE_ROOM <= cap + 1e-6:
+                    goes_on = next(i for i, s in enumerate(doc.sheets, 1) if s is after)
+                    used += BOM_NOTE_ROOM
             if not taken:
                 used = 0.0
             if bounded and idx < stop:
@@ -554,7 +563,8 @@ def layout_bom(doc):
             'sheet': sheet.get('id'),
             'continued': continued,
             'anchor': bom_anchor(el),
-            'up': bom_up(el),
+            'up': not down and bom_anchor(el) == 'above_title',
+            'goes_on': goes_on,
             'rows': taken,
             'x1': round(x1, 4),
             'ytop': round(top, 4),

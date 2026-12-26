@@ -28,6 +28,8 @@ from . import checkout, existing, looks, materials, naming, one_name, package, p
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 NOT_GIVEN = 'this sparkCAD never gave out %s; '
+OTHERS = '%s is the number of the file "%s", so this part gets %s and a description of its own. If it is meant to be that very part, delete it here and ' \
+         'insert that file'
 COPY_OF = '%s belongs to another file and this one is a copy, so it is a new part now: %s'
 LINKED_PROBLEM = 'linked component: open its own design to number it'
 UNSAFE_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')

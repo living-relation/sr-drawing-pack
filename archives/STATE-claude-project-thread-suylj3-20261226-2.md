@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
-Last_Verified_SHA: 48d2f71
+Last_Verified_SHA: daecd7e
 Updated: 2026-12-26 -- Claude Code: a hole as far across as up keeps the typed zeros both ways (ADR-295)
 
 ## Current Goal

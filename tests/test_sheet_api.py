@@ -135,7 +135,7 @@ def test_bom_splits_across_sheets_and_balloons_follow_renumber():
         doc, 'place_bom', id='bom2', sheet='s2', x1=400, ytop=220,
         max_height=80, text_h=h)
     assert placed['segment']['continued'] is True
-    assert placed['segment']['rows'] == ['k3', 'k4', 'k5']
+    assert placed['segment']['rows'] == ['k2', 'k3', 'k4', 'k5']      # the first piece says where the list goes on: one row less (ADR-346)
     assert placed['overflow'] == []
     doc, _info = _go(doc, 'place_balloon', id='bal', sheet='s1', bom_key='k2', x=10, y=10, ax=20, ay=20)
     marks = execute(doc, 'sheet_marks', {'sheet': 's1'})['result']

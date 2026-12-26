@@ -249,17 +249,19 @@ def _boxes(ses, doc=None, sheet_id=None):
 def _notes_box(doc, el, sheet=None):
     """The general notes list's box, measured by drawing it the way the sheet does."""
     from sheet2d.canvas import Sheet, draw_notes
+    from sheet2d.draftcheck import _printed
     from sheet2d.font import text_width_mm
     from sheet2d.render import notes_with_auto
     try:
         x, y, width = float(el['x']), float(el['y']), float(el.get('width') or 136)
         h = float(el.get('text_h') or 2.6)
         sh = Sheet()
-        bottom = draw_notes(sh, x, y, notes_with_auto(doc, sheet), h=h, width=width)
+        draw_notes(sh, x, y, notes_with_auto(doc, sheet), h=h, width=width)
     except (KeyError, TypeError, ValueError):
         return None
     right = x + max([text_width_mm(line, it[4]) for it in sh.items if it[0] == 'tx'
                      for line in str(it[3]).split('\n')] or [width])
+    bottom = min(_printed(it)[1] for it in sh.items if it[0] == 'tx')      # the last line's letters, as what stops Save to vault goes by
     return (x, bottom, max(right, x + 20.0), y)
 
 

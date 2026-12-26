@@ -1,4 +1,5 @@
 """Outlines drawn heavy (ADR-181); first views spread over the sheet and balloons with clear leaders (ADR-182)."""
+import json
 import os
 import sys
 
@@ -40,6 +41,86 @@ def test_a_leader_moves_off_the_scale_text_and_other_balloons():
     # the far balloon's leader ran through the near one
     line = off_bubbles([(50.0, 50.0, 90.0, 50.0, 'left'), (70.0, 50.0, 90.0, 80.0, 'left')], 6.0)
     assert sorted(p[:2] for p in line) == [(50.0, 50.0), (70.0, 50.0)]
+
+
+def _crowd(seed, n=42):
+    """An exploded view of `n` items on a size B sheet, most of them along its diagonal: (view, leader tips)."""
+    import random
+    r = random.Random(seed)
+    w, h = r.uniform(120, 355), r.uniform(90, 175)
+    x, y = (431.8 - w) / 2, 30 + (230 - h) / 2
+    tips = []
+    for _ in range(n):
+        t = r.random()
+        px, py = x + w * t + r.gauss(0, 8), y + h * t + r.gauss(0, h * .12)
+        tips.append({'x': min(max(px, x), x + w), 'y': min(max(py, y), y + h)})
+    return (x, y, w, h), tips
+
+
+@pytest.mark.parametrize('seed', [3, 9, 30])
+def test_forty_balloons_on_a_view_and_no_line_runs_over_another_one(seed):
+    """ADR-345, look 20: with 42 balloons the lines of three ran over two others. A neighbor makes room; the engineer's own never does."""
+    from sheet2d.callouts import _through
+    from sheet2d.commands import execute
+    (x, y, w, h), tips = _crowd(seed)
+    doc = execute(execute(None, 'add_sheet', {'id': 's0'})['document'], 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v', 'x': x, 'y': y, 'w': w, 'h': h, 'label': ''})['document']
+    doc = execute(doc, 'bom_from_components', {'components': [{'description': 'PART %d' % i} for i in range(43)]})['document']
+    keys = [row['key'] for row in doc['bom']]
+    ask = {'sheet': 's1', 'view': 'v', 'tips': dict(zip(keys, tips)), 'skip_untargeted': True}
+
+    def look(doc):
+        found = {e['bom_key']: (e['x'], e['y'], e['ax'], e['ay']) for e in doc['sheets'][1]['elements'] if e['type'] == 'balloon'}
+        return found, [(a, b) for a in found for b in found if a != b and (
+            _through(found[a], found[b], 5.2) or crosses(found[a][:2], found[a][2:], found[b][:2], found[b][2:]))]
+    placed, over = look(execute(doc, 'auto_balloons', ask)['document'])
+    assert len(placed) == 42 and over == []
+    # the engineer's own balloon, right where the program would put one of its own
+    at = placed[keys[0]]
+    doc = execute(doc, 'place_balloon', {'sheet': 's1', 'view': 'v', 'bom_key': keys[42], 'x': at[0], 'y': at[1], 'ax': at[2], 'ay': at[3]})['document']
+    again, _over = look(execute(doc, 'auto_balloons', ask)['document'])
+    assert again[keys[42]] == at and len(again) == 43
+    assert all((a[0] - at[0]) ** 2 + (a[1] - at[1]) ** 2 > 10.4 ** 2 for k, a in again.items() if k != keys[42])
+
+
+def test_neighbors_make_room_for_a_balloon_a_rebuild_adds():
+    """ADR-345: sheet 3 of the made-up 60-part assembly of look 20. Balloon 41 came with a Rebuild, no spot was free, and the lines of 38 and 39 ran over it."""
+    from sheet2d.callouts import _through
+    from sheet2d.commands import execute, make_room
+    from sheet2d.model import DrawingDocument
+    spots = {27: (248.7, 131.7, 349.2, 98.8), 35: (239.1, 149.0, 321.3, 160.1), 36: (247.6, 144.1, 336.0, 154.2), 37: (261.4, 137.0, 321.3, 142.3),
+             38: (270.0, 132.6, 336.0, 134.3), 39: (278.6, 128.3, 344.0, 122.4), 40: (297.0, 118.9, 321.3, 116.4), 41: (291.5, 134.3, 305.2, 131.4)}
+    doc = execute(execute(None, 'add_sheet', {'id': 's0'})['document'], 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v', 'x': 118.7, 'y': 100.9, 'w': 194.5, 'h': 98.6, 'label': '', 'kind': 'exploded'})['document']
+    doc = execute(doc, 'bom_from_components', {'components': [{'description': 'PART %d' % i} for i in range(1, 43)]})['document']
+    keys = {row['item']: row['key'] for row in doc['bom']}
+    for item, (ax, ay, x, y) in spots.items():
+        doc = execute(doc, 'place_balloon', {'sheet': 's1', 'view': 'v', 'id': 'b%d' % item, 'bom_key': keys[item], 'x': x, 'y': y, 'ax': ax, 'ay': ay, 'auto': True})['document']
+
+    def places(doc):
+        return {e['id']: (e['x'], e['y'], e['ax'], e['ay']) for e in doc['sheets'][1]['elements'] if e['type'] == 'balloon'}
+
+    def over(at, k):
+        return [o for o in at if o != k and (_through(at[k], at[o], 5.65) or _through(at[o], at[k], 5.65) or crosses(at[k][:2], at[k][2:], at[o][:2], at[o][2:]))]
+
+    def after(doc, ids):
+        drawing = DrawingDocument.from_dict(doc)
+        make_room(drawing, 'v', ids)
+        return places(drawing.to_dict())
+    was = places(doc)
+    assert sorted(over(was, 'b41')) == ['b38', 'b39']
+    assert after(doc, ['b40']) == was                       # nothing is in its way: nothing moves
+    now = after(doc, ['b41'])
+    assert not any(over(now, k) for k in now) and all(now[k][2:] == was[k][2:] for k in was)
+    moved = {k for k in was if now[k] != was[k]}
+    assert 'b41' in moved and 1 < len(moved) < 4
+    by_hand = json.loads(json.dumps(doc))
+    for e in by_hand['sheets'][1]['elements']:
+        if e['id'] in moved - {'b41'}:
+            e['by_hand'] = True                             # the engineer dragged these: they stay
+    held = after(by_hand, ['b41'])
+    assert all(held[k] == was[k] for k in moved - {'b41'})
+    assert after(by_hand, list(moved - {'b41'})) == was
 
 
 def test_the_edge_on_flat_of_a_rounded_box_is_outline(tmp_path):

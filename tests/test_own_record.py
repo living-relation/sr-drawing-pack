@@ -17,7 +17,7 @@ class Cloud(object):
     """Autodesk's records: {model id: record}; a record is {'first': model id, 'name', 'partNumber', 'description'}."""
 
     def __init__(self):
-        self.at, self.sent, self.down, self.lag, self.now = {}, [], False, {}, 100.0
+        self.at, self.sent, self.down, self.lag, self.now, self.asked = {}, [], False, {}, 100.0, []
 
     def file(self, model, name, number, text='', of=None):
         self.at[model] = self.at[of] if of else {'first': model, 'name': name, 'partNumber': number, 'description': text}
@@ -34,16 +34,30 @@ class Cloud(object):
                 return {'sharedPartNumber': {'isPresent': True, 'isModeled': False, 'component': None}}
             return {'sharedPartNumber': {'isPresent': bool(used), 'isModeled': bool(used), 'component': {
                 'primaryModel': {'designItem': {'name': used[0]['name']}}} if used else None}}
+        if 'updateComponentDescription' in query:
+            given = given['input']
+            record = next(r for r in self.at.values() if given['componentId'] == 'c-' + r['first'])
+            record['description'] = given['description']
+            return {'updateComponentDescription': {'id': given['componentId'], 'description': {'value': record['description']}}}
         if 'mutation' in query:
             given = given['input']
             old = self.at[given['modelId']]
             self.at[given['modelId']] = dict(old, first=given['modelId'], partNumber=given['partNumber'])
-            self.lag[given['modelId']] = old         # Fusion itself still writes to the old one for a moment
-        model, record = given['modelId'], self.at[given['modelId']]
+            self.lag[given['modelId']] = old         # Fusion itself still writes to the old one, until it had a moment to itself
+        if 'modelId' not in given:          # several models in one question (ADR-344)
+            self.asked += given.values()
+            return {key: self.model(m) for key, m in given.items()}
+        return {'model': self.model(given['modelId'])}
+
+    def model(self, model):
+        record = self.at[model]
         alone = sum(r is record for r in self.at.values()) == 1
-        return {'model': {'id': model, 'component': {
-            'id': 'c', 'isStandalone': alone, 'name': {'value': record['name']}, 'partNumber': {'value': record['partNumber']},
-            'primaryModel': {'id': record['first']}}}}
+        return {'id': model, 'component': {
+            'id': 'c-' + record['first'], 'isStandalone': alone, 'name': {'value': record['name']}, 'partNumber': {'value': record['partNumber']},
+            'description': {'value': record['description'] or None},
+            'primaryModel': {'id': record['first'], 'designItem': {
+                'name': record.get('inside') or record['name'],
+                'tipRootModel': {'id': 'top' if record.get('inside') else record['first']}}}}}
 
 
 class Comp(object):
@@ -75,8 +89,7 @@ def twice(cloud, write):
     told = write()
     if own.WAIT not in str(told):
         return told
-    cloud.now += own.GIVEN_WAIT_S
-    cloud.lag.clear()
+    cloud.now += own.GIVEN_WAIT_S       # by the clock only: a job of many steps gives Fusion no moment to itself, so `lag` stays (2026-12-26)
     return write()
 
 
@@ -102,6 +115,7 @@ def test_a_copy_gets_its_own_number_before_anything_else_is_written(pair):
     assert told(copy) == ('PRT-0050', 'BEFORE') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
     assert twice(_cloud, lambda: lf.rename_part(copy, 'root', new)) == []
     assert told(copy) == ('PRT-0050', 'CHANGED') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
+    _cloud.lag.clear()          # a later click: Fusion had its moment
     assert lf.write_numbers(copy, {'root': 'PRT-0051'}) == []
     assert told(copy)[0] == 'PRT-0051' and told(first)[0] == '2026-10-05-15-28-15-864'
 
@@ -187,7 +201,6 @@ def test_sr_bom_writes_nothing_on_a_copy_that_gets_no_number(monkeypatch, pair):
     assert ops.apply_rows(copy, both) == [('COPY', 'description', ops.AGAIN)] and 'open SR BOM again' in ops.AGAIN
     assert told(copy) == ('MY-1', 'BEFORE')
     cloud.now += own.GIVEN_WAIT_S
-    cloud.lag.clear()
     assert ops.apply_rows(copy, both) == []
     assert told(copy) == ('MY-1', 'CHANGED') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
 
@@ -335,3 +348,57 @@ def test_a_copy_numbered_in_sr_bom_is_settled_by_the_next_click(pair, monkeypatc
     side.pn, records = {'r': 'ASY-0007', 'b': 'PRT-0005'}, side.records
     side.records = lambda: [dict(r, numbered_here=True) for r in records()]
     assert drawing_job.step(drawing_job.fresh_state(), str(tmp_path / 'w'), side)['phase'] == 'number'     # settle runs there
+
+
+def _off_an_assembly(cloud):
+    """A part that was split off: its record still has the part inside the assembly as its first owner (62 of 62, work Fusion 2026-12-26)."""
+    cloud.at['INNER'] = {'first': 'INNER', 'name': 'BLOCK, FRONT', 'partNumber': 'PRT-0591', 'description': 'BLOCK, FRONT', 'inside': 'RIG'}
+    return cloud.file('S', 'PRT-0591 BLOCK, FRONT', '', of='INNER')
+
+
+def test_a_part_that_was_split_off_takes_a_new_description_before_it_ever_noted_its_number(pair, monkeypatch):
+    """The Save to vault window refused it: "It shares its part number with the file", and named the part's own old name."""
+    cloud, split = pair[0], _off_an_assembly(pair[0])
+    assert own.look(split.rootComponent, split, cloud.send)[0] == 'split' and lf.own_number(split) == ''
+    new = {'name': 'PRT-0591 BLOCK, FRONT, LONG', 'number': 'PRT-0591', 'description': 'BLOCK, FRONT, LONG'}
+    assert lf.rename_part(split, 'root', new) == [] and told(split) == ('PRT-0591', 'BLOCK, FRONT, LONG')
+    monkeypatch.setattr(lf, '_find_material', lambda _d, _n: NS(name='Steel'))
+    monkeypatch.setattr(lf, 'default_material', lambda _d: '')
+    lf.write_material(split, 'root', 'Steel')
+    assert split.rootComponent.body.material is not None
+
+
+def test_a_copy_of_a_part_that_was_split_off_still_writes_nothing(pair):
+    split = _off_an_assembly(pair[0])
+    split.rootComponent.attributes = Attrs({'vault_file': 'urn:OTHER', 'vault_number': 'PRT-0591'})
+    (_name, text), = lf.rename_part(split, 'root', {'name': 'X', 'number': 'PRT-0591', 'description': 'X'})
+    assert 'the file "RIG"' in text and told(split) == ('PRT-0591', 'BLOCK, FRONT')
+
+
+def test_a_refused_part_keeps_its_file_name_too(pair):
+    """Work Fusion 2026-12-26: the file had the new name already when the description was refused."""
+    cloud, _first, copy = pair
+    cloud.file('C', 'OTHER', 'PRT-0050')
+    copy.parentDocument = copy.rootComponent.parentDesign.parentDocument
+    copy.parentDocument.dataFile.name = 'PAIR A COPY'
+    (_name, text), = lf.rename_file(copy, {'name': 'PRT-0050 PLATE', 'number': 'PRT-0050', 'description': 'PLATE'})
+    assert 'in use already' in text and copy.parentDocument.dataFile.name == 'PAIR A COPY'
+    sent = len([q for q in cloud.sent if 'mutation' in q])
+    assert lf.rename_file(copy, {'name': 'PRT-0060 PLATE', 'number': 'PRT-0060', 'description': 'PLATE'}) == []
+    assert copy.parentDocument.dataFile.name == 'PRT-0060 PLATE' and len([q for q in cloud.sent if 'mutation' in q]) == sent == 0
+
+
+def test_a_description_the_cloud_does_not_take_is_not_written_at_all(pair):
+    """Fusion's own field would still write it into the other file."""
+    cloud, first, copy = pair
+    new = {'name': 'PLATE', 'number': 'PRT-0050', 'description': 'CHANGED'}
+    send = cloud.send
+
+    def refuses(query, given):
+        if 'updateComponentDescription' in query:
+            raise RuntimeError('refused')
+        return send(query, given)
+    own._send, known = refuses, {}
+    (_name, text), = twice(cloud, lambda: lf.rename_part(copy, 'root', new, known))
+    assert 'did not keep the description' in text and 'root' not in known       # read again before it is shown
+    assert told(copy) == ('PRT-0050', 'BEFORE') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')

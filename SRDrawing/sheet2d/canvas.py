@@ -351,10 +351,14 @@ def bom_header_height(h, continued):
     return band
 
 
-def draw_bom(sh, rows, el, continued, cut=None, up=False):
+BOM_NOTE_H = 2.6                        # 'BOM CONTINUED ON SHEET 2' under the last row (ADR-346)
+BOM_NOTE_ROOM = BOM_NOTE_H * 1.6 + 1.5
+
+
+def draw_bom(sh, rows, el, continued, cut=None, up=False, goes_on=None):
     """Draw one BOM segment. `rows` are already the rows that fit here. cut: a weldment's cut list columns
-    (`weldment.table`), printed instead of the BOM's. up: a parts list on top of the title block: the header row at
-    the bottom, the first row just above it and later rows stacked upward (ADR-221)."""
+    (`weldment.table`), printed instead of the BOM's. up: only in a drawing saved before ADR-346: the header row at the
+    bottom and later rows stacked upward. goes_on: the number of the sheet the list goes on, printed under the last row."""
     if up:
         return _draw_bom_up(sh, rows, el, continued, cut)
     heads = cut[0] if cut else BOM_HEADS
@@ -391,6 +395,9 @@ def draw_bom(sh, rows, el, continued, cut=None, up=False):
         sh.line((xx, grid_top), (xx, y), 'thin')
     sh.pl([(x0, top), (x1, top), (x1, y), (x0, y)], 'tb', closed=True)
     sh.tables.append((x0, y, x1, top))
+    if goes_on:
+        sh.txt(x0, y - 1.5, '%s CONTINUED ON SHEET %d' % ('CUT LIST' if cut else 'BOM', goes_on), h=BOM_NOTE_H, ha='left', va='top', bold=True)
+        y -= BOM_NOTE_ROOM
     return y
 
 

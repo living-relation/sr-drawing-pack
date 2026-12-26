@@ -1,6 +1,6 @@
 {
-  "template_id": "fdb725f308ed",
-  "matched": "2026-12-25",
+  "template_id": "e921ecd1da68",
+  "matched": "2026-12-26",
   "copy": "SRDrawing",
   "kept_differences": [
     "Rule 44a (ADR-332): SR Drawing makes no install step sheets; two exploded views of different subassemblies on one sheet stay as large as each fits, the box prints the first one's scale and the other prints its own",

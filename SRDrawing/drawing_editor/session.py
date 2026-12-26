@@ -315,9 +315,12 @@ class Session(object):
         if not self.new_read(folder, self.path):
             return {'problem': 'The model from Fusion could not be read. Click Rebuild again.'}
         start_step_copy(folder)
+        from sheet2d.commands import take_new_words
         from sheet2d.savedwords import older
         if older(self.doc):
-            self.doc = {k: v for k, v in self.doc.items() if k != 'words'}      # Rebuild takes this version's words (ADR-330)
+            drawing = DrawingDocument.from_dict(self.doc)
+            take_new_words(drawing)             # ADR-330
+            self.doc = drawing.to_dict()
         said = [self._rebuild_step(before, made_from), self._shop_news(shop)] + \
             [text for _name, text in shared_notes((self.read_work or {}).get('records') or [])[:1]]        # a number that is not taken
         self._look_at_rev()
@@ -717,7 +720,7 @@ class Session(object):
             drawing = DrawingDocument.from_dict(doc)
             x, y = balloon_tip(drawing, b)
             b['x'], b['y'] = self._bubble_spot(doc, sheet['id'], el, x, y, balloon_radius(item_of(drawing, b['bom_key']) or ''), b['id'])
-        return doc
+        return grown.with_room(doc, vid, ids)
 
     @staticmethod
     def _fit(doc, el):
@@ -914,6 +917,10 @@ class Session(object):
         el['x'] = round(cx - float(el['w']) / 2.0, 4)
         el['y'] = round(cy - float(el['h']) / 2.0, 4)
         return doc, out['result']
+
+    def _scaled(self, doc, result, scale, **what):
+        """The engineer gave the sheet or one view a scale: a Rebuild leaves it (grown.fit_again), unless it follows the sheet again."""
+        return self._rescaled(grown.scaled_by_hand(doc, scale, **what), result)
 
     def _rescaled(self, doc, result):
         """After a scale change: details are drawn again at their new scale (ADR-165)."""
@@ -1384,10 +1391,10 @@ class Session(object):
             self.selected_view = made
             return {'id': made}
         if name == 'set_sheet_scale':
-            return self._edit(lambda d: self._rescaled(*links.set_sheet_scale(d, a.get('sheet') or self.sheet_id,
-                                                                              a['scale'])))
+            sheet = a.get('sheet') or self.sheet_id
+            return self._edit(lambda d: self._scaled(*links.set_sheet_scale(d, sheet, a['scale']), a['scale'], sheet_id=sheet))
         if name == 'set_view_scale':
-            return self._edit(lambda d: self._rescaled(*links.set_view_scale(d, a['id'], a['scale'])))
+            return self._edit(lambda d: self._scaled(*links.set_view_scale(d, a['id'], a['scale']), a['scale'], vid=a['id']))
         if name == 'add_sheet':
             made = self._edit(links.add_sheet)
             self.sheet_id = made

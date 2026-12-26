@@ -275,8 +275,10 @@ Suggestions never print on the PDF.
 A BOM piece's `anchor` sets where it sits. Both anchors follow SOLIDWORKS table anchors ([working with annotation tables](https://my.solidworks.com/reader/onlinehelp/2021%252Fenglish%252Fsolidworks%252Fsldworks%252Fc_working_annotation_tables.htm/working-with-annotation-tables)):
 
 - `bottom_left` (default): the bottom-left corner of the sheet frame; the table grows up. With no `colw` it uses narrower columns (140 mm) so it clears the block tolerance box on size B.
-- `above_title`: the right corner directly above the title block, as a parts list: the header row at the bottom, item 1 just above it, later items upward (ADR-221). On sheet 1 it stops 25 mm under the rev log. An assembly's first drawing uses it, and the views are laid out clear of it.
+- `above_title`: the right corner directly above the title block, as a parts list, as tall as its rows. On sheet 1 it stops 25 mm under the rev log. An assembly's first drawing uses it, and the views are laid out clear of it.
 - `free`: dragged. `x1` is the right edge, `ytop` the top, `max_height` the height limit. `move_bom` with `x1`/`ytop` makes a piece free.
+
+Every piece reads down, header row on top, and prints `BOM CONTINUED ON SHEET n` under its last row when the list goes on on another sheet (ADR-346).
 
 Anchored pieces need no `max_height`; they may use the height of the sheet.
 
