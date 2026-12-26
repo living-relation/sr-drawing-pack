@@ -66,6 +66,12 @@ def test_entries_move_word_for_word_and_one_line_stays(repo):
     assert [n for n, _ in d.split(archive)[1]] == [1, 3]
     assert [n for n, _ in d.split(short)[1]] == [2, 4]      # nobody sorted 2, so it stays in full
     assert short.startswith('# Decisions\n\nAppend only.')
+
+
+def test_an_entry_in_full_that_a_later_one_changes_is_named_on_the_list(repo):
+    _sort(repo, {**SORT, 'covered': {}, 'stays': {'3': {'why': 'no test', 'changed_by': [2]}, '4': 'no test'}})
+    d.move(str(repo))
+    assert 'ADR-003 by ADR-002, ADR-004.' in d.read(str(repo), d.SHORT)
     assert d.check(str(repo)) == []
 
 

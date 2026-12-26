@@ -22,26 +22,20 @@ This is the only agent rules file in the repo. Do not add a CLAUDE.md or any oth
   drawing engine. Never loosen it without Daniel's OK.
 
 ## Read first, before starting work or asking
-Before starting work or asking the maintainer anything, read in order: (1) this repo's agent guide
-(`AGENTS.md`), (2) its decisions file `docs/DECISIONS.md` (short list and the entries in full; full texts of the
-short list are in `docs/DECISIONS-ARCHIVE.md`, opened one entry at a time, ADR-321), (3) the project's live state in
-this repo: `STATE.md` and this branch's `STATE-<slug>.md` at the repo root, (4) the notes in the
-shared store, `<Projects>\_claude\Claude Projects\Working Memory\memory\sr-tools\INDEX.md` (WSL:
-that same folder under the Windows Projects root; preferences, machine facts, gotchas). If a rule or note already answers a question, act on
-it and cite it - never ask the maintainer something the rules already answer.
-Tiers (decision 2026-11-22): this repo holds the router `AGENTS.md`, SPEC, DECISIONS, rules, data and
-live state (`STATE.md`, `STATE-<slug>.md` committed on its branch, `BACKLOG.md`, `archives/`); the
-store folder holds notes only; `TASK.md` is the branch checklist at the worktree root, git-ignored.
-At 80% context, run `state-closeout` (closeout mode); on-demand handoff: `state-closeout handoff`; no
-`HANDOFF` or `handoffs/` files (`STATE-<slug>.md` is the handoff). A PR's last commit archives the
-state file. Store unreachable (PC offline, cloud session): live state is still in the repo. Claude desktop online Memory is a
-separate account-level list and is not this store.
+Read in this order: (1) this file, (2) `docs/DECISIONS.md`: the short list and the entries in full, never skipped, (3) `docs/SPEC.md`
+(milestones, done criteria, requirements), (4) the live state at the repo root: `STATE.md` and this branch's `STATE-<slug>.md`,
+(5) the notes in the shared store, `<Projects>\_claude\Claude Projects\Working Memory\memory\sr-tools\INDEX.md` (WSL: that same folder
+under the Windows Projects root). If a rule or note already answers a question, act on it and cite it; never ask the maintainer
+something the rules already answer.
+- **Before you change what a line of the short list says**, read that entry in `docs/DECISIONS-ARCHIVE.md` (search for `## ADR-<number>:`).
+  Never read the archive from top to bottom (ADR-321).
+- A new decision goes in full at the end of `docs/DECISIONS.md`. When it changes an older one, say so in its heading (`changes ADR-n`) and run
+  `python tools/decisions/decisions.py move`; the repo check fails until the short list is right.
+- Tiers (decision 2026-11-22): this repo holds this router, SPEC, DECISIONS, rules, data and live state; the store holds notes only;
+  `TASK.md` is the branch checklist, git-ignored. At 80% context run `state-closeout`; `STATE-<slug>.md` is the handoff, never a
+  `HANDOFF` or `handoffs/` file. Store unreachable (PC offline, cloud session): live state is still in the repo. Claude's own online
+  Memory is a separate list and is not this store.
 Project memory: <Projects>\_claude\Claude Projects\Working Memory\memory\sr-tools\INDEX.md
-
-## Read order
-As in "Read first" above, with `docs/SPEC.md` (milestones, done criteria and requirements) read after DECISIONS.
-DECISIONS is never skipped. Before you change what a line of its short list says, read that entry in
-`docs/DECISIONS-ARCHIVE.md` (search for `## ADR-<number>:`); never read the archive from top to bottom.
 
 ## Role table
 | Role | Location | Read when |
@@ -59,8 +53,7 @@ DECISIONS is never skipped. Before you change what a line of its short list says
 | Repo profile | `repo-profile.json` (code / CAD / docs / harness, the branch mode, the `autopilot` block, and `template_id`; committed; a rerun uses it) | when rerunning state-init |
 | Skills | `skills/<name>/SKILL.md`: `fusion-addin-install` | before installing, updating, renaming or removing the add-in |
 
-Progress and status live only in the STATE files above, never in the store, `INDEX.md` or a handoff file.
-No HANDOFF or handoffs/ files; STATE-<slug>.md is the handoff. A PR's last commit archives its state file
+Progress and status live only in the STATE files above, never in the store or `INDEX.md`. A PR's last commit archives its state file
 (`python <workstation>/scripts/state/state_manager.py archive-branch`); the `state-files-gate` CI check
 fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 `python <workstation>/scripts/state/state_paths.py`.
@@ -104,9 +97,9 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 ## Coordination
 - One coordinator chat owns the root STATE. Workers are dispatched from it, each with its own
   `STATE-<slug>.md` (coordinator-kit).
-- Branch mode: **integration** (Daniel, T5a, 2026-12-08; ADR-113; `repo-profile.json`). Every worker commits to the
-  one integration branch `feat/claude/drawing-pack` (own worktree, `git pull --ff-only` first) and adds to its one
-  batched PR into `main`. No side branches or second PRs. Plain-word terms: workstation `instructions/projects-AGENTS.md`.
+- Branch mode: **integration** (Daniel, T5a, 2026-12-08; ADR-113; `repo-profile.json`). All work goes into the one integration
+  branch `feat/claude/drawing-pack`, and only its one batched PR goes into `main`. A worker commits to it from its own worktree
+  (`git pull --ff-only` first); a cloud or project thread, which has a branch of its own, opens a PR into it, never into `main`.
 - Every repo change goes through safe-repo-preflight: branch, checks, PR.
 - Before pushing a follow-up commit to a branch, check its PR is still open.
 
@@ -129,9 +122,9 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 ## Scope
 - This repo is only the drawing generator: make rule-following drawings, give the editing features, and
   export the needed file types (ADR-012, ADR-020).
-- Vault, numbering, approval workflow, check-in/out, rev stamping and fab-floor viewing belong to the
-  separate sparkCAD / PDM app (product data management, being built elsewhere per Daniel 2026-11-19; its repo and owner are not visible from this workstation; not the `custom-pdm` power distribution repo). Do not plan or build those here. Expose clean hooks instead, for example
-  "re-export with rev X filled in".
+- Vault, numbering, approval workflow, check-in/out, rev stamping and fab-floor viewing belong to sparkCAD in the Internal Apps
+  Platform repo (ADR-079, ADR-102; not the `custom-pdm` power distribution repo). Do not plan or build those here. What the add-in
+  has to fit: ADR-334.
 - The automatic part numbering and the editor's Save to vault (ADR-058, ADR-060, ADR-072) only call the vault
   through `vault_client`; numbering, storage and approval stay in the IAP sparkCAD vault (ADR-079, ADR-102, ADR-107).
 - Flag anything that drifts past that before building it.
@@ -186,5 +179,5 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
   The same goes for a common-sense design choice where the recommendation is the clear winner (fits the ADRs and rules,
   can be changed later): pick it and say why in one line. Still ask about big direction changes, real tradeoffs and
   steps that cannot be undone (workstation D-2026-12-02-clear-winner-picks).
-- Every reply uses workstation-core concise mode (Done / Found / Next / Open); it is always on and never turned off (Daniel, 2026-11-25).
+- Every reply uses workstation-core concise mode (Done / Open questions / For you / Merge now); it is always on and never turned off (Daniel, 2026-11-25).
 - Daniel does not read code or patch files: fix the problem on a branch + PR and explain what it was in plain words (Daniel, 2026-11-25).

@@ -9,6 +9,7 @@
     replaced   a later entry took its place
     finished   a one-time job that is over
     stays      why the entry stays in full (nothing tests it, or part of it is not built)
+A later entry that changes an older one is found by its heading; `changed_by` names one whose heading does not say so.
 An entry nobody sorted stays in full. New entries go at the end of docs/DECISIONS.md in full, as before.
 """
 import json
@@ -126,6 +127,9 @@ def short_list(archived, everything, sort):
         rows = [line(n, e, *sort[n], later.get(n, set())) for n, e in sorted(archived) if sort[n][0] in kinds]
         out += [heading, ''] + rows + ['']
     moved = {n for n, _ in archived}
+    for n, (kind, value) in sort.items():
+        if kind == 'stays' and isinstance(value, dict):
+            later.setdefault(n, set()).update(value['changed_by'])
     changed = ['ADR-%03d by %s' % (n, names(later[n])) for n, _ in sorted(everything) if n in later and n not in moved]
     if changed:
         out += ['### In full below, but changed in part by a later one', '',
@@ -226,7 +230,8 @@ def report(root):
     print('stay in full:')
     for n, _ in sorted(full):
         if sort.get(n, ('',))[0] == 'stays':
-            print('  ADR-%03d %s' % (n, sort[n][1]))
+            why = sort[n][1]
+            print('  ADR-%03d %s' % (n, why['why'] if isinstance(why, dict) else why))
     print('not sorted yet, so they stay in full:')
     for n, e in full:
         if n not in sort:
