@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 6d25908
-Updated: 2026-12-26 -- Claude Code: the owner's vault rules (334); a copy is a new part unless checked out (337); every save confirms number and description (339); exploded view balloons (343); duplicates are found by shape (342); a typed number of another file is taken off (344)
+Updated: 2026-12-26 -- Claude Code: the owner's vault rules (334); a copy is a new part unless checked out (337); every save confirms number and description (339); exploded view balloons (343); duplicates are found by shape (342); a typed number of another file is taken off (344); renaming is quicker
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
