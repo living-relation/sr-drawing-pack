@@ -343,11 +343,11 @@ def _from_vault(number):
         _message(first)
 
 
-def _start(side):
+def _start(side, words=None):
     from drawing_job import fresh_state
     work = tempfile.mkdtemp(prefix='sr-drawing-')
     _drawn[work] = side.design.parentDocument
-    _queue(fresh_state(), work, side)
+    _queue(fresh_state(words), work, side)
     return work
 
 
@@ -479,7 +479,7 @@ def _rebuild(design, body):
                 _door.tell('failed', why.replace('click SR Drawing again', 'click Rebuild again'))
                 return
         _rebuilding = _Side(design, note, info)
-        _start(_rebuilding)
+        _start(_rebuilding, body.get('words'))
     except Exception as e:
         _rebuild_failed(e)
 
@@ -488,6 +488,10 @@ def _rebuild_failed(e):
     global _rebuilding
     _rebuilding = None
     _busy()
+    from drawing_job import Refused
+    if isinstance(e, Refused):
+        _door.tell('failed', str(e))
+        return
     adsk.core.Application.get().log('SR Drawing, Rebuild:\n' + traceback.format_exc())
     _door.tell('failed', 'Fusion could not read the model (%s).' % (str(e).strip().splitlines() or [type(e).__name__])[0])
 
